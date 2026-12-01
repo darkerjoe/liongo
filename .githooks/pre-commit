@@ -1,0 +1,24 @@
+#!/bin/sh
+# Liongo pre-commit 钩子: 检查暂存的 Go 文件是否已 gofmt
+# 安装: powershell -ExecutionPolicy Bypass -File .\scripts\install-hooks.ps1
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+
+# Windows 下优先复用 PowerShell 脚本(与手动检查行为一致)
+if command -v powershell.exe >/dev/null 2>&1; then
+    exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root/scripts/pre-commit.ps1"
+fi
+
+files=$(git diff --cached --name-only --diff-filter=ACM -- '*.go')
+[ -z "$files" ] && exit 0
+
+bad=$(gofmt -l $files 2>/dev/null)
+if [ -n "$bad" ]; then
+    echo "gofmt 检查未通过:"
+    echo "$bad" | sed 's/^/  /'
+    echo ""
+    echo "修复: gofmt -w . 然后重新 git add"
+    exit 1
+fi
+
+exit 0

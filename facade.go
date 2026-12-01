@@ -1,0 +1,244 @@
+// +----------------------------------------------------------------------
+// | darkerjoe [ TheNightGaveMeBlackEyes,ButIUseThemToSearchForLight ]
+// +----------------------------------------------------------------------
+// | Copyright (c) 2026 darkerjoe
+// +----------------------------------------------------------------------
+// | Licensed ( MIT )
+// +----------------------------------------------------------------------
+// | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
+// +----------------------------------------------------------------------
+// | Description: 对外门面: 转发组件工厂函数 + 导出必需类型
+// +----------------------------------------------------------------------
+package liongo
+
+import (
+	"cmp"
+	"context"
+	"log/slog"
+	"net/http"
+
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/db"
+	"github.com/darkerjoe/liongo/internal/db/condition"
+	"github.com/darkerjoe/liongo/internal/logger"
+	notifierAlert "github.com/darkerjoe/liongo/internal/notifier/alert"
+	notifierQueue "github.com/darkerjoe/liongo/internal/notifier/queue"
+	obsOtel "github.com/darkerjoe/liongo/internal/observability/otel"
+	obsPrometheus "github.com/darkerjoe/liongo/internal/observability/prometheus"
+	"github.com/darkerjoe/liongo/internal/router"
+	"github.com/darkerjoe/liongo/internal/x/redisx"
+)
+
+// ---------- 组件工厂转发
+// NewRequest 选择并实例化请求组件
+func NewRequest(name string, r *http.Request, w http.ResponseWriter) (core.Request, error) {
+	return core.NewRequest(name, r, w)
+}
+
+// NewResponse 选择并实例化响应组件
+func NewResponse(name string, request core.Request, config map[string]any) (core.Response, error) {
+	return core.NewResponse(name, request, config)
+}
+
+// NewRouter 选择并实例化路由组件
+func NewRouter(name string, request core.Request) (core.Router, error) {
+	return core.NewRouter(name, request)
+}
+
+// NewCache 选择并实例化缓存组件
+func NewCache(name string, config map[string]any) (core.Cache, error) {
+	return core.NewCache(name, config)
+}
+
+// NewCookie 选择并实例化 Cookie 组件
+func NewCookie(name string, config map[string]any) (core.Cookie, error) {
+	return core.NewCookie(name, config)
+}
+
+// NewDb 选择并实例化数据库组件
+func NewDb(name string, config map[string]any) (core.Db, error) {
+	return core.NewDb(name, config)
+}
+
+// NewLang 选择并实例化多语言组件
+func NewLang(name string, config map[string]any) (core.Lang, error) {
+	return core.NewLang(name, config)
+}
+
+// NewLogger 选择并实例化日志组件
+func NewLogger(name string, ctx context.Context, config map[string]any) (core.Logger, error) {
+	return core.NewLogger(name, ctx, config)
+}
+
+// ---------- 路由表(进程级)
+// RouteTable 进程级路由表, 启动时构建一次, 之后只读
+type RouteTable = router.RouteTable
+
+// NewRouteTable 创建进程级路由表
+func NewRouteTable() *RouteTable {
+	return router.NewRouteTable()
+}
+
+// NewRouterWithTable 绑定路由表创建每请求路由器(不重建树)
+func NewRouterWithTable(table *RouteTable, request core.Request) (core.Router, error) {
+	return router.NewRouterWithTable(table, request), nil
+}
+
+// ---------- 会话与验证
+// NewSession 选择并实例化会话驱动(memory)
+func NewSession(name string, req core.Request, config map[string]any) (core.Session, error) {
+	return core.NewSession(name, req, config)
+}
+
+// FieldErrors 字段校验错误
+type FieldErrors = core.FieldErrors
+
+// NewValidate 选择并实例化验证器(default)
+func NewValidate(name string, config map[string]any) (core.Validate, error) {
+	return core.NewValidate(name, config)
+}
+
+// ---------- 通知与日志钩子// NewNotifier 选择并实例化通知渠道(email/webhook)
+func NewNotifier(name string, config map[string]any) (core.Notifier, error) {
+	return core.NewNotifier(name, config)
+}
+
+// AlertOptions 告警钩子配置
+type AlertOptions = notifierAlert.Options
+
+// NewAlertHook 创建"日志→通知"适配器, 通过 Logger.AddHook 挂载
+func NewAlertHook(notifier core.Notifier, opts AlertOptions) core.LogHook {
+	return notifierAlert.New(notifier, opts)
+}
+
+// QueueOptions 通知队列配置
+type QueueOptions = notifierQueue.Options
+
+// QueueStats 通知队列统计
+type QueueStats = notifierQueue.Stats
+
+// NewNotifierQueue 给任意通知渠道增加异步队列(重试/背压)
+// 使用方需在退出时调用 Close 排空队列
+func NewNotifierQueue(inner core.Notifier, opts QueueOptions) *notifierQueue.Queue {
+	return notifierQueue.New(inner, opts)
+}
+
+// StreamQueueOptions Redis Streams 持久队列配置
+type StreamQueueOptions = notifierQueue.StreamOptions
+
+// NewStreamQueue 创建 Redis Streams 持久通知队列(单机)
+func NewStreamQueue(inner core.Notifier, addr, password string, db int, opts StreamQueueOptions) (*notifierQueue.StreamQueue, error) {
+	client := redisx.New(redisx.Config{Addr: addr, Password: password, DB: db})
+	return notifierQueue.NewStream(inner, client, opts)
+}
+
+// NewStreamQueueCluster 创建 Redis Streams 持久通知队列(集群)
+func NewStreamQueueCluster(inner core.Notifier, addrs []string, password string, opts StreamQueueOptions) (*notifierQueue.StreamQueue, error) {
+	client := redisx.NewCluster(redisx.ClusterConfig{Addrs: addrs, Password: password})
+	return notifierQueue.NewStream(inner, client, opts)
+}
+
+// ---------- 可观测性适配
+// MetricsRegistry Prometheus 指标注册表(实现 core.Metrics)
+type MetricsRegistry = obsPrometheus.Registry
+
+// NewMetricsRegistry 创建指标注册表
+func NewMetricsRegistry() *MetricsRegistry {
+	return obsPrometheus.New()
+}
+
+// OTelSpan 最小 Span 接口(用官方 SDK 实现)
+type OTelSpan = obsOtel.Span
+
+// OTelStarter 最小 TracerProvider 接口
+type OTelStarter = obsOtel.Starter
+
+// NewOTelTracer 把 OTel 桥接为 core.Tracer
+func NewOTelTracer(starter OTelStarter) core.Tracer {
+	return obsOtel.New(starter)
+}
+
+// TraceContext W3C trace 上下文
+type TraceContext = obsOtel.TraceContext
+
+// NewTraceContext 生成新的 trace 上下文
+func NewTraceContext() TraceContext { return obsOtel.NewTraceContext() }
+
+// ParseTraceParent 解析 traceparent
+func ParseTraceParent(value string) (TraceContext, bool) {
+	return obsOtel.ParseTraceParent(value)
+}
+
+// InjectTraceParent 注入 traceparent
+func InjectTraceParent(ctx context.Context, header http.Header) {
+	obsOtel.Inject(ctx, header)
+}
+
+// ExtractTraceParent 提取 traceparent
+func ExtractTraceParent(ctx context.Context, header http.Header) context.Context {
+	return obsOtel.Extract(ctx, header)
+}
+
+// ---------- 数据库便捷构造
+// NewMysqlWithConf 使用结构体配置构造 MySQL 驱动
+func NewMysqlWithConf(opts *MysqlOpts) (core.Db, error) {
+	return db.NewMysqlWithConf(opts)
+}
+
+// ---------- 导出使用方必需的内部类型
+// 说明: 这些类型出现在 core 接口的入参/配置中, 不导出则外部无法使用
+type (
+	// Expire 表达式条件, 支持 eq/ne/lt/lte/gt/gte/in/like/left_like/right_like
+	Expire[T cmp.Ordered] = condition.Expire[T]
+	// Range 范围条件, 左闭右开
+	Range[T cmp.Ordered] = condition.Range[T]
+	// RangeTime 时间范围条件, 左闭右开
+	RangeTime = condition.RangeTime
+	// ExpireTime 时间表达式条件
+	ExpireTime = condition.ExpireTime
+	// MysqlOpts MySQL 驱动配置
+	MysqlOpts = db.MysqlOpts
+)
+
+// ---------- 条件构造器
+// NewExpire 创建表达式条件
+func NewExpire[T cmp.Ordered](column string) *Expire[T] {
+	return condition.NewExpire[T](column)
+}
+
+// NewRange 创建范围条件
+func NewRange[T cmp.Ordered](column string) *Range[T] {
+	return condition.NewRange[T](column)
+}
+
+// NewRangeTime 创建时间范围条件
+func NewRangeTime(column string) *RangeTime {
+	return condition.NewRangeTime(column)
+}
+
+// NewExpireTime 创建时间表达式条件
+func NewExpireTime(column string) *ExpireTime {
+	ins := &ExpireTime{}
+	ins.SetColumn(column)
+	return ins
+}
+
+// ---------- 日志等级常量
+const (
+	// LevelTrace 追踪级别, 低于 Debug
+	LevelTrace = logger.LevelTrace
+	// LevelNotice 通知级别, 介于 Info 与 Warn 之间
+	LevelNotice = logger.LevelNotice
+	// LevelFatal 致命级别, 仅记录不退出
+	LevelFatal = logger.LevelFatal
+	// LevelEmergency 紧急级别, 仅记录不退出
+	LevelEmergency = logger.LevelEmergency
+)
+
+// 编译期断言: 等级常量必须是 slog.Level
+var (
+	_ slog.Level = LevelTrace
+	_ slog.Level = LevelNotice
+	_ slog.Level = LevelFatal
+	_ slog.Level = LevelEmergency
+)

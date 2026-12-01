@@ -1,0 +1,15 @@
+{
+  "language": "en",
+  "messages": [
+    {
+      "id": "app.trace.appInit",
+      "message": "app.trace.appInit",
+      "translation": "Application initialization completed"
+    },
+    {
+      "id": "Current time",
+      "message": "Current time",
+      "translation": "The current time is: {date}"
+    }
+  ]
+}

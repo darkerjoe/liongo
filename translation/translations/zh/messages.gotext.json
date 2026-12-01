@@ -1,0 +1,15 @@
+{
+  "language": "zh",
+  "messages": [
+    {
+      "id": "app.trace.appInit",
+      "message": "app.trace.appInit",
+      "translation": "应用初始化完成, 进入应用执行阶段"
+    },
+    {
+      "id": "Current time",
+      "message": "Current time",
+      "translation": "当前时间是: %s"
+    }
+  ]
+}

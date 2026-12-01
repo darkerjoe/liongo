@@ -1,0 +1,474 @@
+// +----------------------------------------------------------------------
+// | darkerjoe [ TheNightGaveMeBlackEyes,ButIUseThemToSearchForLight ]
+// +----------------------------------------------------------------------
+// | Copyright (c) 2019~2026 darkerjoe
+// +----------------------------------------------------------------------
+// | Licensed ( MIT )
+// +----------------------------------------------------------------------
+// | Author: darkerjoe <darkerjoe@proton.me>
+// +----------------------------------------------------------------------
+// | Description: Mysql 驱动
+// +----------------------------------------------------------------------
+package db
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/db/builder"
+	"github.com/darkerjoe/liongo/internal/db/internal"
+	"github.com/darkerjoe/liongo/internal/x/maps"
+	_ "github.com/go-sql-driver/mysql"
+)
+
+type Mysql struct {
+	internal.DriverParent
+	opts      *internal.MysqlOpts // 驱动配置信息
+	builder   core.DbBuilder      // SQL 构建器
+	TableInfo internal.TableInfo  // 库表信息
+	tx        *sql.Tx             // 非 nil 时表示当前处于事务中
+}
+
+// execer 统一数据库执行器: *sql.DB 或 *sql.Tx
+type execer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+	Exec(query string, args ...any) (sql.Result, error)
+	Prepare(query string) (*sql.Stmt, error)
+	PrepareContext(ctx context.Context, query string) (*sql.Stmt, error)
+}
+
+// conn 返回当前执行器(事务优先)
+func (m *Mysql) conn() execer {
+	if m.tx != nil {
+		return m.tx
+	}
+	return m.Db
+}
+
+// 架构函数
+// 支持两种配置方式:
+//  1. argus = {"optpath": "conf/db.json"}  从 JSON 文件加载
+//  2. argus = {"hostname":..., "database":..., ...}  直接传配置
+func NewMysql(argus map[string]any) (*Mysql, error) {
+	ins := &Mysql{opts: &internal.MysqlOpts{}}
+
+	// 1. 提取 optpath
+	optpath := ""
+	for key, val := range argus {
+		if strings.ToLower(key) != "optpath" {
+			continue
+		}
+		path, ok := val.(string)
+		if !ok || path == "" {
+			return nil, fmt.Errorf("db: optpath must be a non-empty string")
+		}
+		optpath = path
+	}
+	// 2. 加载配置
+	switch {
+	case optpath != "":
+		if err := ins.LoadOpt(optpath, ins.opts); err != nil {
+			return nil, fmt.Errorf("db: load option %q: %w", optpath, err)
+		}
+	case argus != nil:
+		if err := maps.Map2Struct(argus, ins.opts); err != nil {
+			return nil, fmt.Errorf("db: convert configuration: %w", err)
+		}
+	}
+	// 3. 校验必填项
+	if ins.opts.DSN == "" && (ins.opts.Database == "" || ins.opts.Username == "") {
+		return nil, fmt.Errorf("db: database and username are required (or provide dsn)")
+	}
+	return ins.open()
+}
+
+// open 构建 DSN 并打开连接(惰性, 首次查询才真正建连)
+func (m *Mysql) open() (*Mysql, error) {
+	dsn := m.buildDSN()
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		return nil, err
+	}
+	m.Db = db
+	return m, nil
+}
+
+// 测试架构函数 - 1
+func NewMysqlWithConf(opts *internal.MysqlOpts) (core.Db, error) {
+	if opts == nil {
+		return nil, fmt.Errorf("db: options is nil")
+	}
+	ins := &Mysql{opts: opts}
+	return ins.open()
+}
+
+// 测试架构函数 - 2
+func NewMysqlWithFile(optpath string) (core.Db, error) {
+	if optpath == "" {
+		return nil, fmt.Errorf("db: optpath cannot be empty")
+	}
+	ins := &Mysql{opts: &internal.MysqlOpts{}}
+	if err := ins.LoadOpt(optpath, ins.opts); err != nil {
+		return nil, fmt.Errorf("db: load option %q: %w", optpath, err)
+	}
+	return ins.open()
+}
+
+// SetContext 注册 context.Context
+func (m *Mysql) SetContext(ctx context.Context) core.Db {
+	m.Ctx = ctx
+	return m
+}
+
+// Table 设置库表名称
+// 此方法的参数是一个完整的表名, 与数据库真实表名一致
+func (m *Mysql) Table(name string) core.Db {
+	if name == "" {
+		panic("parameter name cannot be empty")
+	}
+	m.loadTableInfo(name)
+	return m
+}
+
+// Name 设置库表名称
+// 加上配置文件 prefix 的表名
+func (m *Mysql) Name(name string) core.Db {
+	if name == "" || m.opts.Prefix == "" {
+		panic("parameter name cannot be empty or not set table prefix")
+	}
+	m.loadTableInfo(m.opts.Prefix + name)
+	return m
+}
+
+// loadTableInfo 读取表元数据并实例化构建器(带进程级缓存)
+func (m *Mysql) loadTableInfo(name string) {
+	info, err := loadCachedTableInfo(m.DB(), m.opts.Database, name)
+	if err != nil {
+		panic(fmt.Errorf("db: load table %q meta: %w", name, err))
+	}
+	m.TableInfo = *info
+	if len(m.TableInfo.Columns) == 0 {
+		panic(fmt.Errorf("db: table %q not found in database %q", name, m.opts.Database))
+	}
+	m.builder = builder.NewMysqlBuilder(m.TableInfo)
+}
+
+// Field 查询字段
+func (m *Mysql) Field(field string) core.Db {
+	m.builder.Field(field)
+	return m
+}
+
+// Where 相等条件
+func (m *Mysql) Where(where map[string]any) core.Db {
+	m.builder.Where(where)
+	return m
+}
+
+// Condition 扩展条件
+func (m *Mysql) Condition(conditions []core.DbCondition) core.Db {
+	m.builder.ConditionWhere(conditions)
+	return m
+}
+
+// Data 更新数据
+func (m *Mysql) Data(data map[string]any) core.Db {
+	m.builder.Data(data)
+	return m
+}
+
+// Order 查询排序
+func (m *Mysql) Order(order map[string]string, optimize bool) core.Db {
+	m.builder.Order(order, optimize)
+	return m
+}
+
+// Find 单条结果查询
+func (m *Mysql) Find() (*sql.Row, error) {
+	m.builder.Find()
+	if len(m.builder.GetErr()) != 0 {
+		return nil, fmt.Errorf("%v", m.builder.GetErr())
+	}
+	query := strings.Join(m.builder.GetPreStmt(), " ")
+	args := m.builder.GetPreArgs()
+	if m.Ctx != nil {
+		return m.conn().QueryRowContext(m.Ctx, query, args...), nil
+	}
+	return m.conn().QueryRow(query, args...), nil
+}
+
+// Select 多条结果查询
+func (m *Mysql) Select() (*sql.Rows, error) {
+	m.builder.Select()
+	if len(m.builder.GetErr()) != 0 {
+		return nil, fmt.Errorf("%v", m.builder.GetErr())
+	}
+	query := strings.Join(m.builder.GetPreStmt(), " ")
+	if m.Ctx != nil {
+		return m.conn().QueryContext(m.Ctx, query, m.builder.GetPreArgs()...)
+	}
+	return m.conn().Query(strings.Join(m.builder.GetPreStmt(), " "), m.builder.GetPreArgs()...)
+}
+
+// Insert 新增
+func (m *Mysql) Insert(data map[string]any) (sql.Result, error) {
+	m.builder.Insert(data)
+	if len(m.builder.GetErr()) != 0 {
+		return nil, fmt.Errorf("%v", m.builder.GetErr())
+	}
+	query := strings.Join(m.builder.GetPreStmt(), " ")
+	if m.Ctx != nil {
+		return m.conn().ExecContext(m.Ctx, query, m.builder.GetPreArgs()...)
+	}
+	return m.conn().Exec(query, m.builder.GetPreArgs()...)
+}
+
+// Inserts 批量新增
+func (m *Mysql) Inserts(data []map[string]any) (ids []int64, err error) {
+	m.builder.Inserts(data)
+	if len(m.builder.GetErr()) != 0 {
+		return nil, fmt.Errorf("%v", m.builder.GetErr())
+	}
+	query := strings.Join(m.builder.GetPreStmt(), " ")
+	// 执行预处理
+	var stmt *sql.Stmt
+	if m.Ctx != nil {
+		stmt, err = m.conn().PrepareContext(m.Ctx, query)
+	} else {
+		stmt, err = m.conn().Prepare(query)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer stmt.Close()
+	// 循环入值
+	for _, item := range m.builder.GetPreArgs() {
+		var result sql.Result
+		assertItem := item.([]any)
+		if m.Ctx != nil {
+			result, err = stmt.ExecContext(m.Ctx, assertItem...)
+		} else {
+			result, err = stmt.Exec(assertItem...)
+		}
+		if err != nil {
+			return nil, err
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+// Update SQL更新操作
+func (m *Mysql) Update(data map[string]any) (sql.Result, error) {
+	m.builder.Update(data)
+	if len(m.builder.GetErr()) != 0 {
+		return nil, fmt.Errorf("%v", m.builder.GetErr())
+	}
+	query := strings.Join(m.builder.GetPreStmt(), " ")
+	if m.Ctx != nil {
+		return m.conn().ExecContext(m.Ctx, query, m.builder.GetPreArgs()...)
+	}
+	return m.conn().Exec(query, m.builder.GetPreArgs()...)
+}
+
+// Delete SQL删除操作
+func (m *Mysql) Delete(id []int) (sql.Result, error) {
+	m.builder.Delete(id)
+	if len(m.builder.GetErr()) != 0 {
+		return nil, fmt.Errorf("%v", m.builder.GetErr())
+	}
+	query := strings.Join(m.builder.GetPreStmt(), " ")
+	if m.Ctx != nil {
+		return m.conn().ExecContext(m.Ctx, query, m.builder.GetPreArgs()...)
+	}
+	return m.conn().Exec(query, m.builder.GetPreArgs()...)
+}
+
+// Save 自动识别保存数据
+// 确定是否新增还是更新数据, 以写入数据中是否存在主键数据为依据
+func (m *Mysql) Save(data map[string]any) (sql.Result, error) {
+	isUpdate := false
+	for key := range data {
+		if m.TableInfo.IsPid(key) {
+			isUpdate = true
+		}
+	}
+	if isUpdate {
+		return m.Update(data)
+	}
+	return m.Insert(data)
+}
+
+// Inc 自增更新
+func (m *Mysql) Inc(column string, sep int) (sql.Result, error) {
+	m.builder.Inc(column, sep)
+	if len(m.builder.GetErr()) != 0 {
+		return nil, fmt.Errorf("%v", m.builder.GetErr())
+	}
+	query := strings.Join(m.builder.GetPreStmt(), " ")
+	if m.Ctx != nil {
+		return m.conn().ExecContext(m.Ctx, query, m.builder.GetPreArgs()...)
+	}
+	return m.conn().Exec(query, m.builder.GetPreArgs()...)
+}
+
+// Dec 自减更新
+func (m *Mysql) Dec(column string, sep int) (sql.Result, error) {
+	m.builder.Dec(column, sep)
+	if len(m.builder.GetErr()) != 0 {
+		return nil, fmt.Errorf("%v", m.builder.GetErr())
+	}
+	query := strings.Join(m.builder.GetPreStmt(), " ")
+	if m.Ctx != nil {
+		return m.conn().ExecContext(m.Ctx, query, m.builder.GetPreArgs()...)
+	}
+	return m.conn().Exec(query, m.builder.GetPreArgs()...)
+}
+
+// Transaction 在事务中执行 fn
+// fn 返回 error 回滚, 返回 nil 提交; 不支持嵌套事务
+// 事务内请重新调用 Table() 获取构建器
+func (m *Mysql) Transaction(fn func(tx core.Db) error) error {
+	if m.tx != nil {
+		return errors.New("db: nested transaction is not supported")
+	}
+	if fn == nil {
+		return errors.New("db: transaction callback is nil")
+	}
+	tx, err := m.Db.Begin()
+	if err != nil {
+		return err
+	}
+	child := &Mysql{opts: m.opts, TableInfo: m.TableInfo, tx: tx}
+	child.Db = m.Db
+	if err := fn(child); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+// Limit 限制返回条数
+func (m *Mysql) Limit(limit int) core.Db {
+	m.builder.Limit(limit)
+	return m
+}
+
+// Offset 跳过前 N 条
+func (m *Mysql) Offset(offset int) core.Db {
+	m.builder.Offset(offset)
+	return m
+}
+
+// Count 返回满足条件的记录总数
+func (m *Mysql) Count() (int64, error) {
+	m.builder.Count()
+	if len(m.builder.GetErr()) != 0 {
+		return 0, fmt.Errorf("%v", m.builder.GetErr())
+	}
+	query := strings.Join(m.builder.GetPreStmt(), " ")
+	args := m.builder.GetPreArgs()
+	var row *sql.Row
+	if m.Ctx != nil {
+		row = m.conn().QueryRowContext(m.Ctx, query, args...)
+	} else {
+		row = m.conn().QueryRow(query, args...)
+	}
+	var total int64
+	if err := row.Scan(&total); err != nil {
+		return 0, err
+	}
+	return total, nil
+}
+
+// Reset 清空当前构建器的条件/数据/排序/错误
+func (m *Mysql) Reset() core.Db {
+	if m.builder != nil && m.TableInfo.Name != "" {
+		m.builder = builder.NewMysqlBuilder(m.TableInfo)
+	}
+	return m
+}
+
+// Close 关闭连接; 事务对象则回滚未提交事务
+func (m *Mysql) Close() error {
+	if m.tx != nil {
+		return m.tx.Rollback()
+	}
+	return m.DriverParent.Close()
+}
+
+// InTransaction 报告当前是否处于事务中
+func (m *Mysql) InTransaction() bool {
+	return m.tx != nil
+}
+
+// QueryTester 查询测试器
+// "root:xuzhichao@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=Local&...",
+func (m *Mysql) buildDSN() string {
+	if m.opts.DSN != "" {
+		// 解析 DSN 到配置
+		m.dsnToConfig(m.opts.DSN)
+		return m.opts.DSN
+	}
+
+	hostname := "127.0.0.1"
+	hostport := "3306"
+
+	if m.opts.Hostname != "" {
+		hostname = m.opts.Hostname
+	}
+	if m.opts.Hostport != "" {
+		hostport = m.opts.Hostport
+	}
+
+	dsn := fmt.Sprintf(
+		"%s:%s@tcp(%s:%s)/%s",
+		m.opts.Username,
+		m.opts.Password,
+		hostname,
+		hostport,
+		m.opts.Database,
+	)
+
+	if len(m.opts.Parames) != 0 {
+		dsn += "?"
+		for i := 0; i < len(m.opts.Parames); i += 2 {
+			if i == 0 {
+				dsn = dsn + m.opts.Parames[i] + "=" + m.opts.Parames[i+1]
+			} else {
+				dsn = dsn + "&" + m.opts.Parames[i] + "=" + m.opts.Parames[i+1]
+			}
+		}
+	}
+
+	return dsn
+}
+
+// dsnToConfig 解析 DSN 到配置项
+func (m *Mysql) dsnToConfig(dsn string) {
+	user, passwd, host, port, dbname, params, err := internal.ParseMysqlDSN(dsn)
+	if err != nil {
+		return
+	}
+	m.opts.Username = user
+	m.opts.Password = passwd
+	m.opts.Hostname = host
+	m.opts.Hostport = port
+	m.opts.Database = dbname
+	for key, val := range params {
+		m.opts.Parames = append(m.opts.Parames, key)
+		m.opts.Parames = append(m.opts.Parames, val)
+	}
+}

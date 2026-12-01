@@ -1,0 +1,25 @@
+# 构建产物
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+*.coverprofile
+
+# 日志
+/logs/
+*.log
+
+# 本地缓存
+.cache/
+
+# IDE / 编辑器
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# 操作系统
+Thumbs.db
+Desktop.ini
+.DS_Store
