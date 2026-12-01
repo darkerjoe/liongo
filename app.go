@@ -149,6 +149,12 @@ func (a *App) build() http.Handler {
 // serve 单次请求主流程
 func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
+	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+	// 无论走哪条失败分支, 都记录访问日志与指标
+	defer func() {
+		a.accessLog(r, rec.status, start)
+		a.observe(r, rec.status, start)
+	}()
 
 	// 链路追踪(可选)
 	var endSpan func(error)
@@ -165,14 +171,11 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 
 	// 健康检查不经过路由(也不要求三段前缀)
 	if r.URL.Path == "/healthz" {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"ok"}`))
-		a.observe(r, http.StatusOK, start)
+		rec.Header().Set("Content-Type", "application/json; charset=utf-8")
+		rec.WriteHeader(http.StatusOK)
+		_, _ = rec.Write([]byte(`{"status":"ok"}`))
 		return
 	}
-
-	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 
 	req, err := NewRequest(a.opts.RequestName, r, rec)
 	if err != nil {
@@ -214,9 +217,6 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 			rec.WriteHeader(http.StatusNoContent)
 		}
 	}
-
-	a.accessLog(r, rec.status, start)
-	a.observe(r, rec.status, start)
 }
 
 // observe 上报请求指标(可选)

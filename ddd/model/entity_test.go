@@ -78,9 +78,12 @@ func TestPublishOrderAndTwice(t *testing.T) {
 			t.Fatalf("publish error: %v", err)
 		}
 	}
-	// 每次发布都会遍历当前全部事件, 因此第二次发布后订阅者累计被调用 3 次(1+2)
-	if count != 3 {
-		t.Fatalf("subscriber count = %d, want 3", count)
+	// 每次记录只发布本次事件, 发布成功后清理, 因此两次记录订阅者共收到 2 次
+	if count != 2 {
+		t.Fatalf("subscriber count = %d, want 2", count)
+	}
+	if len(entity.GetEvents()) != 0 {
+		t.Fatalf("发布成功后应清理事件, got %d", len(entity.GetEvents()))
 	}
 }
 

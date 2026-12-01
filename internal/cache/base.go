@@ -28,14 +28,19 @@ func (b *base) InitParent() {
 // 只循环 TagNames 的值, 如果用户使用了标签(Tag|Tags)定义,
 // 会自动加入缓存标签组; 同一个 key 在同一标签下只记录一次
 func (b *base) TagRecord(key string) {
-	for _, name := range b.tagNames {
+	b.tagRecordWith(key, b.tagNames)
+	// 清空 TagNames 值(重置)
+	b.tagNames = []string{}
+}
+
+// tagRecordWith 把 key 记录到指定标签下, 不改动 tagNames
+func (b *base) tagRecordWith(key string, names []string) {
+	for _, name := range names {
 		if slices.Contains(b.tagStore[name], key) {
 			continue
 		}
 		b.tagStore[name] = append(b.tagStore[name], key)
 	}
-	// 清空 TagNames 值(重置)
-	b.tagNames = []string{}
 }
 
 // removeFromTags 从所有标签中移除指定 key

@@ -153,5 +153,5 @@ func NewDb(name string, config map[string]any) (Db, error) {
 	if fn, ok := dbStore[name]; ok {
 		return fn(config)
 	}
-	return nil, fmt.Errorf("the Lang component %s not found", name)
+	return nil, fmt.Errorf("the Db component %s not found", name)
 }

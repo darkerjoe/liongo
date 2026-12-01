@@ -52,20 +52,39 @@ func NewSmap(config map[string]any) core.Cache {
 	return ins
 }
 
+// taggedCache 带标签的缓存视图
+// 标签只作用于本视图的 Set, 不再写入共享实例的 tagNames, 避免并发串标签
+type taggedCache struct {
+	core.Cache
+	tags []string
+}
+
+func (t *taggedCache) Tag(name string) core.Cache {
+	t.tags = append(t.tags, name)
+	return t
+}
+
+func (t *taggedCache) Tags(names []string) core.Cache {
+	t.tags = append(t.tags, names...)
+	return t
+}
+
+func (t *taggedCache) Set(key string, value any, ttl int) {
+	if store, ok := t.Cache.(*Smap); ok {
+		store.setWithTags(key, value, ttl, t.tags)
+		return
+	}
+	t.Cache.Set(key, value, ttl)
+}
+
 // Tag 标签缓存
 func (s *Smap) Tag(name string) core.Cache {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.tagNames = append(s.tagNames, name)
-	return s
+	return &taggedCache{Cache: s, tags: []string{name}}
 }
 
 // Tags 多标签缓存
 func (s *Smap) Tags(names []string) core.Cache {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.tagNames = append(s.tagNames, names...)
-	return s
+	return &taggedCache{Cache: s, tags: append([]string(nil), names...)}
 }
 
 // TagClear 清除标签缓存
@@ -90,6 +109,11 @@ func (s *Smap) TagClear(name string) {
 
 // Set 写入缓存
 func (s *Smap) Set(key string, value any, ttl int) {
+	s.setWithTags(key, value, ttl, nil)
+}
+
+// setWithTags 写入缓存并登记标签
+func (s *Smap) setWithTags(key string, value any, ttl int, tags []string) {
 	if ttl < 0 {
 		ttl = 0
 	}
@@ -99,10 +123,10 @@ func (s *Smap) Set(key string, value any, ttl int) {
 	s.mu.Lock()
 	s.trackKeyLocked(key)
 	s.evictLocked()
+	if len(tags) > 0 {
+		s.base.tagRecordWith(key, tags)
+	}
 	s.mu.Unlock()
-
-	// 自动加入缓存标签
-	s.TagRecord(key)
 }
 
 // Remember 如果不存在则写入缓存
@@ -242,7 +266,7 @@ func (s *Smap) Stats() core.CacheStats {
 	return stats
 }
 
-// TagRecord 记录标签(加锁版本)
+// TagRecord 记录标签(加锁版本, 保留给 Inc/Dec/Push 使用)
 func (s *Smap) TagRecord(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -253,6 +277,11 @@ func (s *Smap) TagRecord(key string) {
 func (s *Smap) removeKey(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.removeKeyLocked(key)
+}
+
+// removeKeyLocked 同 removeKey, 调用方必须持有锁
+func (s *Smap) removeKeyLocked(key string) {
 	if _, ok := s.index[key]; ok {
 		delete(s.index, key)
 		kept := s.keys[:0]
@@ -280,10 +309,19 @@ func (s *Smap) evictLocked() {
 	if s.maxItems <= 0 || len(s.keys) <= s.maxItems {
 		return
 	}
-	// 先清理已过期条目(GetRawValue 会删除过期项)
+	// 先清理已过期条目(sync.Map 删除 + 索引/标签同步清理)
 	kept := s.keys[:0]
 	for _, key := range s.keys {
-		if s.GetRawValue(key) == nil {
+		if value, ok := s.cache.Load(key); ok {
+			entry, valid := value.(store)
+			if !valid || checkExpired(entry.expire) {
+				s.cache.Delete(key)
+				delete(s.index, key)
+				s.stats.Evictions++
+				continue
+			}
+		} else {
+			// 已被删除的 key 不再保留索引
 			delete(s.index, key)
 			s.stats.Evictions++
 			continue
@@ -315,8 +353,9 @@ func (s *Smap) GetRawValue(key string) *store {
 		return nil
 	}
 	if checkExpired(getStoreValue.expire) {
-		// 删除过期缓存
+		// 删除过期缓存, 同时清理索引与标签, 避免长跑内存泄漏
 		s.cache.Delete(key)
+		s.removeKey(key)
 		return nil
 	}
 	return &getStoreValue

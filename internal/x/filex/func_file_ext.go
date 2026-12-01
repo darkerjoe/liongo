@@ -17,5 +17,9 @@ func FuncFileExt(filename string) string {
 	if !FuncIsFile(filename) {
 		return ""
 	}
-	return filepath.Ext(filename)[1:]
+	ext := filepath.Ext(filename)
+	if ext == "" {
+		return ""
+	}
+	return ext[1:]
 }

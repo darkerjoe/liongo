@@ -16,6 +16,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/darkerjoe/liongo/core"
@@ -297,18 +298,54 @@ func (m *Mysql) Delete(id []int) (sql.Result, error) {
 }
 
 // Save 自动识别保存数据
-// 确定是否新增还是更新数据, 以写入数据中是否存在主键数据为依据
+// 主键存在且非零值时更新, 否则新增(零值主键会被移除, 交给数据库自增)
 func (m *Mysql) Save(data map[string]any) (sql.Result, error) {
 	isUpdate := false
-	for key := range data {
-		if m.TableInfo.IsPid(key) {
+	for key, val := range data {
+		if m.TableInfo.IsPid(key) && !isZeroValue(val) {
 			isUpdate = true
+			break
 		}
 	}
 	if isUpdate {
 		return m.Update(data)
 	}
-	return m.Insert(data)
+
+	// 新增: 去掉零值主键, 避免显式写入 0/空串
+	insertData := data
+	for key, val := range data {
+		if m.TableInfo.IsPid(key) && isZeroValue(val) {
+			insertData = make(map[string]any, len(data)-1)
+			for k, v := range data {
+				if k != key {
+					insertData[k] = v
+				}
+			}
+			break
+		}
+	}
+	return m.Insert(insertData)
+}
+
+// isZeroValue 判断主键是否为零值
+func isZeroValue(value any) bool {
+	if value == nil {
+		return true
+	}
+	rv := reflect.ValueOf(value)
+	switch rv.Kind() {
+	case reflect.String, reflect.Slice, reflect.Map, reflect.Array:
+		return rv.Len() == 0
+	case reflect.Bool:
+		return !rv.Bool()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return rv.Int() == 0
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return rv.Uint() == 0
+	case reflect.Float32, reflect.Float64:
+		return rv.Float() == 0
+	}
+	return false
 }
 
 // Inc 自增更新
@@ -347,17 +384,35 @@ func (m *Mysql) Transaction(fn func(tx core.Db) error) error {
 	if fn == nil {
 		return errors.New("db: transaction callback is nil")
 	}
-	tx, err := m.Db.Begin()
+	ctx := m.Ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	tx, err := m.Db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+
 	child := &Mysql{opts: m.opts, TableInfo: m.TableInfo, tx: tx}
 	child.Db = m.Db
+	child.Ctx = m.Ctx
+	if m.TableInfo.Name != "" {
+		child.builder = builder.NewMysqlBuilder(m.TableInfo)
+	}
 	if err := fn(child); err != nil {
-		_ = tx.Rollback()
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	committed = true
+	return nil
 }
 
 // Limit 限制返回条数

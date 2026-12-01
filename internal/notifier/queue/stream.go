@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -100,8 +101,8 @@ func (q *StreamQueue) createGroup(ctx context.Context) error {
 	if err == nil {
 		return nil
 	}
-	if _, ok := err.(redisx.RedisError); ok {
-		// BUSYGROUP: 消费组已存在
+	// 仅吞掉"消费组已存在", 其它 Redis 错误(认证/权限/类型)必须上抛
+	if _, ok := err.(redisx.RedisError); ok && strings.Contains(err.Error(), "BUSYGROUP") {
 		return nil
 	}
 	return fmt.Errorf("notifier.queue: create group: %w", err)

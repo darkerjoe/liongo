@@ -96,6 +96,28 @@ func TestRedisSessionRegenerate(t *testing.T) {
 	}
 }
 
+func TestRedisSessionRegenerateSingleCookie(t *testing.T) {
+	server := redistest.Start(t)
+	defer server.Close()
+	defer CloseClients()
+
+	cfg := configFor(t, server)
+	sess, w := newSession(t, cfg, "")
+	sess.Set("uid", "42")
+	_ = sess.Save()
+
+	if err := sess.Regenerate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(w.Result().Cookies()); got != 2 {
+		// Save 一次 + Regenerate 一次 = 2 个 Set-Cookie, 但同一个 ID 不应重复
+		t.Fatalf("Set-Cookie 数量 = %d, want 2", got)
+	}
+	if w.Result().Cookies()[0].Value == w.Result().Cookies()[1].Value {
+		t.Fatal("Regenerate 后 Cookie 应更换")
+	}
+}
+
 func TestRedisSessionTampered(t *testing.T) {
 	server := redistest.Start(t)
 	defer server.Close()

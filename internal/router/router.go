@@ -69,8 +69,11 @@ func (r *Router) Builder() error {
 // Dispatch 路由匹配调度
 func (r *Router) Dispatch() (core.Handler, map[string]string, bool) {
 	if cache, ok := r.table.routeCache().Get(r.buildCacheKey()); ok {
-		r.request.SetParams(cache.params)
-		return cache.handler, cache.params, true
+		params := cloneParams(cache.params)
+		r.matchHandler = cache.handler
+		r.matchParams = params
+		r.request.SetParams(params)
+		return cache.handler, params, true
 	}
 	// 处理 Path 模块前缀
 	lawPath := buildLawPath(r.request.Path())
@@ -108,6 +111,16 @@ func (r *Router) Dispatch() (core.Handler, map[string]string, bool) {
 }
 
 // buildCacheKey 生成缓存标识
+// Host 参与 key: 多域名场景下同一路径可能对应不同 handler
 func (r *Router) buildCacheKey() string {
-	return r.request.Method() + "=" + r.request.Path()
+	return r.request.Method() + "=" + r.request.Host(false) + "=" + r.request.Path()
+}
+
+// cloneParams 复制路由参数, 避免缓存中的 map 被 handler 修改
+func cloneParams(params map[string]string) map[string]string {
+	cloned := make(map[string]string, len(params))
+	for key, val := range params {
+		cloned[key] = val
+	}
+	return cloned
 }

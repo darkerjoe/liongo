@@ -50,6 +50,7 @@ type Queue struct {
 	inner  core.Notifier
 	opts   Options
 	ch     chan core.Message
+	stop   chan struct{}
 	wg     sync.WaitGroup
 	mu     sync.RWMutex
 	closed bool
@@ -77,6 +78,7 @@ func New(inner core.Notifier, opts Options) *Queue {
 		inner: inner,
 		opts:  opts,
 		ch:    make(chan core.Message, opts.Buffer),
+		stop:  make(chan struct{}),
 	}
 	for i := 0; i < opts.Workers; i++ {
 		queue.wg.Add(1)
@@ -94,13 +96,13 @@ func (q *Queue) Channel() string {
 }
 
 // Send 入队(非阻塞); 队列满时丢弃并返回 ErrFull
+// 全程持读锁, 与 Close 的写锁互斥, 避免"向已关闭 channel 发送"
 func (q *Queue) Send(ctx context.Context, msg core.Message) error {
 	q.mu.RLock()
+	defer q.mu.RUnlock()
 	if q.closed {
-		q.mu.RUnlock()
 		return ErrClosed
 	}
-	q.mu.RUnlock()
 
 	select {
 	case q.ch <- msg:
@@ -132,7 +134,7 @@ func (q *Queue) Close(ctx context.Context) error {
 		return nil
 	}
 	q.closed = true
-	close(q.ch)
+	close(q.stop)
 	q.mu.Unlock()
 
 	done := make(chan struct{})
@@ -151,8 +153,21 @@ func (q *Queue) Close(ctx context.Context) error {
 // worker 消费循环
 func (q *Queue) worker() {
 	defer q.wg.Done()
-	for msg := range q.ch {
-		q.deliver(msg)
+	for {
+		select {
+		case msg := <-q.ch:
+			q.deliver(msg)
+		case <-q.stop:
+			// 排空剩余消息后退出
+			for {
+				select {
+				case msg := <-q.ch:
+					q.deliver(msg)
+				default:
+					return
+				}
+			}
+		}
 	}
 }
 

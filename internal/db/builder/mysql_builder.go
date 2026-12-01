@@ -85,6 +85,16 @@ func (b *MysqlBuilder) Where(where map[string]any) core.DbBuilder {
 	return b
 }
 
+// hasColumn 判断列是否属于当前表
+func (b *MysqlBuilder) hasColumn(columnName string) bool {
+	for _, column := range b.TableInfo.Columns {
+		if column.Name == columnName {
+			return true
+		}
+	}
+	return false
+}
+
 // hasWhere 判断某列是否已有等值条件
 func (b *MysqlBuilder) hasWhere(columnName string) bool {
 	prefix := columnName + " = ?"
@@ -115,8 +125,19 @@ func (b *MysqlBuilder) Offset(offset int) core.DbBuilder {
 }
 
 // ConditionWhere 扩展条件
+// ConditionWhere 扩展条件
 func (b *MysqlBuilder) ConditionWhere(conditions []core.DbCondition) core.DbBuilder {
 	for _, condition := range conditions {
+		// 条件对象的列名同样必须通过白名单, 否则等同于拼接注入
+		if namer, ok := condition.(interface{ ColumnName() string }); ok {
+			if !b.hasColumn(namer.ColumnName()) {
+				b.Recorder.Error = append(
+					b.Recorder.Error,
+					fmt.Errorf("invalid condition column %q", namer.ColumnName()),
+				)
+				continue
+			}
+		}
 		condis, params := condition.BuildPreSql()
 		b.Recorder.Where.Condis = append(b.Recorder.Where.Condis, condis...)
 		b.Recorder.Where.Params = append(b.Recorder.Where.Params, params...)
@@ -361,16 +382,17 @@ func (b *MysqlBuilder) Update(data map[string]any) core.DbBuilder {
 	if b.IsRender {
 		b.Recorder.ClearConst() // 清空 Recorder.Const 数据
 	}
-	// 检测数据和条件是否正常
-	if len(b.Recorder.Data.Condis) == 0 && len(data) == 0 {
-		b.Recorder.Error = append(b.Recorder.Error, fmt.Errorf("no data available for update"))
-		if len(b.Recorder.Where.Condis) == 0 {
-			b.Recorder.Error = append(b.Recorder.Error, fmt.Errorf("lack of update conditions"))
-		}
-		return b
-	}
 	if len(data) != 0 {
 		b.Data(data)
+	}
+	// 数据与条件必须同时存在: 无条件 UPDATE 会更新全表
+	if len(b.Recorder.Data.Condis) == 0 {
+		b.Recorder.Error = append(b.Recorder.Error, fmt.Errorf("no data available for update"))
+		return b
+	}
+	if len(b.Recorder.Where.Condis) == 0 {
+		b.Recorder.Error = append(b.Recorder.Error, fmt.Errorf("lack of update conditions"))
+		return b
 	}
 	// 1. 加入操作声明头
 	b.Recorder.Const.Condis = append(b.Recorder.Const.Condis, "UPDATE "+b.TableInfo.Name)

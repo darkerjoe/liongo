@@ -30,6 +30,8 @@ func recursionMatch(
 	// 检查当前节点是否有处理函数(且请求方法匹配)
 	if h, ok := node.handlers[method]; ok {
 		matchHandler = h
+		// 同步取出规则, 否则扩展规则(Default/Domain/Header...)不会生效
+		matchRule = node.rule
 		matched = true
 		// 注: 优先完全匹配, 因此不立即返回，而是继续匹配更长的路径
 	}

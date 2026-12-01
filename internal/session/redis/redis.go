@@ -223,10 +223,9 @@ func (s *redisSession) Del(key string) { delete(s.values, key) }
 func (s *redisSession) Clear() { s.values = make(map[string]any) }
 
 // Regenerate 重新生成会话 ID, 旧 ID 立即失效
+// Regenerate 重新生成会话 ID, 旧 ID 立即失效
+// 只下发一次 Set-Cookie, 避免同响应出现新旧两个会话 Cookie
 func (s *redisSession) Regenerate() error {
-	if err := s.Save(); err != nil {
-		return err
-	}
 	oldKey := s.key
 	s.id = newId()
 	s.key = s.cfg.Prefix + s.id

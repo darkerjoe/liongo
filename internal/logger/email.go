@@ -16,9 +16,11 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"net"
 	"net/smtp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/darkerjoe/liongo/internal/x/maps"
 )
@@ -109,11 +111,14 @@ func (e *Email) send(host, port, from, passwd string, to []string, subject strin
 		body,
 	)
 	address := host + ":" + port
-	conn, err := tls.Dial("tcp", address, &tls.Config{ServerName: host})
+	// 连接与读写都要有超时, 避免 SMTP 卡住时占满 Flush 调用
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{ServerName: host})
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
 	// 创建 smtp 客户端
 	client, err := smtp.NewClient(conn, host)
 	if err != nil {

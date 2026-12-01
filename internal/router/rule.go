@@ -113,8 +113,13 @@ func (r *Rule) validator(router *Router) bool {
 			}
 		}
 	}
-	if r.def != nil {
-		maps.Copy(r.def, router.matchParams)
+	// 默认值: 只补请求中不存在的参数, 且不得修改规则自身(规则构建后只读)
+	if len(r.def) != 0 {
+		for key, val := range r.def {
+			if _, exists := router.matchParams[key]; !exists {
+				router.matchParams[key] = val
+			}
+		}
 	}
 	if r.append != nil {
 		maps.Copy(router.matchParams, r.append)
@@ -130,9 +135,22 @@ func (r *Rule) validator(router *Router) bool {
 			return false
 		}
 	}
-	if r.cache > 0 {
+	if r.cache > 0 && r.cacheable() {
 		cacheKey := router.buildCacheKey()
 		router.table.routeCache().Set(cacheKey, r.cache, router)
 	}
 	return true
+}
+
+// cacheable 判断规则是否允许缓存结果
+// 带域名/Header/后缀/正则/闭包等请求相关约束的规则不缓存, 避免缓存命中绕过校验
+func (r *Rule) cacheable() bool {
+	return len(r.domain) == 0 &&
+		len(r.header) == 0 &&
+		len(r.ext) == 0 &&
+		len(r.denyExt) == 0 &&
+		len(r.regex) == 0 &&
+		!r.https && !r.ajax && !r.json &&
+		r.version == "" &&
+		r.match == nil && r.filter == nil
 }

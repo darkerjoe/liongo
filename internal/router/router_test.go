@@ -13,6 +13,7 @@ package router
 
 import (
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
@@ -35,6 +36,83 @@ func dispatch(method, path string, rules ...core.RouteArgs) (core.Handler, map[s
 	}
 	h, params, ok := rt.Dispatch()
 	return h, params, ok, req
+}
+
+func TestCacheRespectsDomain(t *testing.T) {
+	table := NewRouteTable()
+	table.Route(core.RouteArgs{Pattern: "/:id", Method: "GET", Handler: noopHandler})
+
+	seed := request.NewApi(httptest.NewRecorder(), httptest.NewRequest("GET", "http://a.example/en/order/detail/1", nil))
+	setup := NewRouterWithTable(table, seed)
+	setup.Domain([]string{"a.example"})
+	setup.Cache(60)
+	if err := table.Builder(); err != nil {
+		t.Fatal(err)
+	}
+
+	newReq := func(host string) core.Request {
+		hr := httptest.NewRequest("GET", "/en/order/detail/1", nil)
+		hr.Host = host
+		return request.NewApi(httptest.NewRecorder(), hr)
+	}
+
+	// 第一次: 命中域名, 允许缓存
+	if _, _, ok := NewRouterWithTable(table, newReq("a.example")).Dispatch(); !ok {
+		t.Fatal("a.example 应命中")
+	}
+	// 第二次: 不同域名, 即使路径相同也不能命中缓存
+	if _, _, ok := NewRouterWithTable(table, newReq("b.example")).Dispatch(); ok {
+		t.Fatal("Domain 规则在缓存后仍应生效")
+	}
+}
+
+func TestDefaultParamsApplied(t *testing.T) {
+	r := httptest.NewRequest("GET", "/en/order/detail/12", nil)
+	w := httptest.NewRecorder()
+	req := request.NewApi(w, r)
+
+	rt := NewRouter(req)
+	rt.Route(core.RouteArgs{Pattern: "/:id", Method: "GET", Handler: noopHandler})
+	rt.Default(map[string]string{"lang": "en"})
+	if err := rt.Builder(); err != nil {
+		t.Fatal(err)
+	}
+
+	_, params, ok := rt.Dispatch()
+	if !ok {
+		t.Fatal("dispatch 失败")
+	}
+	if params["lang"] != "en" {
+		t.Fatalf("默认值未生效: %v", params)
+	}
+	if params["id"] != "12" {
+		t.Fatalf("路径参数丢失: %v", params)
+	}
+}
+
+func TestDefaultParamsConcurrent(t *testing.T) {
+	table := NewRouteTable()
+	table.Route(core.RouteArgs{Pattern: "/:id", Method: "GET", Handler: noopHandler})
+
+	seedReq := request.NewApi(httptest.NewRecorder(), httptest.NewRequest("GET", "/en/order/detail/1", nil))
+	NewRouterWithTable(table, seedReq).Default(map[string]string{"lang": "en"})
+	if err := table.Builder(); err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			req := request.NewApi(httptest.NewRecorder(), httptest.NewRequest("GET", "/en/order/detail/9", nil))
+			_, params, ok := NewRouterWithTable(table, req).Dispatch()
+			if !ok || params["lang"] != "en" {
+				t.Errorf("并发派发结果异常: ok=%v params=%v", ok, params)
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 func TestDispatchExact(t *testing.T) {

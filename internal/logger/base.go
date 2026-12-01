@@ -107,22 +107,24 @@ func (b *base) Initialize(opts opts) {
 	b.hookSem = make(chan struct{}, 64)
 }
 
-// Flush 刷新缓冲区: 复制并清空缓冲, 交给子类写盘/发送
+// Flush 刷新缓冲区: 锁内交换缓冲, 锁外执行写盘/发信
 func (b *base) Flush() error {
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	if b.recordBuf.Len() == 0 {
+		b.mu.Unlock()
 		return nil
 	}
-	// 复制一份, 避免写入期间继续追加
 	var cpRecordBuf bytes.Buffer
 	cpRecordBuf = b.recordBuf
-	// 清空缓冲数据
 	b.recordBuf.Reset()
-	if b.subclass.abWrite == nil {
+	write := b.subclass.abWrite
+	b.mu.Unlock()
+
+	if write == nil {
 		return nil
 	}
-	return b.subclass.abWrite(cpRecordBuf)
+	// 网络/磁盘 IO 不持锁, 避免慢 IO 阻塞全部日志写入
+	return write(cpRecordBuf)
 }
 
 // Write 默认实现: 立即刷新
@@ -213,9 +215,15 @@ func (b *base) AddHook(hook core.LogHook) {
 
 // fireHooks 异步触发钩子: panic 隔离, 队列满则丢弃并计数
 func (b *base) fireHooks(level slog.Level, msg string, args []any) {
+	b.mu.Lock()
 	if len(b.hooks) == 0 {
+		b.mu.Unlock()
 		return
 	}
+	hooks := make([]core.LogHook, len(b.hooks))
+	copy(hooks, b.hooks)
+	b.mu.Unlock()
+
 	attrs := make(map[string]any, len(args)/2)
 	for i := 0; i+1 < len(args); i += 2 {
 		key, ok := args[i].(string)
@@ -225,11 +233,6 @@ func (b *base) fireHooks(level slog.Level, msg string, args []any) {
 		attrs[key] = args[i+1]
 	}
 	levelName := strings.ToUpper(LevelLabel(level))
-
-	b.mu.Lock()
-	hooks := make([]core.LogHook, len(b.hooks))
-	copy(hooks, b.hooks)
-	b.mu.Unlock()
 
 	for _, hook := range hooks {
 		select {

@@ -11,7 +11,10 @@
 // +----------------------------------------------------------------------
 package cache
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestSmapStatsAndLRU(t *testing.T) {
 	s := NewSmap(map[string]any{"max_items": 2}).(*Smap)
@@ -57,5 +60,46 @@ func TestSmapIncFromString(t *testing.T) {
 	value, ok := s.Inc("n", 1)
 	if !ok || value != 6 {
 		t.Errorf("Inc(string) = (%d,%v), want (6,true)", value, ok)
+	}
+}
+
+func TestExpiredKeyRemovedFromIndex(t *testing.T) {
+	s := NewSmap(nil).(*Smap)
+	s.Set("k", "v", 0)
+	s.mu.Lock()
+	s.cache.Store("k", store{value: "v", ttl: 1, expire: time.Now().Add(-time.Second)})
+	s.mu.Unlock()
+
+	if _, ok := s.Get("k", nil); ok {
+		t.Fatal("已过期 key 不应命中")
+	}
+	if stats := s.Stats(); stats.Items != 0 {
+		t.Fatalf("过期 key 应同步清理索引, Items=%d", stats.Items)
+	}
+}
+
+func TestTagIsolation(t *testing.T) {
+	s := NewSmap(nil).(*Smap)
+	s.Tag("userA").Set("a", 1, 0)
+	s.Tag("userB").Set("b", 2, 0)
+
+	s.TagClear("userA")
+	if _, ok := s.Get("a", nil); ok {
+		t.Error("userA 的 key 应被清理")
+	}
+	if _, ok := s.Get("b", nil); !ok {
+		t.Error("userB 的 key 不应被清理")
+	}
+}
+
+func TestTagViewNotMutateShared(t *testing.T) {
+	s := NewSmap(nil).(*Smap)
+	view := s.Tag("t1")
+	view.Set("k", 1, 0)
+	if len(s.tagNames) != 0 {
+		t.Errorf("不应写入共享 tagNames, got %v", s.tagNames)
+	}
+	if _, ok := s.Get("k", nil); !ok {
+		t.Error("key 应已写入")
 	}
 }

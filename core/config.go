@@ -17,6 +17,8 @@ import (
 	"github.com/adutra/goalesce"
 )
 
+// Config 配置容器
+// Deprecated: 框架内部未使用, 保留仅为兼容; 新代码请直接使用 map[string]any 或各驱动的配置结构体
 type Config struct {
 	opts map[string]any
 }

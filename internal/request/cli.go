@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/darkerjoe/liongo/internal/x/netx"
@@ -172,14 +173,58 @@ func (c *cli) InitCookies() {
 		}
 		buildCookie := http.Cookie{
 			Name:     name,
-			Value:    items["value"].(string),
-			Path:     items["path"].(string),
-			Domain:   items["domain"].(string),
-			MaxAge:   items["maxAge"].(int),
-			Secure:   items["secure"].(bool),
-			HttpOnly: items["httpOnly"].(bool),
-			SameSite: http.SameSite(items["sameSite"].(int)),
+			Value:    cookieString(items, "value", ""),
+			Path:     cookieString(items, "path", "/"),
+			Domain:   cookieString(items, "domain", ""),
+			MaxAge:   cookieInt(items, "maxAge", 0),
+			Secure:   cookieBool(items, "secure", false),
+			HttpOnly: cookieBool(items, "httpOnly", true),
+			SameSite: http.SameSite(cookieInt(items, "sameSite", 1)),
 		}
 		c.cookie = append(c.cookie, buildCookie)
 	}
+}
+
+// cookieString 从 cookie 参数中取字符串
+func cookieString(items map[string]any, key, def string) string {
+	if val, ok := items[key]; ok {
+		if str, ok := val.(string); ok {
+			return str
+		}
+	}
+	return def
+}
+
+// cookieInt 从 cookie 参数中取整数, 兼容字符串形式
+func cookieInt(items map[string]any, key string, def int) int {
+	val, ok := items[key]
+	if !ok {
+		return def
+	}
+	switch value := val.(type) {
+	case int:
+		return value
+	case string:
+		if number, err := strconv.Atoi(value); err == nil {
+			return number
+		}
+	}
+	return def
+}
+
+// cookieBool 从 cookie 参数中取布尔值, 兼容字符串形式
+func cookieBool(items map[string]any, key string, def bool) bool {
+	val, ok := items[key]
+	if !ok {
+		return def
+	}
+	switch value := val.(type) {
+	case bool:
+		return value
+	case string:
+		if flag, err := strconv.ParseBool(value); err == nil {
+			return flag
+		}
+	}
+	return def
 }

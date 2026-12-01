@@ -87,7 +87,12 @@ func (r *Registry) get(kind, name string, tags map[string]string) *sample {
 	if item, ok := r.samples[key]; ok {
 		return item
 	}
-	item := &sample{kind: kind, name: name, labels: tags}
+	// 复制标签, 避免调用方复用/修改同一张 map 造成竞争
+	labels := make(map[string]string, len(tags))
+	for k, v := range tags {
+		labels[k] = v
+	}
+	item := &sample{kind: kind, name: name, labels: labels}
 	r.samples[key] = item
 	return item
 }
@@ -103,11 +108,12 @@ func (r *Registry) Handler() http.Handler {
 // Render 生成 Prometheus 文本格式
 func (r *Registry) Render() string {
 	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	list := make([]*sample, 0, len(r.samples))
 	for _, item := range r.samples {
 		list = append(list, item)
 	}
-	r.mu.Unlock()
 
 	sort.Slice(list, func(i, j int) bool {
 		if list[i].name != list[j].name {

@@ -49,9 +49,13 @@ type sessionData struct {
 
 // Store 进程内会话存储
 type Store struct {
-	mu    sync.RWMutex
-	items map[string]sessionData
+	mu     sync.RWMutex
+	items  map[string]sessionData
+	lastGC time.Time
 }
+
+// gcInterval 过期会话清理间隔
+const gcInterval = time.Minute
 
 // NewStore 创建存储
 func NewStore() *Store {
@@ -121,7 +125,8 @@ func New(req core.Request, rawConfig map[string]any) (core.Session, error) {
 		if sid, ok := verify(secret, cookie.Value); ok {
 			if data, exist := ins.store.load(sid); exist {
 				ins.id = sid
-				ins.values = data.values
+				// 复制一份, 避免并发请求共享同一个 map(concurrent map writes)
+				ins.values = cloneValues(data.values)
 				return ins, nil
 			}
 		}
@@ -221,14 +226,39 @@ func (st *Store) load(id string) (sessionData, bool) {
 		st.delete(id)
 		return sessionData{}, false
 	}
-	return data, true
+	return sessionData{values: cloneValues(data.values), expire: data.expire}, true
 }
 
 // save 写入会话
+// 存储层保存副本, 避免与请求对象共享 map
 func (st *Store) save(id string, values map[string]any, expire time.Time) {
+	now := time.Now()
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	st.items[id] = sessionData{values: values, expire: expire}
+	st.items[id] = sessionData{values: cloneValues(values), expire: expire}
+	if now.Sub(st.lastGC) >= gcInterval {
+		st.gcLocked(now)
+	}
+}
+
+// gcLocked 清理过期会话, 调用方必须持有写锁
+func (st *Store) gcLocked(now time.Time) int {
+	removed := 0
+	for id, item := range st.items {
+		if !item.expire.IsZero() && now.After(item.expire) {
+			delete(st.items, id)
+			removed++
+		}
+	}
+	st.lastGC = now
+	return removed
+}
+
+// GC 主动清理过期会话, 返回清理数量
+func (st *Store) GC() int {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.gcLocked(time.Now())
 }
 
 // delete 删除会话
@@ -243,6 +273,15 @@ func (st *Store) Count() int {
 	st.mu.RLock()
 	defer st.mu.RUnlock()
 	return len(st.items)
+}
+
+// cloneValues 复制会话值 map
+func cloneValues(values map[string]any) map[string]any {
+	cloned := make(map[string]any, len(values))
+	for key, val := range values {
+		cloned[key] = val
+	}
+	return cloned
 }
 
 // newId 生成 32 字节随机 ID

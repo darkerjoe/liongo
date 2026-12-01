@@ -101,12 +101,18 @@ func (eb *EntityBase) GetEntityIdString() string {
 
 // 实现接口方法: 记录和发布领域事件
 func (eb *EntityBase) RecordAndPublisherEvent(self Entity, event event.Event, isPublish bool) error {
+	if self == nil {
+		return errors.New("entity is nil")
+	}
+	selfValue := reflect.ValueOf(self)
+	if selfValue.Kind() != reflect.Ptr || selfValue.IsNil() {
+		return errors.New("entity must be a non-nil pointer")
+	}
 	// 1. ---------- 领域实体回调 ----------
 	// 回调方法名称
 	callbackMethod := "Apply" + event.GetName()
 	// 反射取得实现对象值类型
-	reSelfValue := reflect.ValueOf(self)
-	callbackCall := reSelfValue.MethodByName(callbackMethod)
+	callbackCall := selfValue.MethodByName(callbackMethod)
 	// 判断是否可调用
 	if callbackCall.IsValid() {
 		// 执行回调实体方法
@@ -132,6 +138,8 @@ func (eb *EntityBase) RecordAndPublisherEvent(self Entity, event event.Event, is
 			}
 			return errors.New(errToStr)
 		}
+		// 发布成功后清理, 避免下一次发布重放历史事件
+		eb.ClearEvents()
 	}
 
 	return nil

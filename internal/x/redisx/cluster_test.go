@@ -43,6 +43,26 @@ func TestSlotCRC16(t *testing.T) {
 	}
 }
 
+func TestCommandKey(t *testing.T) {
+	cases := []struct {
+		args []any
+		want string
+	}{
+		{[]any{"GET", "user:1"}, "user:1"},
+		{[]any{"SET", "user:1", "v"}, "user:1"},
+		{[]any{"XADD", "stream:1", "*", "f", "v"}, "stream:1"},
+		{[]any{"XGROUP", "CREATE", "stream:1", "g", "0"}, "stream:1"},
+		{[]any{"XREADGROUP", "GROUP", "g", "c", "STREAMS", "stream:1", ">"}, "stream:1"},
+		{[]any{"XACK", "stream:1", "g", "1-0"}, "stream:1"},
+		{[]any{"PING"}, ""},
+	}
+	for _, item := range cases {
+		if got := commandKey(item.args); got != item.want {
+			t.Errorf("commandKey(%v) = %q, want %q", item.args, got, item.want)
+		}
+	}
+}
+
 func TestParseRedirect(t *testing.T) {
 	kind, addr, slot, ok := parseRedirect("MOVED 3999 127.0.0.1:6381")
 	if !ok || kind != "MOVED" || addr != "127.0.0.1:6381" || slot != 3999 {

@@ -125,11 +125,9 @@ func (c *Cluster) Do(ctx context.Context, args ...any) (any, error) {
 }
 
 // route 返回 key 对应槽位与节点地址
+// route 返回命令 key 对应槽位与节点地址
 func (c *Cluster) route(args []any) (int, string) {
-	if len(args) < 2 {
-		return 0, c.anyNode()
-	}
-	key := toString(args[1])
+	key := commandKey(args)
 	if key == "" {
 		return 0, c.anyNode()
 	}
@@ -141,6 +139,37 @@ func (c *Cluster) route(args []any) (int, string) {
 		return slot, c.anyNode()
 	}
 	return slot, addr
+}
+
+// commandKey 提取命令中参与分槽的 key
+// 多数命令 key 在下标 1, XGROUP/XREADGROUP 等需按位置解析
+func commandKey(args []any) string {
+	if len(args) < 2 {
+		return ""
+	}
+	command := strings.ToUpper(toString(args[0]))
+	switch command {
+	case "XGROUP", "XINFO":
+		// XGROUP CREATE <key> ... / XINFO STREAM <key>
+		if len(args) > 2 {
+			return toString(args[2])
+		}
+		if len(args) > 1 {
+			return toString(args[1])
+		}
+	case "XREADGROUP", "XREAD":
+		for i, arg := range args {
+			if strings.ToUpper(toString(arg)) == "STREAMS" && i+1 < len(args) {
+				return toString(args[i+1])
+			}
+		}
+	case "EVAL", "EVALSHA":
+		// 脚本 key 数量由参数指定, 取第 4 个参数起
+		if len(args) > 3 {
+			return toString(args[3])
+		}
+	}
+	return toString(args[1])
 }
 
 // anyNode 返回第一个种子节点

@@ -25,6 +25,9 @@ type ExpireTime struct {
 }
 
 // SQL 处理字符串值
+// ColumnName 返回条件列名(供构建器做列白名单校验)
+func (et *ExpireTime) ColumnName() string { return et.column }
+
 func (et *ExpireTime) BuildStrSql() string {
 	if et.Expir == "" {
 		et.Expir = "eq"
@@ -87,7 +90,10 @@ func (et *ExpireTime) parseExpir(expir string) {
 		valueLen := len(et.Value)
 		placehold := strings.TrimRight(strings.Repeat(" ?,", valueLen), ",")
 		et.condis = append(et.condis, et.column+" IN ( "+placehold+" )")
-		et.params = append(et.params, et.Value)
+		// 逐元素追加参数, 与占位符数量保持一致
+		for _, item := range et.Value {
+			et.params = append(et.params, item)
+		}
 		et.statem = et.column + " IN ( "
 		var timeItem string
 		for _, val := range et.Value {

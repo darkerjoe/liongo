@@ -150,11 +150,13 @@ func (f *File) buildBakName(t time.Time) string {
 // 按日期检查是否需要切换文件
 // 赋值 CurFile|Curdail|CurSize
 func (f *File) todayRotate() error {
-	if f.curFile == nil || f.curFile.Name() != f.buildFileName(time.Now()) {
+	name := f.buildFileName(time.Now())
+	if f.curFile == nil || f.curFile.Name() != name {
 		if f.curFile != nil {
-			f.curFile.Close()
+			_ = f.curFile.Close()
+			f.curFile = nil
 		}
-		if err := f.openFile(f.buildFileName(time.Now())); err != nil {
+		if err := f.openFile(name); err != nil {
 			return err
 		}
 	}
@@ -170,14 +172,19 @@ func (f *File) sizeRotate(batchSize int64) error {
 	if f.curSize+batchSize < f.maxSize {
 		return nil
 	}
-	// 关闭已经满的文件
-	if f.curFile != nil {
-		f.curFile.Close()
+	if f.curFile == nil {
+		return f.openFile(f.buildFileName(time.Now()))
 	}
-	if err := os.Rename(f.curFile.Name(), f.buildBakName(time.Now())); err != nil {
+	oldName := f.curFile.Name()
+	_ = f.curFile.Close()
+	f.curFile = nil
+
+	// 先把旧文件改名; 失败则恢复原名继续写, 避免 logger 永久失效
+	if err := os.Rename(oldName, f.buildBakName(time.Now())); err != nil {
+		_ = f.openFile(oldName)
 		return err
 	}
-	// 返回新开的文件流
+	// 再打开新文件; 失败时 curFile 保持 nil, 下次调用会重试
 	return f.openFile(f.buildFileName(time.Now()))
 }
 

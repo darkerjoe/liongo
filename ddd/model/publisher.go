@@ -65,40 +65,43 @@ type PublisherBase struct {
 }
 
 // 发布领域事件
+// 锁只保护 Routes 快照, 回调在锁外执行, 避免订阅者内再发布导致死锁
 func (pf *PublisherBase) Publish(entity Entity) []error {
-	// 并发安全锁
 	pf.mu.RLock()
-	defer pf.mu.RUnlock()
+	routes := make([]PublisherRoute, len(pf.Routes))
+	copy(routes, pf.Routes)
+	pf.mu.RUnlock()
 
 	var _errors []error
-	if len(pf.Routes) == 0 {
+	if len(routes) == 0 {
 		_errors = append(_errors, errors.New("publisher routes is empty"))
 		return _errors
 	}
-	if len(entity.GetEvents()) == 0 {
+	events := entity.GetEvents()
+	if len(events) == 0 {
 		_errors = append(_errors, errors.New("there are no domain events available for publication"))
 		return _errors
 	}
 	// 循环取出领域事件(切片保序)
-	for _, currentEvent := range entity.GetEvents() {
+	for _, currentEvent := range events {
 		// 循环对比发布器路由匹配
-		for _, route := range pf.Routes {
-			if currentEvent.GetName() == route.Event.GetName() {
-				// 1. 遍历领域事件中间件并执行
-				if len(route.EventWM) > 0 {
-					for _, emw := range route.EventWM {
-						if err := emw.Run(currentEvent); err != nil {
-							_errors = append(_errors, err)
-						}
-					}
+		for _, route := range routes {
+			if currentEvent.GetName() != route.Event.GetName() {
+				continue
+			}
+			// 1. 遍历领域事件中间件并执行, 无论成败都要 End 释放资源
+			for _, emw := range route.EventWM {
+				if err := emw.Run(currentEvent); err != nil {
+					_errors = append(_errors, err)
 				}
-				// 2. 遍历领域事件订阅器并执行
-				if len(route.Subscriber) > 0 {
-					for _, esb := range route.Subscriber {
-						if err := esb.Handler(currentEvent); err != nil {
-							_errors = append(_errors, err)
-						}
-					}
+				if err := emw.End(); err != nil {
+					_errors = append(_errors, err)
+				}
+			}
+			// 2. 遍历领域事件订阅器并执行
+			for _, esb := range route.Subscriber {
+				if err := esb.Handler(currentEvent); err != nil {
+					_errors = append(_errors, err)
 				}
 			}
 		}

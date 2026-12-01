@@ -14,8 +14,26 @@ package prometheus
 import (
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 )
+
+func TestConcurrentRender(t *testing.T) {
+	registry := New()
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				registry.Counter("c", 1, map[string]string{"k": "v"})
+				registry.Histogram("h", float64(j), nil)
+				_ = registry.Render()
+			}
+		}(i)
+	}
+	wg.Wait()
+}
 
 func TestRegistryRender(t *testing.T) {
 	registry := New()

@@ -59,6 +59,14 @@ func New(config map[string]any) (core.Validate, error) {
 	for name, fn := range builtinRules {
 		ins.rules[name] = fn
 	}
+	// regex 规则复用编译缓存, 避免每次校验重复 regexp.Compile
+	ins.rules["regex"] = func(value any, param string) bool {
+		matcher, err := ins.regexpOf(param)
+		if err != nil {
+			return false
+		}
+		return matcher.MatchString(toString(value))
+	}
 	return ins, nil
 }
 
