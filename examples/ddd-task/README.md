@@ -113,7 +113,8 @@ $body | curl.exe -X PATCH -H "Content-Type: application/json" --data-binary "@-"
 - `update` 使用 `version` 乐观锁，冲突返回 40900；
 - `delete` 为软删除，同时移除读模型行；
 - `patch` 在同一个事务内执行；
-- 领域事件与业务数据同事务写入 `ddd_event_outbox`，后台 relay 每 2 秒投递，成功后标记 `published_at`；
+- 领域事件与业务数据同事务写入 `ddd_event_outbox`，后台 relay 每 2 秒投递；
+- relay 使用 `locked_by/locked_until` 租约领取，多实例安全；失败按 `attempts` 退避，超过 5 次进入 `ddd_event_outbox_dead`；
 - 显式路由示例保留在 `main.go`，按框架约定匹配三段前缀后的 `/ping`，例如 `/en/system/health/ping`。
 
 ## 投影重建

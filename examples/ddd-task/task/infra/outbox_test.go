@@ -3,6 +3,7 @@ package infra_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	liongo "github.com/darkerjoe/liongo"
 	"github.com/darkerjoe/liongo/ddd/event"
@@ -21,6 +22,12 @@ func (p *recordingPublisher) Publish(entity dddmodel.Entity) []error {
 	return nil
 }
 
+type failingPublisher struct{}
+
+func (failingPublisher) Publish(dddmodel.Entity) []error {
+	return []error{context.Canceled}
+}
+
 func TestRelayOutbox(t *testing.T) {
 	dsn := envx.String("LIONGO_MYSQL_DSN", "")
 	if dsn == "" {
@@ -33,7 +40,8 @@ func TestRelayOutbox(t *testing.T) {
 	defer db.Close()
 
 	const table = "ddd_tasks_outbox_it"
-	for _, name := range []string{table, table + "_views", table + "_outbox"} {
+	const deadTable = table + "_outbox_dead"
+	for _, name := range []string{table, table + "_views", table + "_outbox", deadTable} {
 		if _, err := db.DB().Exec("DROP TABLE IF EXISTS " + name); err != nil {
 			t.Fatal(err)
 		}
@@ -60,12 +68,22 @@ func TestRelayOutbox(t *testing.T) {
 		id BIGINT NOT NULL AUTO_INCREMENT, event_name VARCHAR(128) NOT NULL,
 		payload TEXT NOT NULL, occurred_at DATETIME NOT NULL,
 		published_at DATETIME NULL, attempts INT NOT NULL DEFAULT 0,
-		last_error TEXT NULL, PRIMARY KEY (id)
+		last_error TEXT NULL, locked_by VARCHAR(64) NULL,
+		locked_until DATETIME NULL, next_attempt_at DATETIME NULL,
+		PRIMARY KEY (id)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB().Exec(`CREATE TABLE ` + deadTable + ` (
+		id BIGINT NOT NULL, event_name VARCHAR(128) NOT NULL,
+		payload TEXT NOT NULL, occurred_at DATETIME NOT NULL,
+		attempts INT NOT NULL, last_error TEXT NULL,
+		failed_at DATETIME NOT NULL, PRIMARY KEY (id)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		for _, name := range []string{table, table + "_views", table + "_outbox"} {
+		for _, name := range []string{table, table + "_views", table + "_outbox", deadTable} {
 			_, _ = db.DB().Exec("DROP TABLE IF EXISTS " + name)
 		}
 	})
@@ -101,5 +119,30 @@ func TestRelayOutbox(t *testing.T) {
 	}
 	if pending != 0 {
 		t.Fatalf("pending = %d", pending)
+	}
+
+	// 失败后进入死信
+	failedTask, err := domain.NewTask("dead task", "todo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Save(context.Background(), failedTask, projection, failedTask.GetEvents()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := infra.RelayWithOptions(context.Background(), db, failingPublisher{}, table+"_outbox", infra.RelayOptions{
+		Limit:       10,
+		MaxAttempts: 1,
+		Lease:       30 * time.Second,
+		Backoff:     0,
+		DeadTable:   deadTable,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var dead int
+	if err := db.DB().QueryRow("SELECT COUNT(*) FROM " + deadTable).Scan(&dead); err != nil {
+		t.Fatal(err)
+	}
+	if dead != 1 {
+		t.Fatalf("dead = %d", dead)
 	}
 }
