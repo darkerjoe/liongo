@@ -24,9 +24,12 @@ type ExpireTime struct {
 	Value []time.Time `json:"value"` // 表达式的值
 }
 
-// SQL 处理字符串值
-// ColumnName 返回条件列名(供构建器做列白名单校验)
-func (et *ExpireTime) ColumnName() string { return et.column }
+// NewExpireTime 架构函数
+func NewExpireTime(column string) *ExpireTime {
+	ins := &ExpireTime{}
+	ins.SetColumn(column)
+	return ins
+}
 
 func (et *ExpireTime) BuildStrSql() string {
 	if et.Expir == "" {

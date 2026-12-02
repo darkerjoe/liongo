@@ -38,6 +38,9 @@ func (b *base) SetColumn(name string) {
 	b.column = name
 }
 
+// ColumnName 返回条件列名(供构建器做列白名单校验)
+func (b *base) ColumnName() string { return b.column }
+
 // 辅助函数：尝试多种时间格式
 func (b *base) parseTime(s string) (time.Time, error) {
 	// 按优先级尝试常见格式

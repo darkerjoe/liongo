@@ -25,13 +25,9 @@ type Range[T cmp.Ordered] struct {
 // 架构函数
 func NewRange[T cmp.Ordered](column string) *Range[T] {
 	ins := &Range[T]{}
-	ins.column = column
+	ins.SetColumn(column)
 	return ins
 }
-
-// SQL 处理字符串值
-// ColumnName 返回条件列名(供构建器做列白名单校验)
-func (n *Range[T]) ColumnName() string { return n.column }
 
 func (n *Range[T]) BuildStrSql() string {
 	if n.Min != nil && n.Max != nil {

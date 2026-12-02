@@ -27,13 +27,9 @@ type Expire[T cmp.Ordered] struct {
 // 架构函数
 func NewExpire[T cmp.Ordered](column string) *Expire[T] {
 	ins := &Expire[T]{}
-	ins.column = column
+	ins.SetColumn(column)
 	return ins
 }
-
-// SQL 处理字符串值
-// ColumnName 返回条件列名(供构建器做列白名单校验)
-func (e *Expire[T]) ColumnName() string { return e.column }
 
 func (e *Expire[T]) BuildStrSql() string {
 	if e.Expir == "" {

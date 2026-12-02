@@ -25,13 +25,9 @@ type RangeTime struct {
 // 架构函数
 func NewRangeTime(column string) *RangeTime {
 	ins := &RangeTime{}
-	ins.column = column
+	ins.SetColumn(column)
 	return ins
 }
-
-// SQL 处理字符串值
-// ColumnName 返回条件列名(供构建器做列白名单校验)
-func (rt *RangeTime) ColumnName() string { return rt.column }
 
 func (rt *RangeTime) BuildStrSql() string {
 	if rt.Min != nil && rt.Max != nil {

@@ -218,9 +218,7 @@ func NewRangeTime(column string) *RangeTime {
 
 // NewExpireTime 创建时间表达式条件
 func NewExpireTime(column string) *ExpireTime {
-	ins := &ExpireTime{}
-	ins.SetColumn(column)
-	return ins
+	return condition.NewExpireTime(column)
 }
 
 // ---------- 日志等级常量
