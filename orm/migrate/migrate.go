@@ -39,11 +39,11 @@ type Migration struct {
 
 // Status 迁移状态
 type Status struct {
-	ID         string
-	Name       string
-	Applied    bool
-	AppliedAt  time.Time
-	ChecksumOK bool
+	ID         string    `json:"id"`
+	Name       string    `json:"name"`
+	Applied    bool      `json:"applied"`
+	AppliedAt  time.Time `json:"applied_at"`
+	ChecksumOK bool      `json:"checksum_ok"`
 }
 
 type appliedRecord struct {

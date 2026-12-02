@@ -55,3 +55,36 @@ jobs:
             exit 1
           }
           Write-Host "gofmt ok"
+
+  race:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: godevelop
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+
+      - name: Download modules
+        run: go mod download
+
+      - name: Race tests
+        env:
+          CGO_ENABLED: "1"
+          LIONGO_MYSQL_DSN: root@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=UTC
+        run: go test -race ./... -count=1 -timeout 600s

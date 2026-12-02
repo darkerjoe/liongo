@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
@@ -23,6 +24,7 @@ func main() {
 		table    = flag.String("table", "schema_migrations", "version table")
 		steps    = flag.Int("steps", 1, "rollback steps for down")
 		lockWait = flag.Duration("lock-timeout", 10*time.Second, "migration lock timeout")
+		asJSON   = flag.Bool("json", false, "print status as JSON")
 	)
 	flag.Parse()
 
@@ -82,6 +84,14 @@ func main() {
 		statuses, err := runner.Status(ctx)
 		if err != nil {
 			log.Fatal(err)
+		}
+		if *asJSON {
+			payload, err := json.MarshalIndent(statuses, "", "  ")
+			if err != nil {
+				log.Fatal(err)
+			}
+			fmt.Println(string(payload))
+			return
 		}
 		printStatus(statuses)
 	}

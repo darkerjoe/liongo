@@ -189,12 +189,54 @@ func (e *cascadeEngine) saveChildren(
 	if err != nil {
 		return err
 	}
+	if forceCreate && len(subtree) == 0 {
+		return e.batchCreateChildren(targetMeta, relation, children, pk)
+	}
 	for _, child := range children {
 		if err := setColumnValue(child, targetMeta, relation.foreignKey, pk); err != nil {
 			return err
 		}
 		if err := e.save(targetMeta, targetMeta.table, child, subtree, forceCreate); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// batchCreateChildren 批量插入无嵌套子关系的子记录
+func (e *cascadeEngine) batchCreateChildren(
+	targetMeta *meta,
+	relation *relationMeta,
+	children []reflect.Value,
+	pk any,
+) error {
+	if len(children) == 0 {
+		return nil
+	}
+	rows := make([]map[string]any, 0, len(children))
+	for _, child := range children {
+		if err := setColumnValue(child, targetMeta, relation.foreignKey, pk); err != nil {
+			return err
+		}
+		data, err := targetMeta.toMapValue(child, false)
+		if err != nil {
+			return err
+		}
+		rows = append(rows, data)
+	}
+	ids, err := e.db.Table(targetMeta.table).Inserts(rows)
+	if err != nil {
+		return err
+	}
+	if targetMeta.pk.auto && len(ids) == len(children) {
+		for i, id := range ids {
+			target, err := fieldByIndex(children[i], targetMeta.pk.index)
+			if err != nil {
+				return err
+			}
+			if err := assignValue(target, id); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
