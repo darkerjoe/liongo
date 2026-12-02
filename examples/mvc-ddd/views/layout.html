@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{if .Title}}{{.Title}}{{else}}Liongo MVC 示例{{end}}</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 40px auto; max-width: 860px; color: #222; }
+        header { border-bottom: 1px solid #ddd; padding-bottom: 12px; margin-bottom: 24px; }
+        header a { margin-right: 16px; color: #0b5fff; text-decoration: none; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { text-align: left; border-bottom: 1px solid #eee; padding: 8px; }
+        form { margin-top: 24px; display: flex; gap: 12px; align-items: end; }
+        label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+        input { padding: 6px 8px; }
+        button { padding: 7px 14px; cursor: pointer; }
+    </style>
+</head>
+<body>
+<header>
+    <a href="/en/order/list">订单列表</a>
+    <a href="/en/order/list.json">JSON 列表</a>
+</header>
+<main>{{template "content" .}}</main>
+</body>
+</html>

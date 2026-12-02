@@ -1,0 +1,41 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+
+<table>
+    <thead>
+    <tr>
+        <th>ID</th>
+        <th>商品</th>
+        <th>金额</th>
+        <th>状态</th>
+        <th>创建时间</th>
+    </tr>
+    </thead>
+    <tbody>
+    {{range .Orders}}
+        <tr>
+            <td><a href="/en/order/detail/{{.Id}}">{{.Id}}</a></td>
+            <td>{{.Name | upper}}</td>
+            <td>{{.Amount | money}}</td>
+            <td>{{.Status}}</td>
+            <td>{{.CreatedAt | date "2006-01-02 15:04"}}</td>
+        </tr>
+    {{else}}
+        <tr><td colspan="5">暂无订单</td></tr>
+    {{end}}
+    </tbody>
+</table>
+
+<p>总金额：{{.Total | money}}</p>
+
+<h2>新建订单</h2>
+<form method="post" action="/en/order/create">
+    <label>商品
+        <input name="name" required placeholder="例如：鼠标">
+    </label>
+    <label>金额
+        <input name="amount" type="number" min="1" value="99">
+    </label>
+    <button type="submit">创建</button>
+</form>
+{{end}}
