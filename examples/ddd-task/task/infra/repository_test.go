@@ -3,8 +3,10 @@ package infra_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	liongo "github.com/darkerjoe/liongo"
+	"github.com/darkerjoe/liongo/ddd/search"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/domain"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/infra"
 	"github.com/darkerjoe/liongo/internal/x/envx"
@@ -62,5 +64,46 @@ func TestRepositorySave(t *testing.T) {
 	}
 	if row.CreatedAt.IsZero() {
 		t.Fatal("created_at 未写入")
+	}
+
+	// Update
+	task.Title = "updated repository task"
+	task.UpdatedAt = task.CreatedAt.Add(time.Second)
+	if err := repo.Update(context.Background(), task, projection); err != nil {
+		t.Fatal(err)
+	}
+	row, err = taskRepo.Find(context.Background(), task.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Title != "updated repository task" {
+		t.Fatalf("updated row = %+v", row)
+	}
+
+	// Search
+	query, err := search.NewBuilder().Build(search.Schema{
+		"status": {Column: "status", Type: search.String, Ops: []string{"eq"}},
+	}, search.Request{
+		Where: []search.Filter{{Field: "status", Op: "eq", Value: "todo"}},
+		Page:  1,
+		Size:  10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := repo.Search(context.Background(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Total < 1 {
+		t.Fatalf("search total = %d", result.Total)
+	}
+
+	// Delete
+	if err := repo.Delete(context.Background(), task.Id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := taskRepo.Find(context.Background(), task.Id); err == nil {
+		t.Fatal("删除后仍能查到")
 	}
 }

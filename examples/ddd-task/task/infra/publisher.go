@@ -16,6 +16,14 @@ func NewPublisher() *dddmodel.PublisherBase {
 				Event:      domain.NewTaskWasCreated("", ""),
 				Subscriber: []dddmodel.Subscriber{NewTaskCreatedLogger()},
 			},
+			{
+				Event:      domain.NewTaskWasUpdated("", "", ""),
+				Subscriber: []dddmodel.Subscriber{NewTaskCreatedLogger()},
+			},
+			{
+				Event:      domain.NewTaskWasDeleted(""),
+				Subscriber: []dddmodel.Subscriber{NewTaskCreatedLogger()},
+			},
 		},
 	}
 }
@@ -35,12 +43,17 @@ func NewTaskCreatedLogger() *TaskCreatedLogger {
 
 var _ dddmodel.Subscriber = (*TaskCreatedLogger)(nil)
 
-// Handler 处理 TaskWasCreated
+// Handler 处理任务事件
 func (s *TaskCreatedLogger) Handler(current event.Event) error {
-	if created, ok := current.(*domain.TaskWasCreated); ok {
-		log.Printf("event: %s id=%s title=%q", created.GetName(), created.TaskId, created.Title)
-		return nil
+	switch item := current.(type) {
+	case *domain.TaskWasCreated:
+		log.Printf("event: %s id=%s title=%q", item.GetName(), item.TaskId, item.Title)
+	case *domain.TaskWasUpdated:
+		log.Printf("event: %s id=%s title=%q status=%q", item.GetName(), item.TaskId, item.Title, item.Status)
+	case *domain.TaskWasDeleted:
+		log.Printf("event: %s id=%s", item.GetName(), item.TaskId)
+	default:
+		log.Printf("event: %s", current.GetName())
 	}
-	log.Printf("event: %s", current.GetName())
 	return nil
 }

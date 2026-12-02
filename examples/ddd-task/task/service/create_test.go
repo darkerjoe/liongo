@@ -7,6 +7,7 @@ import (
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/ddd"
 	dddmodel "github.com/darkerjoe/liongo/ddd/model"
+	"github.com/darkerjoe/liongo/ddd/search"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/domain"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/service"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/service/dto"
@@ -14,8 +15,22 @@ import (
 
 type fakeRepository struct {
 	saved      *domain.Task
+	updated    *domain.Task
+	deleted    string
+	found      *domain.Task
 	projection domain.Projection
+	search     domain.SearchResult
 	err        error
+}
+
+func (r *fakeRepository) Find(_ context.Context, _ string) (*domain.Task, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+	if r.found == nil {
+		return nil, core.ErrNotFound("task not found", nil)
+	}
+	return r.found, nil
 }
 
 func (r *fakeRepository) Save(_ context.Context, task *domain.Task, projection domain.Projection) error {
@@ -25,6 +40,23 @@ func (r *fakeRepository) Save(_ context.Context, task *domain.Task, projection d
 		return projection.Project(task)
 	}
 	return r.err
+}
+
+func (r *fakeRepository) Update(_ context.Context, task *domain.Task, projection domain.Projection) error {
+	r.updated = task
+	if projection != nil {
+		return projection.Project(task)
+	}
+	return r.err
+}
+
+func (r *fakeRepository) Delete(_ context.Context, id string) error {
+	r.deleted = id
+	return r.err
+}
+
+func (r *fakeRepository) Search(_ context.Context, _ search.Query) (domain.SearchResult, error) {
+	return r.search, r.err
 }
 
 type fakePublisher struct {
@@ -69,7 +101,7 @@ func TestCreateSuccess(t *testing.T) {
 	if events := publisher.published[0].GetEvents(); len(events) != 0 {
 		t.Fatalf("发布后事件应清空: %d", len(events))
 	}
-	resp, ok := result.(*dto.CreateResponse)
+	resp, ok := result.(*dto.TaskItem)
 	if !ok || resp.Id == "" || resp.Title != "first task" {
 		t.Fatalf("result = %#v", result)
 	}

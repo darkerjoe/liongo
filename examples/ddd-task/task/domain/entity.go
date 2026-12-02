@@ -15,6 +15,7 @@ type Task struct {
 	Title     string
 	Status    string
 	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // NewTask 创建任务并记录 TaskWasCreated
@@ -29,14 +30,16 @@ func NewTask(title, status string) (*Task, error) {
 	if status == "" {
 		status = "todo"
 	}
-	if !validStatus(status) {
+	if !ValidStatus(status) {
 		return nil, core.ErrBadRequest("invalid status", nil)
 	}
 
+	now := time.Now().UTC()
 	task := &Task{
 		Title:     title,
 		Status:    status,
-		CreatedAt: time.Now().UTC(),
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 	id, ok := task.NewEntityId()
 	if !ok {
@@ -52,6 +55,43 @@ func NewTask(title, status string) (*Task, error) {
 	return task, nil
 }
 
+// Update 更新任务并记录 TaskWasUpdated
+func (t *Task) Update(title, status *string) error {
+	changed := false
+	if title != nil {
+		value := strings.TrimSpace(*title)
+		if value == "" {
+			return core.ErrBadRequest("title is required", nil)
+		}
+		if len(value) > 128 {
+			return core.ErrBadRequest("title is too long", nil)
+		}
+		if value != t.Title {
+			t.Title = value
+			changed = true
+		}
+	}
+	if status != nil {
+		if !ValidStatus(*status) {
+			return core.ErrBadRequest("invalid status", nil)
+		}
+		if *status != t.Status {
+			t.Status = *status
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	t.UpdatedAt = time.Now().UTC()
+	return t.RecordAndPublisherEvent(t, NewTaskWasUpdated(t.Id, t.Title, t.Status), false)
+}
+
+// Delete 记录任务删除事件
+func (t *Task) Delete() error {
+	return t.RecordAndPublisherEvent(t, NewTaskWasDeleted(t.Id), false)
+}
+
 // GetEntityAttr 返回当前实体属性
 func (t *Task) GetEntityAttr() map[string]any {
 	return t.attrs()
@@ -63,10 +103,11 @@ func (t *Task) attrs() map[string]any {
 		"title":      t.Title,
 		"status":     t.Status,
 		"created_at": t.CreatedAt,
+		"updated_at": t.UpdatedAt,
 	}
 }
 
-func validStatus(status string) bool {
+func ValidStatus(status string) bool {
 	switch status {
 	case "todo", "doing", "done":
 		return true

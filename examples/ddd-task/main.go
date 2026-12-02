@@ -53,10 +53,18 @@ func main() {
 	projection := infra.NewTaskProjection()
 	publisher := infra.NewPublisher()
 
+	create := service.NewCreate(repo, publisher, projection)
+	update := service.NewUpdate(repo, publisher, projection)
+	del := service.NewDelete(repo, publisher)
+	searchSvc := service.NewSearch(repo)
+	patch := service.NewPatch(create, update, del)
+
 	registry := ddd.NewRegistry()
-	registry.MustRegister("task", "create", func() ddd.Service {
-		return service.NewCreate(repo, publisher, projection)
-	})
+	registry.MustRegister("task", "create", func() ddd.Service { return create })
+	registry.MustRegister("task", "update", func() ddd.Service { return update })
+	registry.MustRegister("task", "delete", func() ddd.Service { return del })
+	registry.MustRegister("task", "search", func() ddd.Service { return searchSvc })
+	registry.MustRegister("task", "patch", func() ddd.Service { return patch })
 
 	table := liongo.NewRouteTable()
 	table.Route(core.RouteArgs{
@@ -85,6 +93,9 @@ func main() {
 	defer stop()
 
 	log.Printf("create: curl -X POST -d 'title=demo' http://127.0.0.1%s/en/task/create", *addr)
+	log.Printf("update: curl -X POST -d 'title=demo2' http://127.0.0.1%s/en/task/update/<id>", *addr)
+	log.Printf("delete: curl -X POST http://127.0.0.1%s/en/task/delete/<id>", *addr)
+	log.Printf("search: curl -X POST -H 'Content-Type: application/json' -d '{\"where\":[]}' http://127.0.0.1%s/en/task/search", *addr)
 	if err := app.Run(ctx); err != nil {
 		log.Fatal(err)
 	}

@@ -1,13 +1,27 @@
 package domain
 
-import "context"
+import (
+	"context"
+
+	"github.com/darkerjoe/liongo/ddd/search"
+)
 
 // Repository 任务仓储端口
 type Repository interface {
+	Find(ctx context.Context, id string) (*Task, error)
 	Save(ctx context.Context, task *Task, projection Projection) error
+	Update(ctx context.Context, task *Task, projection Projection) error
+	Delete(ctx context.Context, id string) error
+	Search(ctx context.Context, query search.Query) (SearchResult, error)
 }
 
 // Projection 任务投影端口
 type Projection interface {
 	Project(task *Task) error
+}
+
+// SearchResult 搜索结果
+type SearchResult struct {
+	Items []*Task
+	Total int64
 }

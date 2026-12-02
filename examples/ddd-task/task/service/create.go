@@ -31,6 +31,15 @@ func (s *Create) Execute(ctx context.Context, in ddd.Input) (any, error) {
 	if err := req.Parse(in.Params); err != nil {
 		return nil, core.ErrBadRequest("invalid request", err)
 	}
+	task, err := s.Internal(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return dto.NewTaskItem(task), nil
+}
+
+// Internal 强类型内部调用
+func (s *Create) Internal(ctx context.Context, req dto.CreateRequest) (*domain.Task, error) {
 	if errs := req.Validate(); len(errs) > 0 {
 		return nil, core.ErrBadRequest("validation failed", dto.ErrMessage(errs))
 	}
@@ -39,17 +48,22 @@ func (s *Create) Execute(ctx context.Context, in ddd.Input) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-
 	if err := s.repo.Save(ctx, task, s.projection); err != nil {
 		return nil, core.ErrInternal("save task failed", err)
 	}
-
-	if s.publisher != nil {
-		if errs := s.publisher.Publish(task); len(errs) > 0 {
-			return nil, core.ErrInternal("publish task event failed", errors.Join(errs...))
-		}
+	if err := publish(s.publisher, task); err != nil {
+		return nil, err
 	}
 	task.ClearEvents()
+	return task, nil
+}
 
-	return dto.NewCreateResponse(task), nil
+func publish(publisher dddmodel.Publisher, task *domain.Task) error {
+	if publisher == nil || len(task.GetEvents()) == 0 {
+		return nil
+	}
+	if errs := publisher.Publish(task); len(errs) > 0 {
+		return core.ErrInternal("publish task event failed", errors.Join(errs...))
+	}
+	return nil
 }
