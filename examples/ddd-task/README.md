@@ -112,5 +112,17 @@ $body | curl.exe -X PATCH -H "Content-Type: application/json" --data-binary "@-"
 - `search` 从 `ddd_task_views` 读模型查询，支持 `fields` 字段投影与多列 `order`；
 - `update` 使用 `version` 乐观锁，冲突返回 40900；
 - `delete` 为软删除，同时移除读模型行；
-- `patch` 在同一个事务内执行，提交后才发布事件；
+- `patch` 在同一个事务内执行；
+- 领域事件与业务数据同事务写入 `ddd_event_outbox`，后台 relay 每 2 秒投递，成功后标记 `published_at`；
 - 显式路由示例保留在 `main.go`，按框架约定匹配三段前缀后的 `/ping`，例如 `/en/system/health/ping`。
+
+## 投影重建
+
+读模型损坏或需要全量回填时：
+
+```powershell
+go run ./cmd/task-rebuild -yes `
+  -dsn 'root:password@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=UTC'
+```
+
+命令在事务内清空 `ddd_task_views`，再从 `ddd_tasks` 的未删除行重建。

@@ -5,7 +5,6 @@ import (
 
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/ddd"
-	dddmodel "github.com/darkerjoe/liongo/ddd/model"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/domain"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/service/dto"
 )
@@ -13,13 +12,12 @@ import (
 // Update 更新任务用例
 type Update struct {
 	repo       domain.Repository
-	publisher  dddmodel.Publisher
 	projection domain.Projection
 }
 
 // NewUpdate 构造用例服务
-func NewUpdate(repo domain.Repository, publisher dddmodel.Publisher, projection domain.Projection) *Update {
-	return &Update{repo: repo, publisher: publisher, projection: projection}
+func NewUpdate(repo domain.Repository, projection domain.Projection) *Update {
+	return &Update{repo: repo, projection: projection}
 }
 
 var _ ddd.Service = (*Update)(nil)
@@ -53,14 +51,11 @@ func (s *Update) Internal(ctx context.Context, id string, req dto.UpdateRequest)
 	if err := task.Update(req.Title, req.Status); err != nil {
 		return nil, err
 	}
-	if err := s.repo.Update(ctx, task, s.projection); err != nil {
+	if err := s.repo.Update(ctx, task, s.projection, task.GetEvents()); err != nil {
 		if _, ok := core.AsAppError(err); ok {
 			return nil, err
 		}
 		return nil, core.ErrInternal("update task failed", err)
-	}
-	if err := publish(s.publisher, task); err != nil {
-		return nil, err
 	}
 	task.ClearEvents()
 	return task, nil

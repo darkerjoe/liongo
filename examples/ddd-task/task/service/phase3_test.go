@@ -23,8 +23,7 @@ func existingTask(t *testing.T) (*domain.Task, *fakeRepository) {
 
 func TestUpdateSuccess(t *testing.T) {
 	task, repo := existingTask(t)
-	publisher := &fakePublisher{}
-	update := service.NewUpdate(repo, publisher, &fakeProjection{})
+	update := service.NewUpdate(repo, &fakeProjection{})
 
 	title := "updated"
 	status := "done"
@@ -38,8 +37,8 @@ func TestUpdateSuccess(t *testing.T) {
 	if repo.updated == nil || task.Title != "updated" || task.Status != "done" {
 		t.Fatalf("task = %+v", task)
 	}
-	if len(publisher.published) != 1 || len(publisher.published[0].GetEvents()) != 0 {
-		t.Fatalf("publish = %+v", publisher.published)
+	if len(repo.events) != 1 || repo.events[0].GetName() != "TaskWasUpdated" {
+		t.Fatalf("outbox events = %+v", repo.events)
 	}
 	item, ok := result.(*dto.TaskItem)
 	if !ok || item.Title != "updated" {
@@ -49,8 +48,7 @@ func TestUpdateSuccess(t *testing.T) {
 
 func TestDeleteSuccess(t *testing.T) {
 	task, repo := existingTask(t)
-	publisher := &fakePublisher{}
-	del := service.NewDelete(repo, publisher, &fakeProjection{})
+	del := service.NewDelete(repo, &fakeProjection{})
 
 	result, err := del.Execute(context.Background(), ddd.Input{Args: []string{task.Id}})
 	if err != nil {
@@ -59,8 +57,8 @@ func TestDeleteSuccess(t *testing.T) {
 	if repo.deleted != task.Id {
 		t.Fatalf("deleted = %q", repo.deleted)
 	}
-	if len(publisher.published) != 1 {
-		t.Fatalf("published = %d", len(publisher.published))
+	if len(repo.events) != 1 || repo.events[0].GetName() != "TaskWasDeleted" {
+		t.Fatalf("outbox events = %+v", repo.events)
 	}
 	if _, ok := result.(dto.DeleteResponse); !ok {
 		t.Fatalf("result = %#v", result)
@@ -92,9 +90,7 @@ func TestSearchSuccess(t *testing.T) {
 
 func TestPatchUpdate(t *testing.T) {
 	task, repo := existingTask(t)
-	publisher := &fakePublisher{}
-	projection := &fakeProjection{}
-	patch := service.NewPatch(repo, publisher, projection)
+	patch := service.NewPatch(repo, &fakeProjection{})
 
 	result, err := patch.Execute(context.Background(), ddd.Input{Params: map[string]any{
 		"patch": `[{"op":"update","params":{"id":"` + task.Id + `","title":"patched"}}]`,

@@ -32,6 +32,9 @@ func TestRepositorySave(t *testing.T) {
 	if _, err := db.DB().Exec("DROP TABLE IF EXISTS " + table + "_views"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.DB().Exec("DROP TABLE IF EXISTS " + table + "_outbox"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.DB().Exec(`CREATE TABLE ` + table + ` (
 		id VARCHAR(64) NOT NULL,
 		title VARCHAR(128) NOT NULL DEFAULT '',
@@ -55,9 +58,22 @@ func TestRepositorySave(t *testing.T) {
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.DB().Exec(`CREATE TABLE ` + table + `_outbox (
+		id BIGINT NOT NULL AUTO_INCREMENT,
+		event_name VARCHAR(128) NOT NULL,
+		payload TEXT NOT NULL,
+		occurred_at DATETIME NOT NULL,
+		published_at DATETIME NULL,
+		attempts INT NOT NULL DEFAULT 0,
+		last_error TEXT NULL,
+		PRIMARY KEY (id)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
 		_, _ = db.DB().Exec("DROP TABLE IF EXISTS " + table)
 		_, _ = db.DB().Exec("DROP TABLE IF EXISTS " + table + "_views")
+		_, _ = db.DB().Exec("DROP TABLE IF EXISTS " + table + "_outbox")
 	})
 
 	repo, err := infra.NewRepositoryWithTable(db, table)
@@ -72,7 +88,7 @@ func TestRepositorySave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Save(context.Background(), task, projection); err != nil {
+	if err := repo.Save(context.Background(), task, projection, task.GetEvents()); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -97,7 +113,7 @@ func TestRepositorySave(t *testing.T) {
 	// Update
 	task.Title = "updated repository task"
 	task.UpdatedAt = task.CreatedAt.Add(time.Second)
-	if err := repo.Update(context.Background(), task, projection); err != nil {
+	if err := repo.Update(context.Background(), task, projection, task.GetEvents()); err != nil {
 		t.Fatal(err)
 	}
 	row, err = taskRepo.Find(context.Background(), task.Id)
@@ -125,6 +141,25 @@ func TestRepositorySave(t *testing.T) {
 	}
 	if result.Total < 1 {
 		t.Fatalf("search total = %d", result.Total)
+	}
+
+	// 另一个状态的任务不应被 status=todo 命中
+	other, err := domain.NewTask("done task", "done")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Save(context.Background(), other, projection, other.GetEvents()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.DB().Exec("DELETE FROM "+table+" WHERE id = ?", other.Id)
+	})
+	filtered, err := repo.Search(context.Background(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filtered.Total != 1 || len(filtered.Items) != 1 {
+		t.Fatalf("条件过滤失败: total=%d items=%d", filtered.Total, len(filtered.Items))
 	}
 
 	// 字段投影 + 多列排序
@@ -156,19 +191,19 @@ func TestRepositorySave(t *testing.T) {
 	}
 	firstTitle := "first update"
 	first.Update(&firstTitle, nil)
-	if err := repo.Update(context.Background(), first, projection); err != nil {
+	if err := repo.Update(context.Background(), first, projection, first.GetEvents()); err != nil {
 		t.Fatal(err)
 	}
 	secondTitle := "stale update"
 	second.Update(&secondTitle, nil)
-	if err := repo.Update(context.Background(), second, projection); err == nil {
+	if err := repo.Update(context.Background(), second, projection, second.GetEvents()); err == nil {
 		t.Fatal("过期版本应冲突")
 	} else if appErr, ok := core.AsAppError(err); !ok || appErr.Code != 40900 {
 		t.Fatalf("err = %v", err)
 	}
 
 	// Delete
-	if err := repo.Delete(context.Background(), task.Id, projection); err != nil {
+	if err := repo.Delete(context.Background(), task.Id, projection, task.GetEvents()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := taskRepo.Find(context.Background(), task.Id); err == nil {

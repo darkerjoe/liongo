@@ -31,6 +31,9 @@ func TestPatchRollback(t *testing.T) {
 	if _, err := db.DB().Exec("DROP TABLE IF EXISTS " + table + "_views"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.DB().Exec("DROP TABLE IF EXISTS " + table + "_outbox"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.DB().Exec(`CREATE TABLE ` + table + ` (
 		id VARCHAR(64) NOT NULL,
 		title VARCHAR(128) NOT NULL DEFAULT '',
@@ -54,9 +57,22 @@ func TestPatchRollback(t *testing.T) {
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.DB().Exec(`CREATE TABLE ` + table + `_outbox (
+		id BIGINT NOT NULL AUTO_INCREMENT,
+		event_name VARCHAR(128) NOT NULL,
+		payload TEXT NOT NULL,
+		occurred_at DATETIME NOT NULL,
+		published_at DATETIME NULL,
+		attempts INT NOT NULL DEFAULT 0,
+		last_error TEXT NULL,
+		PRIMARY KEY (id)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
 		_, _ = db.DB().Exec("DROP TABLE IF EXISTS " + table)
 		_, _ = db.DB().Exec("DROP TABLE IF EXISTS " + table + "_views")
+		_, _ = db.DB().Exec("DROP TABLE IF EXISTS " + table + "_outbox")
 	})
 
 	repo, err := infra.NewRepositoryWithTable(db, table)
@@ -71,15 +87,15 @@ func TestPatchRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Save(context.Background(), task, projection); err != nil {
+	if err := repo.Save(context.Background(), task, projection, task.GetEvents()); err != nil {
 		t.Fatal(err)
 	}
+	_, _ = db.DB().Exec("DELETE FROM " + table + "_outbox")
 	t.Cleanup(func() {
 		_, _ = db.DB().Exec("DELETE FROM "+table+" WHERE id = ?", task.Id)
 	})
 
-	publisher := &fakePublisher{}
-	patch := service.NewPatch(repo, publisher, projection)
+	patch := service.NewPatch(repo, projection)
 
 	// 第二个操作失败, 第一个操作必须回滚
 	_, err = patch.Execute(context.Background(), ddd.Input{Params: map[string]any{
@@ -98,8 +114,12 @@ func TestPatchRollback(t *testing.T) {
 	if current.Title != "rollback task" {
 		t.Fatalf("事务未回滚, title = %q", current.Title)
 	}
-	if len(publisher.published) != 0 {
-		t.Fatalf("回滚时不应发布事件: %d", len(publisher.published))
+	var outboxCount int
+	if err := db.DB().QueryRow("SELECT COUNT(*) FROM " + table + "_outbox").Scan(&outboxCount); err != nil {
+		t.Fatal(err)
+	}
+	if outboxCount != 0 {
+		t.Fatalf("回滚时不应写入事件: %d", outboxCount)
 	}
 
 	// 成功提交后统一发布事件
@@ -118,7 +138,10 @@ func TestPatchRollback(t *testing.T) {
 	if _, err := repo.Find(context.Background(), task.Id); err == nil {
 		t.Fatal("软删除后不应查到")
 	}
-	if len(publisher.published) == 0 {
-		t.Fatal("提交后应发布事件")
+	if err := db.DB().QueryRow("SELECT COUNT(*) FROM " + table + "_outbox").Scan(&outboxCount); err != nil {
+		t.Fatal(err)
+	}
+	if outboxCount == 0 {
+		t.Fatal("提交后应写入 outbox 事件")
 	}
 }

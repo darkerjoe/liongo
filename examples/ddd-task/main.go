@@ -56,11 +56,11 @@ func main() {
 	}
 	publisher := infra.NewPublisher()
 
-	create := service.NewCreate(repo, publisher, projection)
-	update := service.NewUpdate(repo, publisher, projection)
-	del := service.NewDelete(repo, publisher, projection)
+	create := service.NewCreate(repo, projection)
+	update := service.NewUpdate(repo, projection)
+	del := service.NewDelete(repo, projection)
 	searchSvc := service.NewSearch(repo)
-	patch := service.NewPatch(repo, publisher, projection)
+	patch := service.NewPatch(repo, projection)
 
 	registry := ddd.NewRegistry()
 	registry.MustRegister("task", "create", func() ddd.Service { return create })
@@ -94,6 +94,8 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+
+	go infra.RunRelay(ctx, db, publisher, 2*time.Second)
 
 	log.Printf("create: curl -X POST -d 'title=demo' http://127.0.0.1%s/en/task/create", *addr)
 	log.Printf("update: curl -X POST -d 'title=demo2' http://127.0.0.1%s/en/task/update/<id>", *addr)

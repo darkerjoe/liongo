@@ -2,11 +2,13 @@ package infra
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/ddd/event"
 	"github.com/darkerjoe/liongo/ddd/search"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/domain"
 	"github.com/darkerjoe/liongo/orm"
@@ -14,29 +16,30 @@ import (
 
 // Repository 基于 ORM 的任务仓储
 type Repository struct {
-	db        core.Db
-	table     string
-	readTable string
+	db          core.Db
+	table       string
+	readTable   string
+	outboxTable string
 }
 
 // NewRepository 创建仓储
 func NewRepository(db core.Db) (*Repository, error) {
-	return newRepository(db, "ddd_tasks", "ddd_task_views")
+	return newRepository(db, "ddd_tasks", "ddd_task_views", "ddd_event_outbox")
 }
 
 // NewRepositoryWithTable 创建指定表的仓储, 便于测试隔离
 func NewRepositoryWithTable(db core.Db, table string) (*Repository, error) {
-	return newRepository(db, table, table+"_views")
+	return newRepository(db, table, table+"_views", table+"_outbox")
 }
 
-func newRepository(db core.Db, table, readTable string) (*Repository, error) {
+func newRepository(db core.Db, table, readTable, outboxTable string) (*Repository, error) {
 	if db == nil {
 		return nil, errors.New("infra: db is nil")
 	}
-	if table == "" || readTable == "" {
+	if table == "" || readTable == "" || outboxTable == "" {
 		return nil, errors.New("infra: table is empty")
 	}
-	return &Repository{db: db, table: table, readTable: readTable}, nil
+	return &Repository{db: db, table: table, readTable: readTable, outboxTable: outboxTable}, nil
 }
 
 var _ domain.Repository = (*Repository)(nil)
@@ -58,8 +61,8 @@ func (r *Repository) Find(ctx context.Context, id string) (*domain.Task, error) 
 	return toDomain(row), nil
 }
 
-// Save 在事务内执行插入 + 投影
-func (r *Repository) Save(ctx context.Context, task *domain.Task, projection domain.Projection) error {
+// Save 在事务内执行插入 + 投影 + 事件落库
+func (r *Repository) Save(ctx context.Context, task *domain.Task, projection domain.Projection, events []event.Event) error {
 	if task == nil {
 		return errors.New("infra: task is nil")
 	}
@@ -72,14 +75,16 @@ func (r *Repository) Save(ctx context.Context, task *domain.Task, projection dom
 			return err
 		}
 		if projection != nil {
-			return projection.Project(task)
+			if err := projection.Project(task); err != nil {
+				return err
+			}
 		}
-		return nil
+		return r.appendEvents(db, events)
 	})
 }
 
-// Update 乐观锁更新 + 投影
-func (r *Repository) Update(ctx context.Context, task *domain.Task, projection domain.Projection) error {
+// Update 乐观锁更新 + 投影 + 事件落库
+func (r *Repository) Update(ctx context.Context, task *domain.Task, projection domain.Projection, events []event.Event) error {
 	if task == nil {
 		return errors.New("infra: task is nil")
 	}
@@ -114,14 +119,16 @@ func (r *Repository) Update(ctx context.Context, task *domain.Task, projection d
 			return core.ErrNotFound("task not found", nil)
 		}
 		if projection != nil {
-			return projection.Project(task)
+			if err := projection.Project(task); err != nil {
+				return err
+			}
 		}
-		return nil
+		return r.appendEvents(db, events)
 	})
 }
 
-// Delete 软删除任务并移除读模型
-func (r *Repository) Delete(ctx context.Context, id string, projection domain.Projection) error {
+// Delete 软删除任务、移除读模型并落库事件
+func (r *Repository) Delete(ctx context.Context, id string, projection domain.Projection, events []event.Event) error {
 	return r.run(func(db core.Db) error {
 		repo, err := orm.New[TaskRow](db, r.table)
 		if err != nil {
@@ -135,16 +142,18 @@ func (r *Repository) Delete(ctx context.Context, id string, projection domain.Pr
 			return core.ErrNotFound("task not found", nil)
 		}
 		if projection != nil {
-			return projection.Remove(id)
+			if err := projection.Remove(id); err != nil {
+				return err
+			}
 		}
-		return nil
+		return r.appendEvents(db, events)
 	})
 }
 
 // Within 在同一个事务内执行多个用例
 func (r *Repository) Within(ctx context.Context, fn func(repo domain.Repository) error) error {
 	return r.db.Transaction(func(tx core.Db) error {
-		return fn(&Repository{db: tx, table: r.table, readTable: r.readTable})
+		return fn(&Repository{db: tx, table: r.table, readTable: r.readTable, outboxTable: r.outboxTable})
 	})
 }
 
@@ -248,6 +257,25 @@ func (r *Repository) run(fn func(core.Db) error) error {
 		return fn(r.db)
 	}
 	return r.db.Transaction(fn)
+}
+
+// appendEvents 把领域事件写入 outbox, 与业务数据同事务
+func (r *Repository) appendEvents(db core.Db, events []event.Event) error {
+	for _, current := range events {
+		payload, err := json.Marshal(current.GetAttr())
+		if err != nil {
+			return err
+		}
+		_, err = db.Table(r.outboxTable).Insert(map[string]any{
+			"event_name":  current.GetName(),
+			"payload":     string(payload),
+			"occurred_at": current.GetOccurredOn(),
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func toRow(task *domain.Task) *TaskRow {

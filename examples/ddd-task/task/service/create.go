@@ -2,11 +2,9 @@ package service
 
 import (
 	"context"
-	"errors"
 
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/ddd"
-	dddmodel "github.com/darkerjoe/liongo/ddd/model"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/domain"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/service/dto"
 )
@@ -14,13 +12,12 @@ import (
 // Create 创建任务用例
 type Create struct {
 	repo       domain.Repository
-	publisher  dddmodel.Publisher
 	projection domain.Projection
 }
 
 // NewCreate 构造用例服务
-func NewCreate(repo domain.Repository, publisher dddmodel.Publisher, projection domain.Projection) *Create {
-	return &Create{repo: repo, publisher: publisher, projection: projection}
+func NewCreate(repo domain.Repository, projection domain.Projection) *Create {
+	return &Create{repo: repo, projection: projection}
 }
 
 var _ ddd.Service = (*Create)(nil)
@@ -48,22 +45,9 @@ func (s *Create) Internal(ctx context.Context, req dto.CreateRequest) (*domain.T
 	if err != nil {
 		return nil, err
 	}
-	if err := s.repo.Save(ctx, task, s.projection); err != nil {
+	if err := s.repo.Save(ctx, task, s.projection, task.GetEvents()); err != nil {
 		return nil, core.ErrInternal("save task failed", err)
-	}
-	if err := publish(s.publisher, task); err != nil {
-		return nil, err
 	}
 	task.ClearEvents()
 	return task, nil
-}
-
-func publish(publisher dddmodel.Publisher, task *domain.Task) error {
-	if publisher == nil || len(task.GetEvents()) == 0 {
-		return nil
-	}
-	if errs := publisher.Publish(task); len(errs) > 0 {
-		return core.ErrInternal("publish task event failed", errors.Join(errs...))
-	}
-	return nil
 }

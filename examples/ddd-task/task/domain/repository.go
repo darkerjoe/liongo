@@ -3,15 +3,16 @@ package domain
 import (
 	"context"
 
+	"github.com/darkerjoe/liongo/ddd/event"
 	"github.com/darkerjoe/liongo/ddd/search"
 )
 
 // Repository 任务仓储端口
 type Repository interface {
 	Find(ctx context.Context, id string) (*Task, error)
-	Save(ctx context.Context, task *Task, projection Projection) error
-	Update(ctx context.Context, task *Task, projection Projection) error
-	Delete(ctx context.Context, id string, projection Projection) error
+	Save(ctx context.Context, task *Task, projection Projection, events []event.Event) error
+	Update(ctx context.Context, task *Task, projection Projection, events []event.Event) error
+	Delete(ctx context.Context, id string, projection Projection, events []event.Event) error
 	Search(ctx context.Context, query search.Query) (SearchResult, error)
 }
 
