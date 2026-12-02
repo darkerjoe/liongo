@@ -56,6 +56,12 @@ curl.exe -X POST -d "status=done" http://127.0.0.1:8084/en/task/update/<id>
 curl.exe -X POST http://127.0.0.1:8084/en/task/delete/<id>
 ```
 
+恢复：
+
+```powershell
+curl.exe -X POST http://127.0.0.1:8084/en/task/restore/<id>
+```
+
 搜索（JSON body）：
 
 ```powershell
@@ -147,9 +153,18 @@ liongo_outbox_pending 0
 liongo_outbox_locked 0
 liongo_outbox_dead 0
 liongo_outbox_oldest_age_seconds 0
+liongo_http_request_total{method="GET",status="200"} 1
+liongo_db_open_connections 2
 ```
 
-告警规则见 `ops/alerts.yml`。
+包含框架 HTTP 指标与数据库连接池指标；告警规则见 `ops/alerts.yml`。
+
+消费幂等记录清理：
+
+```powershell
+go run ./cmd/consumer-gc -yes -days 30 `
+  -dsn 'root:password@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=UTC'
+```
 
 死信重放：
 

@@ -10,8 +10,10 @@ import (
 // Repository 任务仓储端口
 type Repository interface {
 	Find(ctx context.Context, id string) (*Task, error)
+	FindDeleted(ctx context.Context, id string) (*Task, error)
 	Save(ctx context.Context, task *Task, projection Projection, events []event.Event) error
 	Update(ctx context.Context, task *Task, projection Projection, events []event.Event) error
+	Restore(ctx context.Context, task *Task, projection Projection, events []event.Event) error
 	Delete(ctx context.Context, id string, projection Projection, events []event.Event) error
 	Search(ctx context.Context, query search.Query) (SearchResult, error)
 }

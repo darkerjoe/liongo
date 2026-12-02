@@ -94,6 +94,13 @@ func (t *Task) Delete() error {
 	return t.RecordAndPublisherEvent(t, NewTaskWasDeleted(t.Id), false)
 }
 
+// Restore 恢复软删除任务并记录事件
+func (t *Task) Restore() error {
+	t.UpdatedAt = time.Now().UTC()
+	t.Version++
+	return t.RecordAndPublisherEvent(t, NewTaskWasRestored(t.Id), false)
+}
+
 // GetEntityAttr 返回当前实体属性
 func (t *Task) GetEntityAttr() map[string]any {
 	return t.attrs()

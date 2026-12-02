@@ -48,6 +48,31 @@ func Metrics(ctx context.Context, db core.Db, table, deadTable string) (OutboxMe
 	return result, nil
 }
 
+// DBStatsPrometheus 返回数据库连接池指标
+func DBStatsPrometheus(db core.Db) string {
+	if db == nil || db.DB() == nil {
+		return ""
+	}
+	stats := db.DB().Stats()
+	var builder strings.Builder
+	builder.WriteString("# HELP liongo_db_open_connections Open database connections\n")
+	builder.WriteString("# TYPE liongo_db_open_connections gauge\n")
+	builder.WriteString(fmt.Sprintf("liongo_db_open_connections %d\n", stats.OpenConnections))
+	builder.WriteString("# HELP liongo_db_in_use_connections Connections in use\n")
+	builder.WriteString("# TYPE liongo_db_in_use_connections gauge\n")
+	builder.WriteString(fmt.Sprintf("liongo_db_in_use_connections %d\n", stats.InUse))
+	builder.WriteString("# HELP liongo_db_idle_connections Idle connections\n")
+	builder.WriteString("# TYPE liongo_db_idle_connections gauge\n")
+	builder.WriteString(fmt.Sprintf("liongo_db_idle_connections %d\n", stats.Idle))
+	builder.WriteString("# HELP liongo_db_wait_count Total connection waits\n")
+	builder.WriteString("# TYPE liongo_db_wait_count counter\n")
+	builder.WriteString(fmt.Sprintf("liongo_db_wait_count %d\n", stats.WaitCount))
+	builder.WriteString("# HELP liongo_db_wait_duration_seconds Total connection wait duration\n")
+	builder.WriteString("# TYPE liongo_db_wait_duration_seconds counter\n")
+	builder.WriteString(fmt.Sprintf("liongo_db_wait_duration_seconds %.6f\n", stats.WaitDuration.Seconds()))
+	return builder.String()
+}
+
 // OutboxPrometheus 返回 Prometheus 文本格式指标
 func OutboxPrometheus(ctx context.Context, db core.Db, table, deadTable string) (string, error) {
 	metrics, err := Metrics(ctx, db, table, deadTable)

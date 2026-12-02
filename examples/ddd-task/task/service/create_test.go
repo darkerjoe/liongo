@@ -35,6 +35,10 @@ func (r *fakeRepository) Find(_ context.Context, _ string) (*domain.Task, error)
 	return r.found, nil
 }
 
+func (r *fakeRepository) FindDeleted(_ context.Context, _ string) (*domain.Task, error) {
+	return r.Find(context.Background(), "")
+}
+
 func (r *fakeRepository) Save(_ context.Context, task *domain.Task, projection domain.Projection, events []event.Event) error {
 	r.saved = task
 	r.projection = projection
@@ -58,6 +62,10 @@ func (r *fakeRepository) Update(_ context.Context, task *domain.Task, projection
 		return projection.Project(task)
 	}
 	return nil
+}
+
+func (r *fakeRepository) Restore(_ context.Context, task *domain.Task, projection domain.Projection, events []event.Event) error {
+	return r.Update(context.Background(), task, projection, events)
 }
 
 func (r *fakeRepository) Delete(_ context.Context, id string, projection domain.Projection, events []event.Event) error {

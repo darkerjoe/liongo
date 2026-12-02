@@ -61,7 +61,57 @@ func (r *Repository) Find(ctx context.Context, id string) (*domain.Task, error) 
 	return toDomain(row), nil
 }
 
-// Save 在事务内执行插入 + 投影 + 事件落库
+// FindDeleted 按 ID 查询已软删除任务
+func (r *Repository) FindDeleted(ctx context.Context, id string) (*domain.Task, error) {
+	repo, err := orm.New[TaskRow](r.db, r.table)
+	if err != nil {
+		return nil, err
+	}
+	row, err := repo.Query().Unscoped().Where("id", id).First(ctx)
+	if err != nil {
+		if errors.Is(err, orm.ErrNotFound) {
+			return nil, core.ErrNotFound("task not found", err)
+		}
+		return nil, err
+	}
+	return toDomain(row), nil
+}
+
+// Restore 恢复软删除任务并重建读模型
+func (r *Repository) Restore(ctx context.Context, task *domain.Task, projection domain.Projection, events []event.Event) error {
+	if task == nil {
+		return errors.New("infra: task is nil")
+	}
+	expectedVersion := task.Version - 1
+	if task.Version <= 0 {
+		expectedVersion = 0
+	}
+	return r.run(func(db core.Db) error {
+		result, err := db.Table(r.table).
+			Where(map[string]any{"id": task.Id, "version": expectedVersion}).
+			Update(map[string]any{
+				"deleted_at": nil,
+				"updated_at": task.UpdatedAt,
+				"version":    task.Version,
+			})
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return core.ErrConflict("task was modified, please retry", nil)
+		}
+		if projection != nil {
+			if err := projection.Project(task); err != nil {
+				return err
+			}
+		}
+		return r.appendEvents(db, events)
+	})
+}
 func (r *Repository) Save(ctx context.Context, task *domain.Task, projection domain.Projection, events []event.Event) error {
 	if task == nil {
 		return errors.New("infra: task is nil")

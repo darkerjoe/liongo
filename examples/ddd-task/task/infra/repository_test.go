@@ -209,4 +209,23 @@ func TestRepositorySave(t *testing.T) {
 	if _, err := taskRepo.Find(context.Background(), task.Id); err == nil {
 		t.Fatal("删除后仍能查到")
 	}
+
+	// Restore
+	deleted, err := repo.FindDeleted(context.Background(), task.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deleted.Restore(); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Restore(context.Background(), deleted, projection, deleted.GetEvents()); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := repo.Find(context.Background(), task.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored.Title != "first update" {
+		t.Fatalf("restored = %+v", restored)
+	}
 }

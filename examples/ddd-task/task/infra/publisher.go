@@ -30,6 +30,10 @@ func NewPublisher(db core.Db) *dddmodel.PublisherBase {
 				Event:      domain.NewTaskWasDeleted(""),
 				Subscriber: []dddmodel.Subscriber{subscriber},
 			},
+			{
+				Event:      domain.NewTaskWasRestored(""),
+				Subscriber: []dddmodel.Subscriber{subscriber},
+			},
 		},
 	}
 }

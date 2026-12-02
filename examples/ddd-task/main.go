@@ -15,6 +15,7 @@ import (
 	"github.com/darkerjoe/liongo/ddd"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/infra"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/service"
+	"github.com/darkerjoe/liongo/internal/observability/prometheus"
 	"github.com/darkerjoe/liongo/internal/x/envx"
 	"github.com/darkerjoe/liongo/orm/migrate"
 )
@@ -60,6 +61,7 @@ func main() {
 	create := service.NewCreate(repo, projection)
 	update := service.NewUpdate(repo, projection)
 	del := service.NewDelete(repo, projection)
+	restore := service.NewRestore(repo, projection)
 	searchSvc := service.NewSearch(repo)
 	patch := service.NewPatch(repo, projection)
 
@@ -67,10 +69,12 @@ func main() {
 	registry.MustRegister("task", "create", func() ddd.Service { return create })
 	registry.MustRegister("task", "update", func() ddd.Service { return update })
 	registry.MustRegister("task", "delete", func() ddd.Service { return del })
+	registry.MustRegister("task", "restore", func() ddd.Service { return restore })
 	registry.MustRegister("task", "search", func() ddd.Service { return searchSvc })
 	registry.MustRegister("task", "patch", func() ddd.Service { return patch })
 
 	table := liongo.NewRouteTable()
+	metricsRegistry := prometheus.New()
 	table.Route(core.RouteArgs{
 		Pattern: "/ping",
 		Method:  "GET",
@@ -108,6 +112,7 @@ func main() {
 				_ = res.SetCode(500).SetData(err.Error()).Send()
 				return
 			}
+			body = metricsRegistry.Render() + body + infra.DBStatsPrometheus(db)
 			res.SetHeaders("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 			_ = res.SetCode(200).SetData(body).Send()
 		},
@@ -115,10 +120,12 @@ func main() {
 	if err := table.Builder(); err != nil {
 		log.Fatal(err)
 	}
+
 	app, err := liongo.New(liongo.Options{
 		Addr:            *addr,
 		Table:           table,
 		Fallback:        ddd.NewDispatcher(registry).Handler(),
+		Metrics:         metricsRegistry,
 		ReadTimeout:     5 * time.Second,
 		WriteTimeout:    10 * time.Second,
 		ShutdownTimeout: 5 * time.Second,
@@ -135,6 +142,7 @@ func main() {
 	log.Printf("create: curl -X POST -d 'title=demo' http://127.0.0.1%s/en/task/create", *addr)
 	log.Printf("update: curl -X POST -d 'title=demo2' http://127.0.0.1%s/en/task/update/<id>", *addr)
 	log.Printf("delete: curl -X POST http://127.0.0.1%s/en/task/delete/<id>", *addr)
+	log.Printf("restore: curl -X POST http://127.0.0.1%s/en/task/restore/<id>", *addr)
 	log.Printf("search: curl -X POST -H 'Content-Type: application/json' -d '{\"where\":[]}' http://127.0.0.1%s/en/task/search", *addr)
 	log.Printf("metrics: curl http://127.0.0.1%s/en/system/health/metrics", *addr)
 	log.Printf("outbox:  curl http://127.0.0.1%s/en/system/health/outbox", *addr)

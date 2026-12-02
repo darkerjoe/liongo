@@ -1,6 +1,7 @@
 package infra_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -56,6 +57,9 @@ func TestIdempotentSubscriber(t *testing.T) {
 		event_id BIGINT NOT NULL,
 		event_name VARCHAR(128) NOT NULL DEFAULT '',
 		processed_at DATETIME NOT NULL,
+		status VARCHAR(16) NOT NULL DEFAULT 'pending',
+		updated_at DATETIME NULL,
+		last_error TEXT NULL,
 		PRIMARY KEY (consumer, event_id)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
 		t.Fatal(err)
@@ -65,7 +69,7 @@ func TestIdempotentSubscriber(t *testing.T) {
 	})
 
 	counter := &countingSubscriber{}
-	subscriber := infra.NewIdempotentSubscriberWithTable(db, "task-created-logger", counter, table)
+	subscriber := infra.NewIdempotentSubscriberWithTableAndLease(db, "task-created-logger", counter, table, 0)
 	first := messageEvent{message: &infra.OutboxMessage{ID: 1, Name: "TaskWasCreated"}}
 	if err := subscriber.Handler(first); err != nil {
 		t.Fatal(err)
@@ -92,11 +96,25 @@ func TestIdempotentSubscriber(t *testing.T) {
 		t.Fatal("应返回错误")
 	}
 	counter.err = nil
+	time.Sleep(1100 * time.Millisecond)
 	if err := subscriber.Handler(failing); err != nil {
 		t.Fatal(err)
 	}
 	if counter.count != 3 {
 		t.Fatalf("失败重试应执行, count=%d", counter.count)
+	}
+
+	// TTL 清理
+	if _, err := db.DB().Exec(
+		"INSERT INTO " + table + " (consumer,event_id,event_name,processed_at,status,updated_at) VALUES ('old',99,'Old',DATE_SUB(NOW(), INTERVAL 40 DAY),'processed',NOW())"); err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := infra.PurgeConsumerEvents(context.Background(), db, table, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deleted != 1 {
+		t.Fatalf("purged = %d", deleted)
 	}
 }
 

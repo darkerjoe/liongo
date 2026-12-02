@@ -82,3 +82,26 @@ func (e *TaskWasDeleted) GetAttr() any { return e }
 
 // GetOccurredOn 返回发生时间
 func (e *TaskWasDeleted) GetOccurredOn() time.Time { return e.OccurredOn }
+
+// TaskWasRestored 任务恢复事件
+type TaskWasRestored struct {
+	TaskId     string
+	OccurredOn time.Time
+}
+
+// NewTaskWasRestored 创建恢复事件
+func NewTaskWasRestored(taskId string) *TaskWasRestored {
+	return &TaskWasRestored{TaskId: taskId, OccurredOn: time.Now().UTC()}
+}
+
+// GetName 返回事件名
+func (e *TaskWasRestored) GetName() string { return "TaskWasRestored" }
+
+// GetDesc 返回事件说明
+func (e *TaskWasRestored) GetDesc() string { return "task was restored" }
+
+// GetAttr 返回事件持有的实体数据
+func (e *TaskWasRestored) GetAttr() any { return e }
+
+// GetOccurredOn 返回发生时间
+func (e *TaskWasRestored) GetOccurredOn() time.Time { return e.OccurredOn }

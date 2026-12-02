@@ -88,6 +88,21 @@ func TestSearchSuccess(t *testing.T) {
 	}
 }
 
+func TestRestoreSuccess(t *testing.T) {
+	task, repo := existingTask(t)
+	restore := service.NewRestore(repo, &fakeProjection{})
+	result, err := restore.Execute(context.Background(), ddd.Input{Args: []string{task.Id}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.events) != 1 || repo.events[0].GetName() != "TaskWasRestored" {
+		t.Fatalf("outbox events = %+v", repo.events)
+	}
+	if item, ok := result.(*dto.TaskItem); !ok || item.Id != task.Id {
+		t.Fatalf("result = %#v", result)
+	}
+}
+
 func TestPatchUpdate(t *testing.T) {
 	task, repo := existingTask(t)
 	patch := service.NewPatch(repo, &fakeProjection{})
