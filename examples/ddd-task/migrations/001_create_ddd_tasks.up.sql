@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS ddd_tasks (
+    id VARCHAR(64) NOT NULL,
+    title VARCHAR(128) NOT NULL DEFAULT '',
+    status VARCHAR(32) NOT NULL DEFAULT 'todo',
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
