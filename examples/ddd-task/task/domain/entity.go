@@ -16,6 +16,7 @@ type Task struct {
 	Status    string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	Version   int64
 }
 
 // NewTask 创建任务并记录 TaskWasCreated
@@ -84,6 +85,7 @@ func (t *Task) Update(title, status *string) error {
 		return nil
 	}
 	t.UpdatedAt = time.Now().UTC()
+	t.Version++
 	return t.RecordAndPublisherEvent(t, NewTaskWasUpdated(t.Id, t.Title, t.Status), false)
 }
 
@@ -104,6 +106,7 @@ func (t *Task) attrs() map[string]any {
 		"status":     t.Status,
 		"created_at": t.CreatedAt,
 		"updated_at": t.UpdatedAt,
+		"version":    t.Version,
 	}
 }
 

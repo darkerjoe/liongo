@@ -25,3 +25,8 @@ type SearchResult struct {
 	Items []*Task
 	Total int64
 }
+
+// UnitOfWork 跨用例事务边界
+type UnitOfWork interface {
+	Within(ctx context.Context, fn func(repo Repository) error) error
+}

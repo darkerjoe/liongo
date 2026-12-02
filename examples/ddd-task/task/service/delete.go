@@ -45,6 +45,9 @@ func (s *Delete) Internal(ctx context.Context, id string) error {
 		return err
 	}
 	if err := s.repo.Delete(ctx, id); err != nil {
+		if _, ok := core.AsAppError(err); ok {
+			return err
+		}
 		return core.ErrInternal("delete task failed", err)
 	}
 	if err := publish(s.publisher, task); err != nil {

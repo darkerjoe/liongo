@@ -57,7 +57,7 @@ func main() {
 	update := service.NewUpdate(repo, publisher, projection)
 	del := service.NewDelete(repo, publisher)
 	searchSvc := service.NewSearch(repo)
-	patch := service.NewPatch(create, update, del)
+	patch := service.NewPatch(repo, publisher, projection)
 
 	registry := ddd.NewRegistry()
 	registry.MustRegister("task", "create", func() ddd.Service { return create })

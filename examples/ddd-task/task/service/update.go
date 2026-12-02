@@ -54,6 +54,9 @@ func (s *Update) Internal(ctx context.Context, id string, req dto.UpdateRequest)
 		return nil, err
 	}
 	if err := s.repo.Update(ctx, task, s.projection); err != nil {
+		if _, ok := core.AsAppError(err); ok {
+			return nil, err
+		}
 		return nil, core.ErrInternal("update task failed", err)
 	}
 	if err := publish(s.publisher, task); err != nil {

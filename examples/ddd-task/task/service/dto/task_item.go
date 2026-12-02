@@ -13,6 +13,7 @@ type TaskItem struct {
 	Status    string    `json:"status"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	Version   int64     `json:"version"`
 }
 
 // NewTaskItem 从实体生成任务响应
@@ -26,6 +27,7 @@ func NewTaskItem(task *domain.Task) *TaskItem {
 		Status:    task.Status,
 		CreatedAt: task.CreatedAt,
 		UpdatedAt: task.UpdatedAt,
+		Version:   task.Version,
 	}
 }
 

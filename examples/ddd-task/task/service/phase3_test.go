@@ -94,10 +94,7 @@ func TestPatchUpdate(t *testing.T) {
 	task, repo := existingTask(t)
 	publisher := &fakePublisher{}
 	projection := &fakeProjection{}
-	create := service.NewCreate(repo, publisher, projection)
-	update := service.NewUpdate(repo, publisher, projection)
-	del := service.NewDelete(repo, publisher)
-	patch := service.NewPatch(create, update, del)
+	patch := service.NewPatch(repo, publisher, projection)
 
 	result, err := patch.Execute(context.Background(), ddd.Input{Params: map[string]any{
 		"patch": `[{"op":"update","params":{"id":"` + task.Id + `","title":"patched"}}]`,

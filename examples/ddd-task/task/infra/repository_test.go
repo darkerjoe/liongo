@@ -6,6 +6,7 @@ import (
 	"time"
 
 	liongo "github.com/darkerjoe/liongo"
+	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/ddd/search"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/domain"
 	"github.com/darkerjoe/liongo/examples/ddd-task/task/infra"
@@ -24,18 +25,27 @@ func TestRepositorySave(t *testing.T) {
 	}
 	defer db.Close()
 
-	if _, err := db.DB().Exec(`CREATE TABLE IF NOT EXISTS ddd_tasks (
+	const table = "ddd_tasks_it"
+	if _, err := db.DB().Exec("DROP TABLE IF EXISTS " + table); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB().Exec(`CREATE TABLE ` + table + ` (
 		id VARCHAR(64) NOT NULL,
 		title VARCHAR(128) NOT NULL DEFAULT '',
 		status VARCHAR(32) NOT NULL DEFAULT 'todo',
 		created_at DATETIME NOT NULL,
 		updated_at DATETIME NOT NULL,
+		deleted_at DATETIME NULL,
+		version BIGINT NOT NULL DEFAULT 0,
 		PRIMARY KEY (id)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		_, _ = db.DB().Exec("DROP TABLE IF EXISTS " + table)
+	})
 
-	repo, err := infra.NewRepository(db)
+	repo, err := infra.NewRepositoryWithTable(db, table)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,10 +58,10 @@ func TestRepositorySave(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = db.DB().Exec("DELETE FROM ddd_tasks WHERE id = ?", task.Id)
+		_, _ = db.DB().Exec("DELETE FROM "+table+" WHERE id = ?", task.Id)
 	})
 
-	taskRepo, err := orm.New[infra.TaskRow](db, "ddd_tasks")
+	taskRepo, err := orm.New[infra.TaskRow](db, table)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +107,28 @@ func TestRepositorySave(t *testing.T) {
 	}
 	if result.Total < 1 {
 		t.Fatalf("search total = %d", result.Total)
+	}
+
+	// Optimistic lock conflict
+	first, err := repo.Find(context.Background(), task.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := repo.Find(context.Background(), task.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstTitle := "first update"
+	first.Update(&firstTitle, nil)
+	if err := repo.Update(context.Background(), first, projection); err != nil {
+		t.Fatal(err)
+	}
+	secondTitle := "stale update"
+	second.Update(&secondTitle, nil)
+	if err := repo.Update(context.Background(), second, projection); err == nil {
+		t.Fatal("过期版本应冲突")
+	} else if appErr, ok := core.AsAppError(err); !ok || appErr.Code != 40900 {
+		t.Fatalf("err = %v", err)
 	}
 
 	// Delete

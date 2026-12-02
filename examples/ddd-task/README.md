@@ -50,7 +50,7 @@ curl.exe -X POST -d "title=first task" http://127.0.0.1:8084/en/task/create
 curl.exe -X POST -d "status=done" http://127.0.0.1:8084/en/task/update/<id>
 ```
 
-删除（当前为物理删除）：
+删除（软删除，`deleted_at` 置位；查询自动过滤）：
 
 ```powershell
 curl.exe -X POST http://127.0.0.1:8084/en/task/delete/<id>
@@ -73,7 +73,7 @@ $body = @'
 $body | curl.exe -X POST -H "Content-Type: application/json" --data-binary "@-" http://127.0.0.1:8084/en/task/search
 ```
 
-PATCH（按顺序执行，支持 create/update/delete）：
+PATCH（整体事务，按顺序执行 create/update/delete；任一操作失败全部回滚）：
 
 ```powershell
 $body = @'
@@ -98,16 +98,20 @@ $body | curl.exe -X PATCH -H "Content-Type: application/json" --data-binary "@-"
     "title": "first task",
     "status": "todo",
     "created_at": "2026-12-03T...",
-    "updated_at": "2026-12-03T..."
+    "updated_at": "2026-12-03T...",
+    "version": 0
   }
 }
 ```
 
-参数错误返回 `40000` / HTTP 400；未找到 `40400` / HTTP 404。
+参数错误返回 `40000` / HTTP 400；未找到 `40400` / HTTP 404；并发更新冲突返回 `40900` / HTTP 409。
 
 ## 说明
 
 - `search` 的字段/操作符/类型由 `search.Schema` 白名单控制；
 - `search` 的 `fields` 会校验，但当前仓储固定返回完整行；
-- `delete` 当前为物理删除，删除后触发 `TaskWasDeleted`；
+- `search` 自动过滤 `deleted_at`；
+- `update` 使用 `version` 乐观锁，冲突返回 40900；
+- `delete` 为软删除，删除后触发 `TaskWasDeleted`；
+- `patch` 在同一个事务内执行，提交后才发布事件；
 - 显式路由示例保留在 `main.go`，按框架约定匹配三段前缀后的 `/ping`，例如 `/en/system/health/ping`。

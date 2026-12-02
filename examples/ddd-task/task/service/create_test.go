@@ -59,6 +59,10 @@ func (r *fakeRepository) Search(_ context.Context, _ search.Query) (domain.Searc
 	return r.search, r.err
 }
 
+func (r *fakeRepository) Within(ctx context.Context, fn func(domain.Repository) error) error {
+	return fn(r)
+}
+
 type fakePublisher struct {
 	published []dddmodel.Entity
 	errs      []error
