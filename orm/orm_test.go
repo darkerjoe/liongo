@@ -1,0 +1,227 @@
+package orm_test
+
+import (
+	"context"
+	"os"
+	"testing"
+
+	liongo "github.com/darkerjoe/liongo"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/x/envx"
+	"github.com/darkerjoe/liongo/orm"
+)
+
+var testDB core.Db
+
+func TestMain(m *testing.M) {
+	dsn := envx.String("LIONGO_MYSQL_DSN", "")
+	if dsn == "" {
+		println("skip orm tests: set LIONGO_MYSQL_DSN")
+		os.Exit(0)
+	}
+
+	ins, err := liongo.NewMysqlWithConf(&liongo.MysqlOpts{Type: "mysql", DSN: dsn})
+	if err != nil {
+		println("skip orm tests: " + err.Error())
+		os.Exit(0)
+	}
+	testDB = ins
+
+	_, err = testDB.DB().Exec(`CREATE TABLE IF NOT EXISTS orm_tasks (
+		id BIGINT NOT NULL AUTO_INCREMENT,
+		uid VARCHAR(64) NOT NULL DEFAULT '',
+		title VARCHAR(128) NOT NULL DEFAULT '',
+		status VARCHAR(32) NOT NULL DEFAULT '',
+		amount BIGINT NOT NULL DEFAULT 0,
+		created_at DATETIME NULL,
+		updated_at DATETIME NULL,
+		PRIMARY KEY (id)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
+	if err != nil {
+		println("skip orm tests: " + err.Error())
+		os.Exit(0)
+	}
+
+	code := m.Run()
+	_, _ = testDB.DB().Exec("DROP TABLE IF EXISTS orm_tasks")
+	_ = testDB.Close()
+	os.Exit(code)
+}
+
+// Task 测试模型
+type Task struct {
+	orm.Model
+	Uid    string `db:"uid"`
+	Title  string `db:"title"`
+	Status string `db:"status"`
+	Amount int64  `db:"amount"`
+}
+
+func newRepo(t *testing.T) *orm.Repository[Task] {
+	t.Helper()
+	if _, err := testDB.DB().Exec("TRUNCATE TABLE orm_tasks"); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := orm.New[Task](testDB, "orm_tasks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return repo
+}
+
+func TestCreateFindUpdateDelete(t *testing.T) {
+	repo := newRepo(t)
+	ctx := context.Background()
+
+	task := &Task{Uid: "u1", Title: "写文档", Status: "todo", Amount: 10}
+	if err := repo.Create(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	if task.Id == 0 {
+		t.Fatal("自增主键未回写")
+	}
+	if task.CreatedAt.IsZero() || task.UpdatedAt.IsZero() {
+		t.Fatal("时间戳未自动填充")
+	}
+
+	found, err := repo.Find(ctx, task.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found.Title != "写文档" || found.Amount != 10 {
+		t.Fatalf("found = %+v", found)
+	}
+
+	task.Title = "写手册"
+	affected, err := repo.Update(ctx, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if affected != 1 {
+		t.Fatalf("affected = %d", affected)
+	}
+	found, err = repo.Find(ctx, task.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found.Title != "写手册" {
+		t.Fatalf("title = %q", found.Title)
+	}
+
+	affected, err = repo.Delete(ctx, task.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if affected != 1 {
+		t.Fatalf("delete affected = %d", affected)
+	}
+	if _, err := repo.Find(ctx, task.Id); err != orm.ErrNotFound {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestQueryOrderWhereIn(t *testing.T) {
+	repo := newRepo(t)
+	ctx := context.Background()
+
+	for i, item := range []struct {
+		title  string
+		status string
+		amount int64
+	}{
+		{"A", "todo", 10},
+		{"B", "done", 20},
+		{"C", "todo", 30},
+	} {
+		if err := repo.Create(ctx, &Task{
+			Uid: "u" + string(rune('0'+i)), Title: item.title, Status: item.status, Amount: item.amount,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	list, err := repo.Query().
+		Where("status", "todo").
+		WhereOp("amount", "gte", 20).
+		Order("id", "DESC").
+		All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Title != "C" {
+		t.Fatalf("list = %+v", list)
+	}
+
+	list, err = repo.Query().WhereIn("title", "A", "B").Order("id", "ASC").All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("in list = %+v", list)
+	}
+
+	total, err := repo.Query().Where("status", "todo").Count(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 {
+		t.Fatalf("total = %d", total)
+	}
+}
+
+func TestPaginationAndBatch(t *testing.T) {
+	repo := newRepo(t)
+	ctx := context.Background()
+
+	batch := []*Task{
+		{Uid: "b1", Title: "1", Status: "todo", Amount: 1},
+		{Uid: "b2", Title: "2", Status: "todo", Amount: 2},
+		{Uid: "b3", Title: "3", Status: "todo", Amount: 3},
+	}
+	ids, err := repo.InsertBatch(ctx, batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 3 {
+		t.Fatalf("ids = %v", ids)
+	}
+
+	page, err := repo.Query().Order("id", "ASC").Page(2, 2).Paginate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 3 || page.Pages != 2 || len(page.List) != 1 || page.Page != 2 {
+		t.Fatalf("page = %+v", page)
+	}
+}
+
+func TestSaveAndErrors(t *testing.T) {
+	repo := newRepo(t)
+	ctx := context.Background()
+
+	task := &Task{Uid: "s1", Title: "save", Status: "todo"}
+	if err := repo.Save(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	if task.Id == 0 {
+		t.Fatal("Save 未回写主键")
+	}
+	task.Title = "save2"
+	if err := repo.Save(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	found, err := repo.Find(ctx, task.Id)
+	if err != nil || found.Title != "save2" {
+		t.Fatalf("found = %+v, err = %v", found, err)
+	}
+
+	if _, err := repo.Query().Where("id", -1).First(ctx); err != orm.ErrNotFound {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := repo.Query().Where("not_exist", 1).All(ctx); err == nil {
+		t.Fatal("未知列应报错")
+	}
+	if _, err := repo.Query().Order("id", "SIDEWAYS").All(ctx); err == nil {
+		t.Fatal("非法排序方向应报错")
+	}
+}

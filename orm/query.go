@@ -1,0 +1,253 @@
+// +----------------------------------------------------------------------
+// | darkerjoe [ TheNightGaveMeBlackEyes,ButIUseThemToSearchForLight ]
+// +----------------------------------------------------------------------
+// | Copyright (c) 2026 darkerjoe
+// +----------------------------------------------------------------------
+// | Licensed ( MIT )
+// +----------------------------------------------------------------------
+// | Author: darkerjoe <gzxuchao@163.com>
+// +----------------------------------------------------------------------
+// | Description: ORM 链式查询
+// +----------------------------------------------------------------------
+package orm
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/darkerjoe/liongo/core"
+)
+
+// ErrNotFound 查询不到记录
+var ErrNotFound = errors.New("orm: record not found")
+
+// Page 分页结果
+type Page[T any] struct {
+	List  []T
+	Total int64
+	Page  int
+	Size  int
+	Pages int
+}
+
+// Query 链式查询, 非并发安全; 需要在多 goroutine 间共享时请各自创建
+type Query[T any] struct {
+	repo        *Repository[T]
+	conditions  []conditionSpec
+	orderColumn string
+	orderDir    string
+	fields      string
+	limit       int
+	offset      int
+	page        int
+	size        int
+}
+
+// Query 创建查询
+func (r *Repository[T]) Query() *Query[T] {
+	return &Query[T]{repo: r}
+}
+
+// Where 等值条件
+func (q *Query[T]) Where(column string, value any) *Query[T] {
+	q.conditions = append(q.conditions, conditionSpec{column: column, op: "eq", values: []any{value}})
+	return q
+}
+
+// WhereOp 指定操作符: eq/ne/lt/lte/gt/gte/in/like/left_like/right_like
+func (q *Query[T]) WhereOp(column, op string, value any) *Query[T] {
+	q.conditions = append(q.conditions, conditionSpec{column: column, op: normalizeOp(op), values: []any{value}})
+	return q
+}
+
+// WhereIn IN 条件
+func (q *Query[T]) WhereIn(column string, values ...any) *Query[T] {
+	q.conditions = append(q.conditions, conditionSpec{column: column, op: "in", values: values})
+	return q
+}
+
+// Order 排序, direction 为 ASC/DESC
+func (q *Query[T]) Order(column, direction string) *Query[T] {
+	q.orderColumn = column
+	q.orderDir = direction
+	return q
+}
+
+// Select 指定查询列, 默认 *
+func (q *Query[T]) Select(columns ...string) *Query[T] {
+	q.fields = strings.Join(columns, ",")
+	return q
+}
+
+// Limit 限制条数
+func (q *Query[T]) Limit(limit int) *Query[T] {
+	q.limit = limit
+	return q
+}
+
+// Offset 跳过条数
+func (q *Query[T]) Offset(offset int) *Query[T] {
+	q.offset = offset
+	return q
+}
+
+// Page 设置分页参数
+func (q *Query[T]) Page(page, size int) *Query[T] {
+	if page <= 0 {
+		page = 1
+	}
+	if size <= 0 {
+		size = 20
+	}
+	q.page = page
+	q.size = size
+	q.limit = size
+	q.offset = (page - 1) * size
+	return q
+}
+
+// All 查询全部
+func (q *Query[T]) All(ctx context.Context) ([]T, error) {
+	q.repo.mu.Lock()
+	defer q.repo.mu.Unlock()
+	return q.allLocked(ctx)
+}
+
+// First 查询第一条
+func (q *Query[T]) First(ctx context.Context) (*T, error) {
+	clone := q.clone()
+	clone.limit = 1
+	clone.offset = 0
+	list, err := clone.All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, ErrNotFound
+	}
+	return &list[0], nil
+}
+
+// Count 统计总数
+func (q *Query[T]) Count(ctx context.Context) (int64, error) {
+	q.repo.mu.Lock()
+	defer q.repo.mu.Unlock()
+	return q.countLocked(ctx)
+}
+
+// Paginate 执行分页查询
+func (q *Query[T]) Paginate(ctx context.Context) (*Page[T], error) {
+	q.repo.mu.Lock()
+	defer q.repo.mu.Unlock()
+
+	total, err := q.countLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := q.allLocked(ctx)
+	if err != nil {
+		return nil, err
+	}
+	size := q.size
+	if size <= 0 {
+		size = 20
+	}
+	page := q.page
+	if page <= 0 {
+		page = 1
+	}
+	pages := int((total + int64(size) - 1) / int64(size))
+	return &Page[T]{List: list, Total: total, Page: page, Size: size, Pages: pages}, nil
+}
+
+func (q *Query[T]) clone() *Query[T] {
+	clone := *q
+	clone.conditions = append([]conditionSpec(nil), q.conditions...)
+	return &clone
+}
+
+func (q *Query[T]) allLocked(ctx context.Context) ([]T, error) {
+	db, err := q.build(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Select()
+	if err != nil {
+		return nil, err
+	}
+	return scanRows[T](rows, q.repo.meta)
+}
+
+func (q *Query[T]) countLocked(ctx context.Context) (int64, error) {
+	db, err := q.build(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return db.Count()
+}
+
+// build 生成一次性的 Db 链
+func (q *Query[T]) build(ctx context.Context) (core.Db, error) {
+	equalities := make(map[string]any)
+	var conditions []core.DbCondition
+	for _, spec := range q.conditions {
+		field, ok := q.repo.meta.byColumn[spec.column]
+		if !ok {
+			return nil, fmt.Errorf("orm: unknown column %q", spec.column)
+		}
+		if !allowedOps[spec.op] {
+			return nil, fmt.Errorf("orm: unsupported operator %q", spec.op)
+		}
+		if spec.op == "eq" {
+			equalities[field.column] = spec.values[0]
+			continue
+		}
+		cond, err := q.repo.buildCondition(spec)
+		if err != nil {
+			return nil, err
+		}
+		conditions = append(conditions, cond)
+	}
+
+	fields := q.fields
+	if fields == "" {
+		fields = "*"
+	} else {
+		for _, column := range strings.Split(fields, ",") {
+			if _, ok := q.repo.meta.byColumn[strings.TrimSpace(column)]; !ok {
+				return nil, fmt.Errorf("orm: unknown select column %q", column)
+			}
+		}
+	}
+
+	db := q.repo.db.Table(q.repo.table)
+	if ctx != nil {
+		db = db.SetContext(ctx)
+	}
+	db = db.Field(fields)
+	if len(equalities) > 0 {
+		db = db.Where(equalities)
+	}
+	if len(conditions) > 0 {
+		db = db.Condition(conditions)
+	}
+	if q.orderColumn != "" {
+		if _, ok := q.repo.meta.byColumn[q.orderColumn]; !ok {
+			return nil, fmt.Errorf("orm: unknown order column %q", q.orderColumn)
+		}
+		direction := strings.ToUpper(strings.TrimSpace(q.orderDir))
+		if direction != "ASC" && direction != "DESC" {
+			return nil, fmt.Errorf("orm: order direction must be ASC or DESC")
+		}
+		db = db.Order(map[string]string{q.orderColumn: direction}, false)
+	}
+	if q.limit > 0 {
+		db = db.Limit(q.limit)
+	}
+	if q.offset > 0 {
+		db = db.Offset(q.offset)
+	}
+	return db, nil
+}
