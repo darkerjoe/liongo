@@ -7,7 +7,7 @@
 // +----------------------------------------------------------------------
 // | Author: darkerjoe <gzxuchao@163.com>
 // +----------------------------------------------------------------------
-// | Description: ORM 级联保存(显式指定关系, 事务内执行)
+// | Description: ORM 级联保存(支持点号多层关系, 事务内执行)
 // +----------------------------------------------------------------------
 package orm
 
@@ -15,12 +15,13 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/darkerjoe/liongo/core"
 )
 
 // SaveCascade 在事务中保存实体及其指定关系
-// relations 为结构体字段名, 仅处理显式列出的关系, 不递归保存多层
+// relations 支持点号多层, 如 "Posts.Tags"; 已有记录按主键更新.
 func (r *Repository[T]) SaveCascade(ctx context.Context, entity *T, relations ...string) error {
 	if len(relations) == 0 {
 		return r.Save(ctx, entity)
@@ -28,12 +29,16 @@ func (r *Repository[T]) SaveCascade(ctx context.Context, entity *T, relations ..
 	if entity == nil {
 		return fmt.Errorf("orm: entity is nil")
 	}
+	tree, err := parseRelationTree(relations)
+	if err != nil {
+		return err
+	}
 	return r.db.Transaction(func(tx core.Db) error {
 		if ctx != nil {
 			tx = tx.SetContext(ctx)
 		}
 		engine := &cascadeEngine{ctx: ctx, db: tx}
-		return engine.save(r.meta, r.table, reflect.ValueOf(entity).Elem(), relations, false)
+		return engine.save(r.meta, r.table, reflect.ValueOf(entity).Elem(), tree, false)
 	})
 }
 
@@ -44,13 +49,47 @@ func (r *Repository[T]) CreateCascade(ctx context.Context, entity *T, relations 
 	if entity == nil {
 		return fmt.Errorf("orm: entity is nil")
 	}
+	tree, err := parseRelationTree(relations)
+	if err != nil {
+		return err
+	}
 	return r.db.Transaction(func(tx core.Db) error {
 		if ctx != nil {
 			tx = tx.SetContext(ctx)
 		}
 		engine := &cascadeEngine{ctx: ctx, db: tx}
-		return engine.save(r.meta, r.table, reflect.ValueOf(entity).Elem(), relations, true)
+		return engine.save(r.meta, r.table, reflect.ValueOf(entity).Elem(), tree, true)
 	})
+}
+
+// relationTree 关系树: name -> 子关系
+type relationTree map[string]relationTree
+
+func parseRelationTree(relations []string) (relationTree, error) {
+	tree := make(relationTree)
+	for _, path := range relations {
+		path = strings.TrimSpace(path)
+		if path == "" {
+			continue
+		}
+		current := tree
+		for _, part := range strings.Split(path, ".") {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				return nil, fmt.Errorf("orm: invalid relation path %q", path)
+			}
+			next, ok := current[part]
+			if !ok {
+				next = make(relationTree)
+				current[part] = next
+			}
+			current = next
+		}
+	}
+	if len(tree) == 0 {
+		return nil, fmt.Errorf("orm: relations cannot be empty")
+	}
+	return tree, nil
 }
 
 type cascadeEngine struct {
@@ -62,11 +101,11 @@ func (e *cascadeEngine) save(
 	m *meta,
 	table string,
 	entity reflect.Value,
-	relations []string,
+	tree relationTree,
 	forceCreate bool,
 ) error {
 	// 1. belongsTo 先保存目标, 再把目标主键写入本地外键
-	for _, name := range relations {
+	for name, subtree := range tree {
 		relation, ok := m.relation(name)
 		if !ok {
 			return fmt.Errorf("orm: relation %q not found", name)
@@ -74,7 +113,7 @@ func (e *cascadeEngine) save(
 		if relation.kind != "belongsTo" {
 			continue
 		}
-		if err := e.saveBelongsToTarget(m, relation, entity); err != nil {
+		if err := e.saveBelongsToTarget(m, relation, entity, subtree, forceCreate); err != nil {
 			return err
 		}
 	}
@@ -85,16 +124,16 @@ func (e *cascadeEngine) save(
 		return err
 	}
 
-	// 3. 保存 hasOne/hasMany/manyToMany
-	for _, name := range relations {
+	// 3. 递归保存 hasOne/hasMany/manyToMany
+	for name, subtree := range tree {
 		relation, _ := m.relation(name)
 		switch relation.kind {
 		case "hasOne", "hasMany":
-			if err := e.saveChildren(m, relation, entity, pk, forceCreate); err != nil {
+			if err := e.saveChildren(m, relation, entity, pk, subtree, forceCreate); err != nil {
 				return err
 			}
 		case "manyToMany":
-			if err := e.saveManyToMany(m, relation, entity, pk, forceCreate); err != nil {
+			if err := e.saveManyToMany(m, relation, entity, pk, subtree, forceCreate); err != nil {
 				return err
 			}
 		}
@@ -102,7 +141,13 @@ func (e *cascadeEngine) save(
 	return nil
 }
 
-func (e *cascadeEngine) saveBelongsToTarget(m *meta, relation *relationMeta, entity reflect.Value) error {
+func (e *cascadeEngine) saveBelongsToTarget(
+	m *meta,
+	relation *relationMeta,
+	entity reflect.Value,
+	subtree relationTree,
+	forceCreate bool,
+) error {
 	target, ok, err := relationTarget(entity, relation)
 	if err != nil || !ok {
 		return err
@@ -114,7 +159,7 @@ func (e *cascadeEngine) saveBelongsToTarget(m *meta, relation *relationMeta, ent
 
 	pk, exists := pkOf(target, targetMeta)
 	if !exists {
-		if _, err := e.saveRow(targetMeta, targetMeta.table, target, true); err != nil {
+		if err := e.save(targetMeta, targetMeta.table, target, subtree, forceCreate); err != nil {
 			return err
 		}
 		pk, exists = pkOf(target, targetMeta)
@@ -130,6 +175,7 @@ func (e *cascadeEngine) saveChildren(
 	relation *relationMeta,
 	entity reflect.Value,
 	pk any,
+	subtree relationTree,
 	forceCreate bool,
 ) error {
 	targetMeta, err := newMetaFor(relation.target, relation.table)
@@ -147,7 +193,7 @@ func (e *cascadeEngine) saveChildren(
 		if err := setColumnValue(child, targetMeta, relation.foreignKey, pk); err != nil {
 			return err
 		}
-		if _, err := e.saveRow(targetMeta, targetMeta.table, child, forceCreate); err != nil {
+		if err := e.save(targetMeta, targetMeta.table, child, subtree, forceCreate); err != nil {
 			return err
 		}
 	}
@@ -159,6 +205,7 @@ func (e *cascadeEngine) saveManyToMany(
 	relation *relationMeta,
 	entity reflect.Value,
 	pk any,
+	subtree relationTree,
 	forceCreate bool,
 ) error {
 	targetMeta, err := newMetaFor(relation.target, relation.table)
@@ -172,15 +219,19 @@ func (e *cascadeEngine) saveManyToMany(
 
 	relatedKeys := make([]any, 0, len(children))
 	for _, child := range children {
-		childPk, exists := pkOf(child, targetMeta)
+		_, exists := pkOf(child, targetMeta)
 		if forceCreate || !exists {
-			if _, err := e.saveRow(targetMeta, targetMeta.table, child, forceCreate); err != nil {
+			if err := e.save(targetMeta, targetMeta.table, child, subtree, forceCreate); err != nil {
 				return err
 			}
-			childPk, exists = pkOf(child, targetMeta)
-			if !exists {
-				return fmt.Errorf("orm: manyToMany %s target has no primary key", relation.name)
+		} else if len(subtree) > 0 {
+			if err := e.save(targetMeta, targetMeta.table, child, subtree, false); err != nil {
+				return err
 			}
+		}
+		childPk, exists := pkOf(child, targetMeta)
+		if !exists {
+			return fmt.Errorf("orm: manyToMany %s target has no primary key", relation.name)
 		}
 		relatedKeys = append(relatedKeys, childPk)
 	}

@@ -15,6 +15,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
@@ -33,6 +34,9 @@ func (r *Repository[T]) DeleteCascade(ctx context.Context, id any, relations ...
 			tx = tx.SetContext(ctx)
 		}
 		for _, name := range relations {
+			if strings.Contains(name, ".") {
+				return fmt.Errorf("orm: DeleteCascade does not support nested relation %q", name)
+			}
 			relation, ok := r.meta.relation(name)
 			if !ok {
 				return fmt.Errorf("orm: relation %q not found", name)
@@ -65,6 +69,9 @@ func (r *Repository[T]) Unbind(ctx context.Context, id any, relations ...string)
 			return ErrNotFound
 		}
 		for _, name := range relations {
+			if strings.Contains(name, ".") {
+				return fmt.Errorf("orm: Unbind does not support nested relation %q", name)
+			}
 			relation, ok := r.meta.relation(name)
 			if !ok {
 				return fmt.Errorf("orm: relation %q not found", name)
@@ -96,7 +103,9 @@ func (r *Repository[T]) deleteRelation(db core.Db, relation *relationMeta, id an
 			if targetMeta.updated != nil {
 				data[targetMeta.updated.column] = now
 			}
-			_, err := db.Table(targetMeta.table).Where(where).Update(data)
+			query := db.Table(targetMeta.table).Where(where)
+			query = query.Condition([]core.DbCondition{nullCondition{column: targetMeta.soft.column}})
+			_, err := query.Update(data)
 			return err
 		}
 		_, err = db.Table(targetMeta.table).Where(where).Delete(nil)
@@ -159,9 +168,12 @@ func (r *Repository[T]) unbindRelation(db core.Db, relation *relationMeta, id an
 		if targetMeta.updated != nil {
 			data[targetMeta.updated.column] = time.Now()
 		}
-		_, err = db.Table(targetMeta.table).
-			Where(map[string]any{relation.foreignKey: id}).
-			Update(data)
+		query := db.Table(targetMeta.table).
+			Where(map[string]any{relation.foreignKey: id})
+		if targetMeta.soft != nil {
+			query = query.Condition([]core.DbCondition{nullCondition{column: targetMeta.soft.column}})
+		}
+		_, err = query.Update(data)
 		return err
 	case "manyToMany":
 		_, err := db.Table(relation.joinTable).

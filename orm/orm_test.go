@@ -94,6 +94,19 @@ func TestMain(m *testing.M) {
 			created_at DATETIME NULL, updated_at DATETIME NULL,
 			PRIMARY KEY (id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS orm_soft_parents (
+			id BIGINT NOT NULL AUTO_INCREMENT,
+			name VARCHAR(64) NOT NULL DEFAULT '',
+			created_at DATETIME NULL, updated_at DATETIME NULL,
+			PRIMARY KEY (id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS orm_soft_children (
+			id BIGINT NOT NULL AUTO_INCREMENT,
+			parent_id BIGINT NOT NULL DEFAULT 0,
+			name VARCHAR(64) NOT NULL DEFAULT '',
+			created_at DATETIME NULL, updated_at DATETIME NULL, deleted_at DATETIME NULL,
+			PRIMARY KEY (id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 	} {
 		if _, err := testDB.DB().Exec(ddl); err != nil {
 			println("skip orm tests: " + err.Error())
@@ -102,7 +115,7 @@ func TestMain(m *testing.M) {
 	}
 
 	code := m.Run()
-	for _, table := range []string{"orm_tasks", "orm_users", "orm_posts", "orm_tags", "orm_post_tags", "orm_soft_items", "orm_profiles", "orm_docs", "orm_doc_items"} {
+	for _, table := range []string{"orm_tasks", "orm_users", "orm_posts", "orm_tags", "orm_post_tags", "orm_soft_items", "orm_profiles", "orm_docs", "orm_doc_items", "orm_soft_parents", "orm_soft_children"} {
 		_, _ = testDB.DB().Exec("DROP TABLE IF EXISTS " + table)
 	}
 	_ = testDB.Close()
