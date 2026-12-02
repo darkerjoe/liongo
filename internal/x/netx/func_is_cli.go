@@ -13,7 +13,8 @@ package netx
 
 import (
 	"flag"
-	"os"
+
+	"github.com/darkerjoe/liongo/internal/x/envx"
 )
 
 // FuncIsCli 检查是否命令模式访问
@@ -23,7 +24,7 @@ func FuncIsCli() bool {
 
 	if *cmd {
 		return true
-	} else if mode := os.Getenv("RUN_MODE"); mode != "http" {
+	} else if mode := envx.String("RUN_MODE", ""); mode != "http" {
 		return true
 	}
 	return false

@@ -14,14 +14,28 @@ package db
 import (
 	"os"
 	"testing"
+
+	"github.com/darkerjoe/liongo/internal/x/envx"
 )
 
 func TestMain(m *testing.M) {
-	// 环境变量优先: 形如 user:pass@tcp(host:port)/dbname?charset=utf8mb4&parseTime=true
-	if dsn := os.Getenv("LIONGO_MYSQL_DSN"); dsn != "" {
+	// 优先使用完整 DSN: user:pass@tcp(host:port)/dbname?charset=utf8mb4&parseTime=true
+	if dsn := envx.String("LIONGO_MYSQL_DSN", ""); dsn != "" {
 		MysqlConfig.DSN = dsn
 		MysqlConfig.Type = "mysql"
 		MysqlConfig.Parames = nil
+	} else if user, ok := envx.Lookup("LIONGO_MYSQL_USER"); ok && user != "" {
+		// 分项配置: 未提供的项使用默认值
+		MysqlConfig.Username = user
+		MysqlConfig.Password = envx.String("LIONGO_MYSQL_PASSWORD", "")
+		MysqlConfig.Hostname = envx.String("LIONGO_MYSQL_HOST", "127.0.0.1")
+		MysqlConfig.Hostport = envx.String("LIONGO_MYSQL_PORT", "3306")
+		MysqlConfig.Database = envx.String("LIONGO_MYSQL_DATABASE", "godevelop")
+		MysqlConfig.DSN = ""
+	} else {
+		// 没有提供凭据时跳过整个包, 避免硬编码/误连
+		println("skip db tests: set LIONGO_MYSQL_DSN or LIONGO_MYSQL_USER")
+		os.Exit(0)
 	}
 
 	ins, err := NewMysqlWithConf(&MysqlConfig)

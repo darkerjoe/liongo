@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/darkerjoe/liongo/internal/x/envx"
 )
 
 // FuncSourceDir 返回当前源文件的绝对路径
@@ -37,9 +39,9 @@ func FuncRutimePath() string {
 	exePath, _ := os.Executable() // 忽略错误
 	// ---------- go run
 	// 取得系统临时目录
-	tmpDir := os.Getenv("TEMP")
+	tmpDir := envx.String("TEMP", "")
 	if tmpDir == "" {
-		tmpDir = os.Getenv("TMP")
+		tmpDir = envx.String("TMP", "")
 	}
 	tmpPath, _ := filepath.EvalSymlinks(tmpDir)
 	// 使用 runtime.Caller 取得执行文件目录

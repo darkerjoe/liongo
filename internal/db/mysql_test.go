@@ -21,13 +21,14 @@ import (
 )
 
 // 模拟 MysqlOpts
+// 凭据不写死: 由 TestMain 从环境变量注入(LIONGO_MYSQL_DSN 或 LIONGO_MYSQL_USER/PASSWORD)
 var MysqlConfig = internal.MysqlOpts{
 	Type:     "mysql",
 	DSN:      "",
 	Hostname: "127.0.0.1",
 	Database: "godevelop",
-	Username: "root",
-	Password: "xuzhichao",
+	Username: "",
+	Password: "",
 	Hostport: "3306",
 	Prefix:   "",
 	Parames:  []string{"charset", "utf8mb4", "parseTime", "true", "loc", "UTC"},
