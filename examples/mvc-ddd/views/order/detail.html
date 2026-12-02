@@ -3,6 +3,11 @@
 <p>ID：{{.Order.Id}}</p>
 <p>金额：{{.Order.Amount | money}}</p>
 <p>状态：{{.Order.Status}}</p>
-<p>创建时间：{{.Order.CreatedAt | date "2006-01-02 15:04:05"}}</p>
+<p>创建时间：{{.Order.CreatedAt}}</p>
+<p>
+<form method="post" action="/en/order/delete/{{.Order.Id}}" onsubmit="return confirm('确认删除？')">
+    <button type="submit">删除</button>
+</form>
+</p>
 <p><a href="/en/order/list">返回列表</a></p>
 {{end}}

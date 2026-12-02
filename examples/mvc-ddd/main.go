@@ -14,6 +14,7 @@ import (
 	liongo "github.com/darkerjoe/liongo"
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/ddd/model"
+	"github.com/darkerjoe/liongo/internal/x/envx"
 	"github.com/darkerjoe/liongo/mvc"
 	"github.com/darkerjoe/liongo/mvc/view"
 )
@@ -21,9 +22,31 @@ import (
 //go:embed views
 var viewsFS embed.FS
 
+const schema = `CREATE TABLE IF NOT EXISTS demo_orders (
+	id VARCHAR(36) NOT NULL,
+	name VARCHAR(128) NOT NULL DEFAULT '',
+	amount BIGINT NOT NULL DEFAULT 0,
+	status VARCHAR(32) NOT NULL DEFAULT '',
+	created_at DATETIME NULL,
+	updated_at DATETIME NULL,
+	deleted_at DATETIME NULL,
+	PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+
 func main() {
 	addr := flag.String("addr", ":8081", "listen address")
+	dsn := flag.String("dsn", "", "MySQL DSN; fallback to LIONGO_MYSQL_DSN / LIONGO_MYSQL_USER")
 	flag.Parse()
+
+	db, err := openDB(*dsn)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	if _, err := db.DB().Exec(schema); err != nil {
+		log.Fatalf("create table: %v", err)
+	}
 
 	// 1. 领域事件发布器: OrderPlaced -> 日志订阅者
 	publisher := &model.PublisherBase{
@@ -33,8 +56,13 @@ func main() {
 		}},
 	}
 
-	// 2. 应用服务(内存仓储, 预置两条数据)
-	service := NewOrderService(publisher)
+	// 2. 仓储 + 应用服务
+	repo, err := NewMysqlOrderRepository(db)
+	if err != nil {
+		log.Fatal(err)
+	}
+	service := NewOrderService(repo, publisher)
+	seed(service)
 
 	// 3. 视图: JSON 默认, HTML 可选
 	htmlView, err := view.NewHTML(view.HTMLOptions{
@@ -91,5 +119,49 @@ func main() {
 	log.Printf("详情:     http://127.0.0.1%s/en/order/detail/<id>", *addr)
 	if err := app.Run(ctx); err != nil {
 		log.Fatal(err)
+	}
+}
+
+func openDB(flagDSN string) (core.Db, error) {
+	dsn := flagDSN
+	if dsn == "" {
+		dsn = envx.String("LIONGO_MYSQL_DSN", "")
+	}
+	if dsn == "" {
+		user, ok := envx.Lookup("LIONGO_MYSQL_USER")
+		if !ok || user == "" {
+			return nil, fmt.Errorf("set -dsn, LIONGO_MYSQL_DSN or LIONGO_MYSQL_USER")
+		}
+		dsn = fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=true&loc=Local",
+			user,
+			envx.String("LIONGO_MYSQL_PASSWORD", ""),
+			envx.String("LIONGO_MYSQL_HOST", "127.0.0.1"),
+			envx.String("LIONGO_MYSQL_PORT", "3306"),
+			envx.String("LIONGO_MYSQL_DATABASE", "godevelop"),
+		)
+	}
+	return liongo.NewMysqlWithConf(&liongo.MysqlOpts{Type: "mysql", DSN: dsn})
+}
+
+// seed 空表时插入两条示例数据
+func seed(service *OrderService) {
+	page, err := service.List(context.Background(), 1, 1)
+	if err != nil {
+		log.Printf("seed check: %v", err)
+		return
+	}
+	if page.Total > 0 {
+		return
+	}
+	for _, item := range []struct {
+		name   string
+		amount int64
+	}{
+		{"键盘", 399},
+		{"显示器", 1999},
+	} {
+		if _, err := service.Place(context.Background(), item.name, item.amount); err != nil {
+			log.Printf("seed: %v", err)
+		}
 	}
 }

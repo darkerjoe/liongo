@@ -1,81 +1,61 @@
 package main
 
 import (
-	"sort"
-	"sync"
-	"time"
+	"context"
 
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/ddd/model"
 )
 
-// OrderDTO 对外输出的订单数据(不暴露领域实体)
+// OrderDTO 对外输出的订单数据
 type OrderDTO struct {
-	Id        string    `json:"id"`
-	Name      string    `json:"name"`
-	Amount    int64     `json:"amount"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
+	Id        string `json:"id"`
+	Name      string `json:"name"`
+	Amount    int64  `json:"amount"`
+	Status    string `json:"status"`
+	CreatedAt string `json:"created_at"`
 }
 
-// OrderService 应用服务: 编排领域对象, 返回 DTO
+// OrderPage 分页结果
+type OrderPage struct {
+	Items []OrderDTO `json:"items"`
+	Total int64      `json:"total"`
+	Page  int        `json:"page"`
+	Size  int        `json:"size"`
+	Pages int        `json:"pages"`
+}
+
+// OrderRepository 领域仓储端口, 由 infra 层实现
+type OrderRepository interface {
+	List(ctx context.Context, page, size int) (OrderPage, error)
+	Find(ctx context.Context, id string) (OrderDTO, error)
+	Save(ctx context.Context, order *Order) error
+	Delete(ctx context.Context, id string) error
+}
+
+// OrderService 应用服务: 编排领域对象与仓储, 返回 DTO
 type OrderService struct {
-	mu        sync.RWMutex
-	orders    map[string]*Order
+	repo      OrderRepository
 	publisher model.Publisher
 }
 
-// NewOrderService 创建应用服务并预置两条示例数据
-func NewOrderService(publisher model.Publisher) *OrderService {
-	service := &OrderService{
-		orders:    make(map[string]*Order),
-		publisher: publisher,
-	}
-	for _, seed := range []struct {
-		name   string
-		amount int64
-	}{
-		{"键盘", 399},
-		{"显示器", 1999},
-	} {
-		order, err := NewOrder(seed.name, seed.amount, publisher)
-		if err != nil {
-			panic(err)
-		}
-		service.orders[order.Id] = order
-	}
-	return service
+// NewOrderService 创建应用服务
+func NewOrderService(repo OrderRepository, publisher model.Publisher) *OrderService {
+	return &OrderService{repo: repo, publisher: publisher}
 }
 
-// List 返回全部订单, 按创建时间倒序
-func (s *OrderService) List() []OrderDTO {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	list := make([]OrderDTO, 0, len(s.orders))
-	for _, order := range s.orders {
-		list = append(list, toDTO(order))
-	}
-	sort.Slice(list, func(i, j int) bool {
-		return list[i].CreatedAt.After(list[j].CreatedAt)
-	})
-	return list
+// List 分页查询
+func (s *OrderService) List(ctx context.Context, page, size int) (OrderPage, error) {
+	return s.repo.List(ctx, page, size)
 }
 
-// Detail 按 ID 查询订单
-func (s *OrderService) Detail(id string) (OrderDTO, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	order, ok := s.orders[id]
-	if !ok {
-		return OrderDTO{}, core.ErrNotFound("订单不存在", nil)
-	}
-	return toDTO(order), nil
+// Detail 查询详情
+func (s *OrderService) Detail(ctx context.Context, id string) (OrderDTO, error) {
+	return s.repo.Find(ctx, id)
 }
 
 // Place 创建订单
-func (s *OrderService) Place(name string, amount int64) (OrderDTO, error) {
+func (s *OrderService) Place(ctx context.Context, name string, amount int64) (OrderDTO, error) {
 	if name == "" {
 		return OrderDTO{}, core.ErrBadRequest("商品名不能为空", nil)
 	}
@@ -87,23 +67,15 @@ func (s *OrderService) Place(name string, amount int64) (OrderDTO, error) {
 	if err != nil {
 		return OrderDTO{}, err
 	}
-
-	s.mu.Lock()
-	s.orders[order.Id] = order
-	s.mu.Unlock()
+	if err := s.repo.Save(ctx, order); err != nil {
+		return OrderDTO{}, err
+	}
 	return toDTO(order), nil
 }
 
-// Total 返回订单总金额
-func (s *OrderService) Total() int64 {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	var total int64
-	for _, order := range s.orders {
-		total += order.Amount
-	}
-	return total
+// Delete 删除订单(软删除)
+func (s *OrderService) Delete(ctx context.Context, id string) error {
+	return s.repo.Delete(ctx, id)
 }
 
 func toDTO(order *Order) OrderDTO {
@@ -112,6 +84,6 @@ func toDTO(order *Order) OrderDTO {
 		Name:      order.Name,
 		Amount:    order.Amount,
 		Status:    order.Status,
-		CreatedAt: order.CreatedAt,
+		CreatedAt: order.CreatedAt.Format("2006-01-02 15:04:05"),
 	}
 }

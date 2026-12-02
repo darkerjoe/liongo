@@ -91,7 +91,7 @@ func (e OrderPlaced) GetAttr() any {
 // GetOccurredOn 事件发生时间
 func (e OrderPlaced) GetOccurredOn() time.Time { return e.OccurredOn }
 
-// OrderCreated 订单创建日志订阅者
+// OrderCreatedLogger 订单创建日志订阅者
 type OrderCreatedLogger struct{}
 
 // GetName 订阅器名称

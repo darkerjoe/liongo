@@ -1,96 +1,97 @@
-# MVC + DDD 示例
+# MVC + DDD 示例（MySQL + ORM）
 
-一个可直接运行的最小示例，演示：
+一个可直接运行的端到端示例，演示：
 
 ```text
-HTTP → MVC Controller → Application Service → 领域实体/事件 → 内存仓储
+HTTP → MVC Controller → Application Service → 领域实体/事件
                               │
-                              └─ DTO → JSON / HTML 视图
+                              ├─ Repository 端口
+                              │      └─ infra: ORM(MySQL)
+                              └─ DTO → JSON / HTML
 ```
 
-示例不依赖 MySQL，使用内存仓储，启动即可体验。
+示例使用真实 MySQL，表由启动代码自动创建；Controller/Service 不依赖 ORM 细节。
+
+## 准备数据库
+
+任选一种方式提供连接信息：
+
+```powershell
+# 方式一：完整 DSN
+$env:LIONGO_MYSQL_DSN = "user:pass@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=Local"
+
+# 方式二：分项
+$env:LIONGO_MYSQL_USER = "root"
+$env:LIONGO_MYSQL_PASSWORD = "***"
+$env:LIONGO_MYSQL_HOST = "127.0.0.1"
+$env:LIONGO_MYSQL_PORT = "3306"
+$env:LIONGO_MYSQL_DATABASE = "godevelop"
+```
+
+启动时自动执行：
+
+```sql
+CREATE TABLE IF NOT EXISTS demo_orders (
+  id VARCHAR(36) PRIMARY KEY,
+  name VARCHAR(128), amount BIGINT, status VARCHAR(32),
+  created_at DATETIME, updated_at DATETIME, deleted_at DATETIME
+)
+```
+
+空表时自动插入两条示例数据。
 
 ## 运行
 
 ```powershell
-# 在仓库根目录
 go run ./examples/mvc-ddd
 
-# 或指定端口
-go run ./examples/mvc-ddd -addr :9090
+# 或显式指定
+go run ./examples/mvc-ddd -addr :9090 -dsn "user:pass@tcp(127.0.0.1:3306)/godevelop?parseTime=true"
 ```
-
-启动后：
 
 | 地址 | 说明 |
 | :--- | :--- |
-| `http://127.0.0.1:8081/en/order/list` | HTML 列表（浏览器访问） |
-| `http://127.0.0.1:8081/en/order/list.json` | JSON 列表 |
-| `http://127.0.0.1:8081/en/order/detail/<id>` | HTML 详情 |
-| `POST http://127.0.0.1:8081/en/order/create` | 创建订单（表单） |
-| `http://127.0.0.1:8081/healthz` | 装配层健康检查 |
+| `/en/order/list` | HTML 列表（分页 + 新建 + 删除） |
+| `/en/order/list.json` | JSON 列表（含 total/page/pages） |
+| `/en/order/detail/<id>` | HTML 详情 |
+| `POST /en/order/create` | 创建订单 |
+| `POST /en/order/delete/<id>` | 软删除订单 |
+| `/healthz` | 健康检查 |
 
 命令行验证：
 
 ```powershell
 curl.exe http://127.0.0.1:8081/en/order/list.json
 
-curl.exe -H "Accept: text/html" http://127.0.0.1:8081/en/order/list
-
 curl.exe -X POST -d "name=鼠标&amount=99" `
   http://127.0.0.1:8081/en/order/create -i
-```
 
-创建成功会 302 跳转到详情页；`-i` 可看到 `Location`。
+curl.exe -X POST http://127.0.0.1:8081/en/order/delete/<id> -i
+```
 
 ## 目录
 
 ```text
 examples/mvc-ddd/
-├── main.go          # 装配：Publisher + Service + Dispatcher + App
+├── main.go          # 装配：DB + Publisher + Service + Dispatcher + App
 ├── domain.go        # Order 聚合根、OrderPlaced 事件、日志订阅者
-├── service.go       # 应用服务 + 内存仓储 + DTO
+├── service.go       # 应用服务 + 仓储端口 + DTO/Page
+├── infra.go         # ORM 持久化模型与仓储实现
 ├── controller.go    # MVC 控制器：取参、调服务、选视图
 └── views/           # HTML 模板（embed）
-    ├── layout.html
-    ├── order/list.html
-    ├── order/detail.html
-    └── error/404.html
 ```
 
-## 关键点
+## 分层要点
 
-**Controller 只做三件事**
-
-```go
-orders := c.Svc.List()
-if view.WantsJSON(ctx.Request) {
-    return orders, nil                        // API: 直接返回 DTO
-}
-return mvc.ViewData{Template: "order/list", Data: viewModel}, nil
-```
-
-**事务与领域规则在 Service**
-
-```go
-if amount <= 0 {
-    return OrderDTO{}, core.ErrBadRequest("金额必须大于 0", nil)
-}
-order, err := NewOrder(name, amount, s.publisher)
-```
-
-创建订单会记录 `OrderPlaced` 事件，发布器匹配订阅者并打印：
-
-```text
-[event] OrderPlaced: 019a... 键盘 399
-```
-
-**错误映射由 Dispatcher 统一处理**
-
-`core.ErrNotFound` → 404，HTML 渲染 `views/error/404.html`，JSON 输出统一错误结构。
+- `domain.go` 不依赖 ORM/HTTP，只表达实体与事件；
+- `service.go` 定义仓储端口，返回 DTO，不关心存储；
+- `infra.go` 用 `orm.Repository[orderRow]` 实现端口，负责映射；
+- `controller.go` 只做传输适配、分页参数、视图选择；
+- 删除使用 ORM 软删除，默认查询自动过滤 `deleted_at IS NULL`。
 
 ## 说明
 
-- 数据保存在内存，重启丢失；换成 MySQL 时只需替换 `OrderService` 的仓储实现。
-- 内置模板函数演示了 `upper`、`money`（自定义）、`date`；完整函数表见官方手册第 15 章。
+- 示例表名 `demo_orders`，不会影响业务表；
+- 金额、分页、软删除均由 ORM M4 提供；
+- 领域事件 `OrderPlaced` 在创建时发布，订阅者打印到控制台；
 - 这是示例，不是生产模板；鉴权、日志、配置、迁移需按项目补充。
