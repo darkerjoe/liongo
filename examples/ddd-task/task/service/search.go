@@ -11,12 +11,14 @@ import (
 )
 
 var taskSearchSchema = search.Schema{
+	"id":    {Column: "id", Type: search.String, Ops: []string{"eq", "ne", "in"}},
 	"title": {Column: "title", Type: search.String, Ops: []string{"eq", "ne", "in", "like", "left_like", "right_like", "between"}},
 	"status": {
 		Column: "status", Type: search.String, Ops: []string{"eq", "ne", "in"},
 	},
 	"created_at": {Column: "created_at", Type: search.Time, Ops: []string{"between", "gte", "lte", "gt", "lt"}},
 	"updated_at": {Column: "updated_at", Type: search.Time, Ops: []string{"between", "gte", "lte", "gt", "lt"}},
+	"version":    {Column: "version", Type: search.Int, Ops: []string{"eq", "gt", "gte", "lt", "lte", "between"}},
 }
 
 // Search 搜索任务用例

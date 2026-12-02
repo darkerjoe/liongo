@@ -109,9 +109,8 @@ $body | curl.exe -X PATCH -H "Content-Type: application/json" --data-binary "@-"
 ## 说明
 
 - `search` 的字段/操作符/类型由 `search.Schema` 白名单控制；
-- `search` 的 `fields` 会校验，但当前仓储固定返回完整行；
-- `search` 自动过滤 `deleted_at`；
+- `search` 从 `ddd_task_views` 读模型查询，支持 `fields` 字段投影与多列 `order`；
 - `update` 使用 `version` 乐观锁，冲突返回 40900；
-- `delete` 为软删除，删除后触发 `TaskWasDeleted`；
+- `delete` 为软删除，同时移除读模型行；
 - `patch` 在同一个事务内执行，提交后才发布事件；
 - 显式路由示例保留在 `main.go`，按框架约定匹配三段前缀后的 `/ping`，例如 `/en/system/health/ping`。

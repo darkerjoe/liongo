@@ -29,6 +29,9 @@ func TestRepositorySave(t *testing.T) {
 	if _, err := db.DB().Exec("DROP TABLE IF EXISTS " + table); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.DB().Exec("DROP TABLE IF EXISTS " + table + "_views"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.DB().Exec(`CREATE TABLE ` + table + ` (
 		id VARCHAR(64) NOT NULL,
 		title VARCHAR(128) NOT NULL DEFAULT '',
@@ -41,8 +44,20 @@ func TestRepositorySave(t *testing.T) {
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.DB().Exec(`CREATE TABLE ` + table + `_views (
+		id VARCHAR(64) NOT NULL,
+		title VARCHAR(128) NOT NULL DEFAULT '',
+		status VARCHAR(32) NOT NULL DEFAULT 'todo',
+		created_at DATETIME NOT NULL,
+		updated_at DATETIME NOT NULL,
+		version BIGINT NOT NULL DEFAULT 0,
+		PRIMARY KEY (id)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
 		_, _ = db.DB().Exec("DROP TABLE IF EXISTS " + table)
+		_, _ = db.DB().Exec("DROP TABLE IF EXISTS " + table + "_views")
 	})
 
 	repo, err := infra.NewRepositoryWithTable(db, table)
@@ -53,7 +68,10 @@ func TestRepositorySave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	projection := infra.NewTaskProjection()
+	projection, err := infra.NewTaskProjectionWithTable(db, table+"_views")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := repo.Save(context.Background(), task, projection); err != nil {
 		t.Fatal(err)
 	}
@@ -109,6 +127,24 @@ func TestRepositorySave(t *testing.T) {
 		t.Fatalf("search total = %d", result.Total)
 	}
 
+	// 字段投影 + 多列排序
+	partial := query
+	partial.Fields = []string{"id", "title"}
+	partial.Order = []search.OrderBy{
+		{Field: "status", Direction: "ASC"},
+		{Field: "created_at", Direction: "DESC"},
+	}
+	partialResult, err := repo.Search(context.Background(), partial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(partialResult.Items) == 0 || partialResult.Items[0].Status != "" {
+		t.Fatalf("字段投影未生效: %+v", partialResult.Items)
+	}
+	if partialResult.Items[0].Title == "" {
+		t.Fatal("title 应被选中")
+	}
+
 	// Optimistic lock conflict
 	first, err := repo.Find(context.Background(), task.Id)
 	if err != nil {
@@ -132,7 +168,7 @@ func TestRepositorySave(t *testing.T) {
 	}
 
 	// Delete
-	if err := repo.Delete(context.Background(), task.Id); err != nil {
+	if err := repo.Delete(context.Background(), task.Id, projection); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := taskRepo.Find(context.Background(), task.Id); err == nil {

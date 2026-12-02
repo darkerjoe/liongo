@@ -50,8 +50,11 @@ func (r *fakeRepository) Update(_ context.Context, task *domain.Task, projection
 	return r.err
 }
 
-func (r *fakeRepository) Delete(_ context.Context, id string) error {
+func (r *fakeRepository) Delete(_ context.Context, id string, projection domain.Projection) error {
 	r.deleted = id
+	if projection != nil {
+		return projection.Remove(id)
+	}
 	return r.err
 }
 
@@ -76,6 +79,11 @@ func (p *fakePublisher) Publish(entity dddmodel.Entity) []error {
 type fakeProjection struct{ count int }
 
 func (p *fakeProjection) Project(*domain.Task) error {
+	p.count++
+	return nil
+}
+
+func (p *fakeProjection) Remove(string) error {
 	p.count++
 	return nil
 }

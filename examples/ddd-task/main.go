@@ -50,12 +50,15 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	projection := infra.NewTaskProjection()
+	projection, err := infra.NewTaskProjection(db)
+	if err != nil {
+		log.Fatal(err)
+	}
 	publisher := infra.NewPublisher()
 
 	create := service.NewCreate(repo, publisher, projection)
 	update := service.NewUpdate(repo, publisher, projection)
-	del := service.NewDelete(repo, publisher)
+	del := service.NewDelete(repo, publisher, projection)
 	searchSvc := service.NewSearch(repo)
 	patch := service.NewPatch(repo, publisher, projection)
 

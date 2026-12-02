@@ -28,6 +28,9 @@ func TestPatchRollback(t *testing.T) {
 	if _, err := db.DB().Exec("DROP TABLE IF EXISTS " + table); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.DB().Exec("DROP TABLE IF EXISTS " + table + "_views"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.DB().Exec(`CREATE TABLE ` + table + ` (
 		id VARCHAR(64) NOT NULL,
 		title VARCHAR(128) NOT NULL DEFAULT '',
@@ -40,8 +43,20 @@ func TestPatchRollback(t *testing.T) {
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.DB().Exec(`CREATE TABLE ` + table + `_views (
+		id VARCHAR(64) NOT NULL,
+		title VARCHAR(128) NOT NULL DEFAULT '',
+		status VARCHAR(32) NOT NULL DEFAULT 'todo',
+		created_at DATETIME NOT NULL,
+		updated_at DATETIME NOT NULL,
+		version BIGINT NOT NULL DEFAULT 0,
+		PRIMARY KEY (id)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
 		_, _ = db.DB().Exec("DROP TABLE IF EXISTS " + table)
+		_, _ = db.DB().Exec("DROP TABLE IF EXISTS " + table + "_views")
 	})
 
 	repo, err := infra.NewRepositoryWithTable(db, table)
@@ -52,7 +67,10 @@ func TestPatchRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	projection := infra.NewTaskProjection()
+	projection, err := infra.NewTaskProjectionWithTable(db, table+"_views")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := repo.Save(context.Background(), task, projection); err != nil {
 		t.Fatal(err)
 	}

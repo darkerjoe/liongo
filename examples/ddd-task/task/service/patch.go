@@ -45,7 +45,7 @@ func (s *Patch) Execute(ctx context.Context, in ddd.Input) (any, error) {
 	err := s.uow.Within(ctx, func(repo domain.Repository) error {
 		create := NewCreate(repo, buffer, s.projection)
 		update := NewUpdate(repo, buffer, s.projection)
-		del := NewDelete(repo, buffer)
+		del := NewDelete(repo, buffer, s.projection)
 
 		for _, op := range req.Patch {
 			params := op.ParamsMap()

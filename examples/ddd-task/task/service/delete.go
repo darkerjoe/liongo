@@ -12,13 +12,14 @@ import (
 
 // Delete 删除任务用例
 type Delete struct {
-	repo      domain.Repository
-	publisher dddmodel.Publisher
+	repo       domain.Repository
+	publisher  dddmodel.Publisher
+	projection domain.Projection
 }
 
 // NewDelete 构造用例服务
-func NewDelete(repo domain.Repository, publisher dddmodel.Publisher) *Delete {
-	return &Delete{repo: repo, publisher: publisher}
+func NewDelete(repo domain.Repository, publisher dddmodel.Publisher, projection domain.Projection) *Delete {
+	return &Delete{repo: repo, publisher: publisher, projection: projection}
 }
 
 var _ ddd.Service = (*Delete)(nil)
@@ -44,7 +45,7 @@ func (s *Delete) Internal(ctx context.Context, id string) error {
 	if err := task.Delete(); err != nil {
 		return err
 	}
-	if err := s.repo.Delete(ctx, id); err != nil {
+	if err := s.repo.Delete(ctx, id, s.projection); err != nil {
 		if _, ok := core.AsAppError(err); ok {
 			return err
 		}

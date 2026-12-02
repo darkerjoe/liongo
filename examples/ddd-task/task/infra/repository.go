@@ -3,6 +3,8 @@ package infra
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/ddd/search"
@@ -12,24 +14,29 @@ import (
 
 // Repository 基于 ORM 的任务仓储
 type Repository struct {
-	db    core.Db
-	table string
+	db        core.Db
+	table     string
+	readTable string
 }
 
 // NewRepository 创建仓储
 func NewRepository(db core.Db) (*Repository, error) {
-	return NewRepositoryWithTable(db, "ddd_tasks")
+	return newRepository(db, "ddd_tasks", "ddd_task_views")
 }
 
 // NewRepositoryWithTable 创建指定表的仓储, 便于测试隔离
 func NewRepositoryWithTable(db core.Db, table string) (*Repository, error) {
+	return newRepository(db, table, table+"_views")
+}
+
+func newRepository(db core.Db, table, readTable string) (*Repository, error) {
 	if db == nil {
 		return nil, errors.New("infra: db is nil")
 	}
-	if table == "" {
+	if table == "" || readTable == "" {
 		return nil, errors.New("infra: table is empty")
 	}
-	return &Repository{db: db, table: table}, nil
+	return &Repository{db: db, table: table, readTable: readTable}, nil
 }
 
 var _ domain.Repository = (*Repository)(nil)
@@ -113,8 +120,8 @@ func (r *Repository) Update(ctx context.Context, task *domain.Task, projection d
 	})
 }
 
-// Delete 软删除任务
-func (r *Repository) Delete(ctx context.Context, id string) error {
+// Delete 软删除任务并移除读模型
+func (r *Repository) Delete(ctx context.Context, id string, projection domain.Projection) error {
 	return r.run(func(db core.Db) error {
 		repo, err := orm.New[TaskRow](db, r.table)
 		if err != nil {
@@ -127,6 +134,9 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 		if affected == 0 {
 			return core.ErrNotFound("task not found", nil)
 		}
+		if projection != nil {
+			return projection.Remove(id)
+		}
 		return nil
 	})
 }
@@ -134,45 +144,69 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 // Within 在同一个事务内执行多个用例
 func (r *Repository) Within(ctx context.Context, fn func(repo domain.Repository) error) error {
 	return r.db.Transaction(func(tx core.Db) error {
-		return fn(&Repository{db: tx, table: r.table})
+		return fn(&Repository{db: tx, table: r.table, readTable: r.readTable})
 	})
 }
 
-// Search 执行多条件搜索, 自动过滤软删除
+// Search 从读模型执行多条件、字段投影、多列排序搜索
 func (r *Repository) Search(ctx context.Context, query search.Query) (domain.SearchResult, error) {
-	conditions := append([]core.DbCondition{notDeletedCondition{}}, query.Conditions...)
-
-	base := r.db.Table(r.table)
-	if ctx != nil {
-		base = base.SetContext(ctx)
+	columns := query.Fields
+	if len(columns) == 0 {
+		columns = []string{"id", "title", "status", "created_at", "updated_at", "version"}
 	}
-	base = base.Condition(conditions)
-	total, err := base.Count()
-	if err != nil {
+	allowed := map[string]bool{
+		"id": true, "title": true, "status": true,
+		"created_at": true, "updated_at": true, "version": true,
+	}
+	for _, column := range columns {
+		if !allowed[column] {
+			return domain.SearchResult{}, fmt.Errorf("infra: unsupported select column %q", column)
+		}
+	}
+
+	conds := make([]string, 0, len(query.Conditions))
+	args := make([]any, 0)
+	for _, item := range query.Conditions {
+		sqls, params := item.BuildPreSql()
+		if len(sqls) == 0 {
+			continue
+		}
+		conds = append(conds, "( "+strings.Join(sqls, " AND ")+" )")
+		args = append(args, params...)
+	}
+	where := "1=1"
+	if len(conds) > 0 {
+		where = strings.Join(conds, " AND ")
+	}
+
+	sqlCtx := context.Background()
+	if ctx != nil {
+		sqlCtx = ctx
+	}
+	var total int64
+	countSQL := fmt.Sprintf("SELECT COUNT(*) FROM %s WHERE %s", r.readTable, where)
+	if err := r.db.DB().QueryRowContext(sqlCtx, countSQL, args...).Scan(&total); err != nil {
 		return domain.SearchResult{}, err
 	}
 
-	selectDB := r.db.Table(r.table)
-	if ctx != nil {
-		selectDB = selectDB.SetContext(ctx)
-	}
-	selectDB = selectDB.
-		Field("id,title,status,created_at,updated_at,deleted_at,version").
-		Condition(conditions)
+	selectSQL := fmt.Sprintf("SELECT %s FROM %s WHERE %s", strings.Join(columns, ","), r.readTable, where)
 	if len(query.Order) > 0 {
-		orders := make(map[string]string, len(query.Order))
+		orders := make([]string, 0, len(query.Order))
 		for _, item := range query.Order {
-			orders[item.Field] = item.Direction
+			if !allowed[item.Field] {
+				return domain.SearchResult{}, fmt.Errorf("infra: unsupported order column %q", item.Field)
+			}
+			orders = append(orders, "`"+item.Field+"` "+item.Direction)
 		}
-		selectDB = selectDB.Order(orders, false)
+		selectSQL += " ORDER BY " + strings.Join(orders, ", ")
 	}
+	selectArgs := append([]any(nil), args...)
 	if query.Limit > 0 {
-		selectDB = selectDB.Limit(query.Limit)
+		selectSQL += " LIMIT ? OFFSET ?"
+		selectArgs = append(selectArgs, query.Limit, query.Offset)
 	}
-	if query.Offset > 0 {
-		selectDB = selectDB.Offset(query.Offset)
-	}
-	rows, err := selectDB.Select()
+
+	rows, err := r.db.DB().QueryContext(sqlCtx, selectSQL, selectArgs...)
 	if err != nil {
 		return domain.SearchResult{}, err
 	}
@@ -181,7 +215,24 @@ func (r *Repository) Search(ctx context.Context, query search.Query) (domain.Sea
 	result := domain.SearchResult{Total: total, Items: make([]*domain.Task, 0)}
 	for rows.Next() {
 		var row TaskRow
-		if err := rows.Scan(&row.Id, &row.Title, &row.Status, &row.CreatedAt, &row.UpdatedAt, &row.DeletedAt, &row.Version); err != nil {
+		dest := make([]any, 0, len(columns))
+		for _, column := range columns {
+			switch column {
+			case "id":
+				dest = append(dest, &row.Id)
+			case "title":
+				dest = append(dest, &row.Title)
+			case "status":
+				dest = append(dest, &row.Status)
+			case "created_at":
+				dest = append(dest, &row.CreatedAt)
+			case "updated_at":
+				dest = append(dest, &row.UpdatedAt)
+			case "version":
+				dest = append(dest, &row.Version)
+			}
+		}
+		if err := rows.Scan(dest...); err != nil {
 			return domain.SearchResult{}, err
 		}
 		result.Items = append(result.Items, toDomain(&row))
@@ -223,12 +274,3 @@ func toDomain(row *TaskRow) *domain.Task {
 		Version:   row.Version,
 	}
 }
-
-// notDeletedCondition 软删除过滤
-type notDeletedCondition struct{}
-
-func (notDeletedCondition) BuildPreSql() ([]string, []any) {
-	return []string{"deleted_at IS NULL"}, nil
-}
-
-func (notDeletedCondition) BuildStrSql() string { return "deleted_at IS NULL" }

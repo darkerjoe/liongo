@@ -50,7 +50,7 @@ func TestUpdateSuccess(t *testing.T) {
 func TestDeleteSuccess(t *testing.T) {
 	task, repo := existingTask(t)
 	publisher := &fakePublisher{}
-	del := service.NewDelete(repo, publisher)
+	del := service.NewDelete(repo, publisher, &fakeProjection{})
 
 	result, err := del.Execute(context.Background(), ddd.Input{Args: []string{task.Id}})
 	if err != nil {

@@ -11,13 +11,14 @@ type Repository interface {
 	Find(ctx context.Context, id string) (*Task, error)
 	Save(ctx context.Context, task *Task, projection Projection) error
 	Update(ctx context.Context, task *Task, projection Projection) error
-	Delete(ctx context.Context, id string) error
+	Delete(ctx context.Context, id string, projection Projection) error
 	Search(ctx context.Context, query search.Query) (SearchResult, error)
 }
 
 // Projection 任务投影端口
 type Projection interface {
 	Project(task *Task) error
+	Remove(id string) error
 }
 
 // SearchResult 搜索结果
