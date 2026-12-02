@@ -22,6 +22,10 @@ import (
 	"github.com/darkerjoe/liongo/mvc/view"
 )
 
+// ControllerFactory 每请求创建一个控制器实例
+// 适用于控制器/应用服务持有请求级状态的场景
+type ControllerFactory func(ctx *Context) any
+
 // Options 派发器配置
 type Options struct {
 	// View 视图实现; 为空时使用 JSON 视图
@@ -37,7 +41,10 @@ type actionMeta struct {
 }
 
 type controllerMeta struct {
-	prototype reflect.Value // 指针类型
+	prototype reflect.Value
+	factory   ControllerFactory
+	elem      reflect.Type
+	indexed   bool
 	actions   map[string]actionMeta
 	before    *reflect.Method
 	after     *reflect.Method
@@ -100,14 +107,44 @@ func (d *Dispatcher) Controller(name string, prototype any) *Dispatcher {
 	if elem.Kind() != reflect.Struct {
 		panic("mvc: controller prototype must be a struct or struct pointer")
 	}
+	meta := buildIndex(proto.Type())
+	meta.prototype = proto
+	d.register(name, meta)
+	return d
+}
 
-	meta := &controllerMeta{
-		prototype: proto,
-		actions:   make(map[string]actionMeta),
+// ControllerFactory 注册控制器工厂; 每请求调用一次工厂
+// 控制器类型在首次请求时建立方法索引, 之后类型必须保持一致
+func (d *Dispatcher) ControllerFactory(name string, factory ControllerFactory) *Dispatcher {
+	if name == "" {
+		panic("mvc: controller name cannot be empty")
 	}
-	methodType := proto.Type()
-	for i := 0; i < methodType.NumMethod(); i++ {
-		method := methodType.Method(i)
+	if factory == nil {
+		panic("mvc: controller factory is nil")
+	}
+	d.register(name, &controllerMeta{factory: factory})
+	return d
+}
+
+func (d *Dispatcher) register(name string, meta *controllerMeta) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	key := strings.ToLower(name)
+	if _, exists := d.controllers[key]; exists {
+		panic("mvc: controller already registered: " + name)
+	}
+	d.controllers[key] = meta
+}
+
+// buildIndex 按控制器指针类型建立动作/钩子索引
+func buildIndex(typ reflect.Type) *controllerMeta {
+	meta := &controllerMeta{
+		elem:    typ,
+		indexed: true,
+		actions: make(map[string]actionMeta),
+	}
+	for i := 0; i < typ.NumMethod(); i++ {
+		method := typ.Method(i)
 		switch method.Name {
 		case "Before":
 			if validHook(method) {
@@ -127,25 +164,17 @@ func (d *Dispatcher) Controller(name string, prototype any) *Dispatcher {
 			continue
 		}
 		full := strings.ToLower(method.Name)
-		d.addAction(meta, full, method)
+		addAction(meta, full, method)
 		if strings.HasSuffix(full, "action") {
 			if base := strings.TrimSuffix(full, "action"); base != "" {
-				d.addAction(meta, base, method)
+				addAction(meta, base, method)
 			}
 		}
 	}
-
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	key := strings.ToLower(name)
-	if _, exists := d.controllers[key]; exists {
-		panic("mvc: controller already registered: " + name)
-	}
-	d.controllers[key] = meta
-	return d
+	return meta
 }
 
-func (d *Dispatcher) addAction(meta *controllerMeta, name string, method reflect.Method) {
+func addAction(meta *controllerMeta, name string, method reflect.Method) {
 	if name == "" {
 		return
 	}
@@ -174,6 +203,33 @@ func validAction(method reflect.Method) bool {
 func validHook(method reflect.Method) bool {
 	mt := method.Type
 	return mt.NumIn() == 2 && mt.In(1) == contextType && mt.NumOut() == 1 && mt.Out(0) == errorType
+}
+
+// ensureIndex 工厂控制器首次请求时建立方法索引
+func (d *Dispatcher) ensureIndex(meta *controllerMeta, typ reflect.Type) *controllerMeta {
+	d.mu.RLock()
+	indexed, elem := meta.indexed, meta.elem
+	d.mu.RUnlock()
+	if indexed {
+		if elem != typ {
+			panic("mvc: controller factory returned inconsistent type: " + typ.String())
+		}
+		return meta
+	}
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !meta.indexed {
+		built := buildIndex(typ)
+		meta.elem = typ
+		meta.indexed = true
+		meta.actions = built.actions
+		meta.before = built.before
+		meta.after = built.after
+	} else if meta.elem != typ {
+		panic("mvc: controller factory returned inconsistent type: " + typ.String())
+	}
+	return meta
 }
 
 // Handler 返回可挂到 App.Options.Fallback 的处理器
@@ -208,11 +264,6 @@ func (d *Dispatcher) Dispatch(req core.Request, res core.Response) {
 		d.fail(req, res, http.StatusNotFound, "")
 		return
 	}
-	action, ok := meta.actions[actionName]
-	if !ok {
-		d.fail(req, res, http.StatusNotFound, "")
-		return
-	}
 
 	ctx := &Context{
 		Request:  req,
@@ -221,8 +272,30 @@ func (d *Dispatcher) Dispatch(req core.Request, res core.Response) {
 		viewer:   d.view,
 		validate: d.validate,
 	}
-	instance := reflect.New(meta.prototype.Type().Elem())
-	instance.Elem().Set(meta.prototype.Elem())
+
+	var instance reflect.Value
+	if meta.factory != nil {
+		raw := meta.factory(ctx)
+		if raw == nil {
+			d.fail(req, res, http.StatusInternalServerError, "controller factory returned nil")
+			return
+		}
+		instance = reflect.ValueOf(raw)
+		if instance.Kind() != reflect.Ptr {
+			d.fail(req, res, http.StatusInternalServerError, "controller must be a pointer")
+			return
+		}
+		meta = d.ensureIndex(meta, instance.Type())
+	} else {
+		instance = reflect.New(meta.prototype.Type().Elem())
+		instance.Elem().Set(meta.prototype.Elem())
+	}
+
+	action, ok := meta.actions[actionName]
+	if !ok {
+		d.fail(req, res, http.StatusNotFound, "")
+		return
+	}
 
 	if meta.before != nil {
 		if err := callHook(*meta.before, instance, ctx); err != nil && err != ErrHandled {

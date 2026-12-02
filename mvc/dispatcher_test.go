@@ -86,6 +86,40 @@ func dispatch(d *mvc.Dispatcher, target string) (*httptest.ResponseRecorder, cor
 	return recorder, res
 }
 
+type scopedController struct {
+	Arg string
+}
+
+func (c *scopedController) Show(ctx *mvc.Context) (any, error) {
+	return map[string]any{"arg": c.Arg}, nil
+}
+
+func TestControllerFactoryRequestScoped(t *testing.T) {
+	d := mvc.New(mvc.Options{View: view.NewJSON()})
+	d.ControllerFactory("order", func(ctx *mvc.Context) any {
+		return &scopedController{Arg: ctx.Arg(0)}
+	})
+
+	for _, pair := range [][2]string{
+		{"/en/order/show/7", `"arg":"7"`},
+		{"/en/order/show/8", `"arg":"8"`},
+	} {
+		recorder, _ := dispatch(d, pair[0])
+		if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), pair[1]) {
+			t.Fatalf("%s status=%d body=%s", pair[0], recorder.Code, recorder.Body.String())
+		}
+	}
+}
+
+func TestControllerFactoryBadType(t *testing.T) {
+	d := mvc.New(mvc.Options{View: view.NewJSON()})
+	d.ControllerFactory("order", func(ctx *mvc.Context) any { return 42 })
+	recorder, _ := dispatch(d, "/en/order/show/1")
+	if recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d", recorder.Code)
+	}
+}
+
 func TestDispatchReflectAction(t *testing.T) {
 	calls := []string{}
 	d := newDispatcher(t, &calls)
