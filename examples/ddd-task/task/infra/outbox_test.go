@@ -145,4 +145,30 @@ func TestRelayOutbox(t *testing.T) {
 	if dead != 1 {
 		t.Fatalf("dead = %d", dead)
 	}
+
+	replayed, err := infra.ReplayDead(context.Background(), db, table+"_outbox", deadTable, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replayed != 1 {
+		t.Fatalf("replayed = %d", replayed)
+	}
+	metrics, err := infra.Metrics(context.Background(), db, table+"_outbox", deadTable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if metrics.Pending != 1 || metrics.Dead != 0 {
+		t.Fatalf("metrics after replay = %+v", metrics)
+	}
+	success := &recordingPublisher{}
+	if published, err := infra.RelayWithTable(context.Background(), db, success, table+"_outbox", 10); err != nil {
+		t.Fatal(err)
+	} else if published != 1 {
+		t.Fatalf("replay published = %d", published)
+	}
+	if metrics, err := infra.Metrics(context.Background(), db, table+"_outbox", deadTable); err != nil {
+		t.Fatal(err)
+	} else if metrics.Pending != 0 {
+		t.Fatalf("pending after replay = %+v", metrics)
+	}
 }

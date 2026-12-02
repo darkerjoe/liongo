@@ -117,6 +117,29 @@ $body | curl.exe -X PATCH -H "Content-Type: application/json" --data-binary "@-"
 - relay 使用 `locked_by/locked_until` 租约领取，多实例安全；失败按 `attempts` 退避，超过 5 次进入 `ddd_event_outbox_dead`；
 - 显式路由示例保留在 `main.go`，按框架约定匹配三段前缀后的 `/ping`，例如 `/en/system/health/ping`。
 
+## Outbox 运维
+
+指标接口：
+
+```powershell
+curl.exe http://127.0.0.1:8084/en/system/health/outbox
+```
+
+返回：
+
+```json
+{"pending":0,"locked":0,"dead":0,"oldest_age_seconds":0}
+```
+
+死信重放：
+
+```powershell
+go run ./cmd/outbox-replay -all -yes `
+  -dsn 'root:password@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=UTC'
+```
+
+重放会把死信行重新写回 outbox（`attempts=0`、`last_error=NULL`），由 relay 再次投递。
+
 ## 投影重建
 
 读模型损坏或需要全量回填时：

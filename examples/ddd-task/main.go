@@ -77,6 +77,19 @@ func main() {
 			_ = res.SetCode(200).SetData("pong").Send()
 		},
 	})
+	table.Route(core.RouteArgs{
+		Pattern: "/outbox",
+		Method:  "GET",
+		Handler: func(req core.Request, res core.Response) {
+			metrics, err := infra.Metrics(req.Ctx(), db, "ddd_event_outbox", "ddd_event_outbox_dead")
+			if err != nil {
+				_ = res.SetCode(500).SetData(map[string]any{"error": err.Error()}).Send()
+				return
+			}
+			res.SetHeaders("Content-Type", "application/json; charset=utf-8")
+			_ = res.SetCode(200).SetData(metrics).Send()
+		},
+	})
 	if err := table.Builder(); err != nil {
 		log.Fatal(err)
 	}

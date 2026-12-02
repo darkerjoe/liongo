@@ -1,0 +1,113 @@
+package infra
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	"github.com/darkerjoe/liongo/core"
+)
+
+// OutboxMetrics outbox 运行指标
+type OutboxMetrics struct {
+	Pending      int64 `json:"pending"`
+	Locked       int64 `json:"locked"`
+	Dead         int64 `json:"dead"`
+	OldestAgeSec int64 `json:"oldest_age_seconds"`
+}
+
+// Metrics 返回 outbox 指标
+func Metrics(ctx context.Context, db core.Db, table, deadTable string) (OutboxMetrics, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var result OutboxMetrics
+	var oldest sql.NullTime
+	query := fmt.Sprintf(`SELECT
+		COALESCE(SUM(published_at IS NULL), 0),
+		COALESCE(SUM(published_at IS NULL AND locked_until > NOW()), 0),
+		MIN(CASE WHEN published_at IS NULL THEN occurred_at END)
+		FROM %s`, table)
+	if err := db.DB().QueryRowContext(ctx, query).Scan(&result.Pending, &result.Locked, &oldest); err != nil {
+		return result, err
+	}
+	if oldest.Valid {
+		result.OldestAgeSec = int64(time.Since(oldest.Time).Seconds())
+		if result.OldestAgeSec < 0 {
+			result.OldestAgeSec = 0
+		}
+	}
+	if deadTable != "" {
+		if err := db.DB().QueryRowContext(ctx,
+			"SELECT COUNT(*) FROM "+deadTable).Scan(&result.Dead); err != nil {
+			return result, err
+		}
+	}
+	return result, nil
+}
+
+// ReplayDead 把死信重新放回 outbox, 重置 attempts/last_error
+func ReplayDead(ctx context.Context, db core.Db, table, deadTable string, id int64, limit int) (int, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+
+	tx, err := db.DB().BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	query := "SELECT id, event_name, payload, occurred_at FROM " + deadTable
+	args := make([]any, 0, 2)
+	if id > 0 {
+		query += " WHERE id = ?"
+		args = append(args, id)
+	}
+	query += fmt.Sprintf(" ORDER BY failed_at LIMIT %d FOR UPDATE", limit)
+
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+
+	type deadRow struct {
+		id         int64
+		name       string
+		payload    []byte
+		occurredAt time.Time
+	}
+	items := make([]deadRow, 0, limit)
+	for rows.Next() {
+		var item deadRow
+		if err := rows.Scan(&item.id, &item.name, &item.payload, &item.occurredAt); err != nil {
+			return 0, err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	rows.Close()
+
+	for _, item := range items {
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`INSERT INTO %s
+			(event_name, payload, occurred_at, attempts, last_error)
+			VALUES (?, ?, ?, 0, NULL)`, table),
+			item.name, string(item.payload), item.occurredAt); err != nil {
+			return 0, err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+deadTable+" WHERE id=?", item.id); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return len(items), nil
+}
