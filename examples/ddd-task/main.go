@@ -25,6 +25,7 @@ var migrationsFS embed.FS
 func main() {
 	addr := flag.String("addr", ":8084", "listen address")
 	dsn := flag.String("dsn", "", "MySQL DSN; fallback to LIONGO_MYSQL_DSN / LIONGO_MYSQL_USER")
+	opsToken := flag.String("ops-token", "", "ops endpoint token; empty means loopback only")
 	flag.Parse()
 
 	db, err := openDB(*dsn)
@@ -81,6 +82,10 @@ func main() {
 		Pattern: "/outbox",
 		Method:  "GET",
 		Handler: func(req core.Request, res core.Response) {
+			if !opsAllowed(req, *opsToken) {
+				_ = res.SetCode(404).SetData("not found").Send()
+				return
+			}
 			metrics, err := infra.Metrics(req.Ctx(), db, "ddd_event_outbox", "ddd_event_outbox_dead")
 			if err != nil {
 				_ = res.SetCode(500).SetData(map[string]any{"error": err.Error()}).Send()
@@ -88,6 +93,23 @@ func main() {
 			}
 			res.SetHeaders("Content-Type", "application/json; charset=utf-8")
 			_ = res.SetCode(200).SetData(metrics).Send()
+		},
+	})
+	table.Route(core.RouteArgs{
+		Pattern: "/metrics",
+		Method:  "GET",
+		Handler: func(req core.Request, res core.Response) {
+			if !opsAllowed(req, *opsToken) {
+				_ = res.SetCode(404).SetData("not found").Send()
+				return
+			}
+			body, err := infra.OutboxPrometheus(req.Ctx(), db, "ddd_event_outbox", "ddd_event_outbox_dead")
+			if err != nil {
+				_ = res.SetCode(500).SetData(err.Error()).Send()
+				return
+			}
+			res.SetHeaders("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+			_ = res.SetCode(200).SetData(body).Send()
 		},
 	})
 	if err := table.Builder(); err != nil {
@@ -114,6 +136,8 @@ func main() {
 	log.Printf("update: curl -X POST -d 'title=demo2' http://127.0.0.1%s/en/task/update/<id>", *addr)
 	log.Printf("delete: curl -X POST http://127.0.0.1%s/en/task/delete/<id>", *addr)
 	log.Printf("search: curl -X POST -H 'Content-Type: application/json' -d '{\"where\":[]}' http://127.0.0.1%s/en/task/search", *addr)
+	log.Printf("metrics: curl http://127.0.0.1%s/en/system/health/metrics", *addr)
+	log.Printf("outbox:  curl http://127.0.0.1%s/en/system/health/outbox", *addr)
 	if err := app.Run(ctx); err != nil {
 		log.Fatal(err)
 	}

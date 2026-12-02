@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
@@ -45,6 +46,31 @@ func Metrics(ctx context.Context, db core.Db, table, deadTable string) (OutboxMe
 		}
 	}
 	return result, nil
+}
+
+// OutboxPrometheus 返回 Prometheus 文本格式指标
+func OutboxPrometheus(ctx context.Context, db core.Db, table, deadTable string) (string, error) {
+	metrics, err := Metrics(ctx, db, table, deadTable)
+	if err != nil {
+		return "", err
+	}
+	var builder strings.Builder
+	builder.WriteString("# HELP liongo_outbox_pending Unpublished outbox events\n")
+	builder.WriteString("# TYPE liongo_outbox_pending gauge\n")
+	builder.WriteString(fmt.Sprintf("liongo_outbox_pending %d\n", metrics.Pending))
+
+	builder.WriteString("# HELP liongo_outbox_locked Outbox events currently leased\n")
+	builder.WriteString("# TYPE liongo_outbox_locked gauge\n")
+	builder.WriteString(fmt.Sprintf("liongo_outbox_locked %d\n", metrics.Locked))
+
+	builder.WriteString("# HELP liongo_outbox_dead Dead letter events\n")
+	builder.WriteString("# TYPE liongo_outbox_dead gauge\n")
+	builder.WriteString(fmt.Sprintf("liongo_outbox_dead %d\n", metrics.Dead))
+
+	builder.WriteString("# HELP liongo_outbox_oldest_age_seconds Age of oldest unpublished event\n")
+	builder.WriteString("# TYPE liongo_outbox_oldest_age_seconds gauge\n")
+	builder.WriteString(fmt.Sprintf("liongo_outbox_oldest_age_seconds %d\n", metrics.OldestAgeSec))
+	return builder.String(), nil
 }
 
 // ReplayDead 把死信重新放回 outbox, 重置 attempts/last_error

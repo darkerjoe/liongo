@@ -119,6 +119,14 @@ $body | curl.exe -X PATCH -H "Content-Type: application/json" --data-binary "@-"
 
 ## Outbox 运维
 
+运维端点受 `-ops-token` 保护；未配置 token 时只允许本机回环地址访问：
+
+```powershell
+go run ./examples/ddd-task -ops-token secret
+curl.exe -H "X-Ops-Token: secret" http://127.0.0.1:8084/en/system/health/outbox
+curl.exe -H "X-Ops-Token: secret" http://127.0.0.1:8084/en/system/health/metrics
+```
+
 指标接口：
 
 ```powershell
@@ -130,6 +138,17 @@ curl.exe http://127.0.0.1:8084/en/system/health/outbox
 ```json
 {"pending":0,"locked":0,"dead":0,"oldest_age_seconds":0}
 ```
+
+Prometheus 文本指标（`/en/system/health/metrics`）：
+
+```text
+liongo_outbox_pending 0
+liongo_outbox_locked 0
+liongo_outbox_dead 0
+liongo_outbox_oldest_age_seconds 0
+```
+
+告警规则见 `ops/alerts.yml`。
 
 死信重放：
 

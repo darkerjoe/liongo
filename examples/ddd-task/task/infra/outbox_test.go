@@ -2,6 +2,7 @@ package infra_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -170,5 +171,19 @@ func TestRelayOutbox(t *testing.T) {
 		t.Fatal(err)
 	} else if metrics.Pending != 0 {
 		t.Fatalf("pending after replay = %+v", metrics)
+	}
+
+	text, err := infra.OutboxPrometheus(context.Background(), db, table+"_outbox", deadTable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		"# TYPE liongo_outbox_pending gauge",
+		"# TYPE liongo_outbox_dead gauge",
+		"liongo_outbox_pending 0",
+	} {
+		if !strings.Contains(text, line) {
+			t.Fatalf("prometheus 缺少 %q:\n%s", line, text)
+		}
 	}
 }
