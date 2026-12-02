@@ -145,6 +145,93 @@ func TestRelationsPreload(t *testing.T) {
 	if users[1].Profile != nil {
 		t.Fatalf("bob 不应有 profile: %+v", users[1].Profile)
 	}
+
+	// 嵌套预加载: Post -> User -> Profile
+	nestedPosts, err := postRepo.Query().With("User.Profile").Order("id", "ASC").All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nestedPosts[0].User == nil || nestedPosts[0].User.Profile == nil {
+		t.Fatalf("User.Profile 嵌套预加载失败: %+v", nestedPosts[0].User)
+	}
+	if nestedPosts[0].User.Profile.Bio != "alice bio" {
+		t.Fatalf("Profile.Bio = %q", nestedPosts[0].User.Profile.Bio)
+	}
+
+	// 嵌套预加载: User -> Posts -> Tags
+	nestedUsers, err := userRepo.Query().With("Posts.Tags").Order("id", "ASC").All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(nestedUsers[0].Posts) != 2 {
+		t.Fatalf("Posts = %d", len(nestedUsers[0].Posts))
+	}
+	tagCount := 0
+	for _, post := range nestedUsers[0].Posts {
+		tagCount += len(post.Tags)
+	}
+	if tagCount != 3 {
+		t.Fatalf("Posts.Tags 预加载数量 = %d, want 3", tagCount)
+	}
+}
+
+func TestCascadeSave(t *testing.T) {
+	truncate(t, "orm_users", "orm_posts", "orm_tags", "orm_post_tags", "orm_profiles")
+	ctx := context.Background()
+
+	userRepo, err := orm.New[User](testDB, "orm_users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	postRepo, err := orm.New[Post](testDB, "orm_posts")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// belongsTo: 新用户与新文章一起保存
+	post := &Post{Title: "cascade-post", User: &User{Name: "cascade-user"}}
+	if err := postRepo.SaveCascade(ctx, post, "User"); err != nil {
+		t.Fatal(err)
+	}
+	if post.Id == 0 || post.User.Id == 0 || post.UserId != post.User.Id {
+		t.Fatalf("belongsTo 级联失败: post=%+v user=%+v", post, post.User)
+	}
+
+	// hasMany: 用户与多篇文章一起保存
+	user := &User{Name: "with-posts", Posts: []Post{{Title: "p1"}, {Title: "p2"}}}
+	if err := userRepo.SaveCascade(ctx, user, "Posts"); err != nil {
+		t.Fatal(err)
+	}
+	if user.Id == 0 || len(user.Posts) != 2 || user.Posts[0].Id == 0 || user.Posts[1].Id == 0 {
+		t.Fatalf("hasMany 级联失败: %+v", user)
+	}
+	for _, child := range user.Posts {
+		if child.UserId != user.Id {
+			t.Fatalf("子记录外键 = %d, want %d", child.UserId, user.Id)
+		}
+	}
+
+	// manyToMany: 文章与新标签一起保存
+	tagged := &Post{Title: "tagged", Tags: []Tag{{Name: "new-a"}, {Name: "new-b"}}}
+	if err := postRepo.SaveCascade(ctx, tagged, "Tags"); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := postRepo.Query().With("Tags").Where("id", tagged.Id).First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Tags) != 2 {
+		t.Fatalf("manyToMany 级联失败: %+v", loaded.Tags)
+	}
+
+	// 回读确认库内数据
+	foundUser, err := userRepo.Query().With("Posts").Where("id", user.Id).First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(foundUser.Posts) != 2 {
+		t.Fatalf("hasMany 回读失败: %d", len(foundUser.Posts))
+	}
 }
 
 func TestSoftDelete(t *testing.T) {

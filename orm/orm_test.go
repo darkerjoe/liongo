@@ -3,6 +3,7 @@ package orm_test
 import (
 	"context"
 	"os"
+	"sync"
 	"testing"
 
 	liongo "github.com/darkerjoe/liongo"
@@ -239,6 +240,37 @@ func TestPaginationAndBatch(t *testing.T) {
 	}
 	if page.Total != 3 || page.Pages != 2 || len(page.List) != 1 || page.Page != 2 {
 		t.Fatalf("page = %+v", page)
+	}
+}
+
+func TestConcurrentCreate(t *testing.T) {
+	repo := newRepo(t)
+	ctx := context.Background()
+
+	var wg sync.WaitGroup
+	errCh := make(chan error, 20)
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			task := &Task{Uid: "c", Title: "concurrent", Status: "todo", Amount: int64(index)}
+			if err := repo.Create(ctx, task); err != nil {
+				errCh <- err
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatal(err)
+	}
+
+	total, err := repo.Query().Count(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 20 {
+		t.Fatalf("count = %d, want 20", total)
 	}
 }
 

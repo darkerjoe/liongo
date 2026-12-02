@@ -7,7 +7,7 @@
 // +----------------------------------------------------------------------
 // | Author: darkerjoe <gzxuchao@163.com>
 // +----------------------------------------------------------------------
-// | Description: ORM 仓储(CRUD + 分页)
+// | Description: ORM 仓储(CRUD + 软删除 + 级联保存)
 // +----------------------------------------------------------------------
 package orm
 
@@ -22,12 +22,14 @@ import (
 )
 
 // Repository 模型仓储
-// 底层 core.Db 的链式状态有状态, 这里用互斥锁保证单仓储串行执行
+// 底层 Db 若实现 Clone() core.Db, 每次操作使用独立副本(共享连接池), 无锁并发;
+// 否则退化为单仓储串行执行。
 type Repository[T any] struct {
-	db    core.Db
-	table string
-	meta  *meta
-	mu    sync.Mutex
+	db     core.Db
+	cloner interface{ Clone() core.Db }
+	table  string
+	meta   *meta
+	mu     sync.Mutex
 }
 
 // New 创建仓储; table 为完整表名(不含前缀)
@@ -39,22 +41,35 @@ func New[T any](db core.Db, table string) (*Repository[T], error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Repository[T]{db: db, table: table, meta: m}, nil
+	repo := &Repository[T]{db: db, table: table, meta: m}
+	if cloner, ok := db.(interface{ Clone() core.Db }); ok {
+		repo.cloner = cloner
+	}
+	return repo, nil
 }
 
 // Table 返回表名
 func (r *Repository[T]) Table() string { return r.table }
 
+// connection 获取本次操作使用的 Db
+func (r *Repository[T]) connection() (core.Db, func()) {
+	if r.cloner != nil {
+		return r.cloner.Clone(), func() {}
+	}
+	r.mu.Lock()
+	return r.db, r.mu.Unlock
+}
+
 // Create 新增一条记录, 自增主键回写实体
 func (r *Repository[T]) Create(ctx context.Context, entity *T) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	db, release := r.connection()
+	defer release()
 
 	data, err := r.meta.toMap(entity, false)
 	if err != nil {
 		return err
 	}
-	db := r.db.Table(r.table)
+	db = db.Table(r.table)
 	if ctx != nil {
 		db = db.SetContext(ctx)
 	}
@@ -74,8 +89,8 @@ func (r *Repository[T]) Create(ctx context.Context, entity *T) error {
 
 // InsertBatch 批量新增, 返回自增主键
 func (r *Repository[T]) InsertBatch(ctx context.Context, entities []*T) ([]int64, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	db, release := r.connection()
+	defer release()
 
 	rows := make([]map[string]any, 0, len(entities))
 	for _, entity := range entities {
@@ -85,7 +100,7 @@ func (r *Repository[T]) InsertBatch(ctx context.Context, entities []*T) ([]int64
 		}
 		rows = append(rows, data)
 	}
-	db := r.db.Table(r.table)
+	db = db.Table(r.table)
 	if ctx != nil {
 		db = db.SetContext(ctx)
 	}
@@ -105,8 +120,8 @@ func (r *Repository[T]) InsertBatch(ctx context.Context, entities []*T) ([]int64
 
 // Update 按主键更新记录
 func (r *Repository[T]) Update(ctx context.Context, entity *T) (int64, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	db, release := r.connection()
+	defer release()
 
 	pk, err := r.pkValue(entity)
 	if err != nil {
@@ -118,7 +133,7 @@ func (r *Repository[T]) Update(ctx context.Context, entity *T) (int64, error) {
 	}
 	delete(data, r.meta.pk.column)
 
-	db := r.db.Table(r.table)
+	db = db.Table(r.table)
 	if ctx != nil {
 		db = db.SetContext(ctx)
 	}
@@ -132,10 +147,10 @@ func (r *Repository[T]) Update(ctx context.Context, entity *T) (int64, error) {
 // Save 主键为零值时新增, 否则更新
 func (r *Repository[T]) Save(ctx context.Context, entity *T) error {
 	value, err := r.pkValue(entity)
+	if err == ErrZeroPrimaryKey {
+		return r.Create(ctx, entity)
+	}
 	if err != nil {
-		if err == ErrZeroPrimaryKey {
-			return r.Create(ctx, entity)
-		}
 		return err
 	}
 	if isZeroAny(value) {
@@ -145,12 +160,12 @@ func (r *Repository[T]) Save(ctx context.Context, entity *T) error {
 	return err
 }
 
-// Delete 按主键删除
+// Delete 按主键删除; 有软删除字段时写入 deleted_at
 func (r *Repository[T]) Delete(ctx context.Context, id any) (int64, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	db, release := r.connection()
+	defer release()
 
-	db := r.db.Table(r.table)
+	db = db.Table(r.table)
 	if ctx != nil {
 		db = db.SetContext(ctx)
 	}

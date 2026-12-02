@@ -26,7 +26,11 @@ func (m *meta) toMap(entity any, forUpdate bool) (map[string]any, error) {
 	if value.Kind() != reflect.Ptr || value.IsNil() {
 		return nil, fmt.Errorf("orm: entity must be a non-nil pointer")
 	}
-	value = value.Elem()
+	return m.toMapValue(value.Elem(), forUpdate)
+}
+
+// toMapValue 把结构体值转换为列值 map
+func (m *meta) toMapValue(value reflect.Value, forUpdate bool) (map[string]any, error) {
 	if value.Kind() != reflect.Struct {
 		return nil, fmt.Errorf("orm: entity must point to a struct")
 	}

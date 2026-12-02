@@ -129,6 +129,16 @@ func (m *Mysql) SetContext(ctx context.Context) core.Db {
 	return m
 }
 
+// Clone 返回共享连接池的轻量副本
+// 每个副本拥有独立的构建器状态, 可安全并发使用; 事务副本会共享同一个 tx
+func (m *Mysql) Clone() core.Db {
+	return &Mysql{
+		DriverParent: internal.DriverParent{Db: m.Db, Ctx: m.Ctx},
+		opts:         m.opts,
+		tx:           m.tx,
+	}
+}
+
 // Table 设置库表名称
 // 此方法的参数是一个完整的表名, 与数据库真实表名一致
 func (m *Mysql) Table(name string) core.Db {

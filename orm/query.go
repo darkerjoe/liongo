@@ -83,7 +83,7 @@ func (q *Query[T]) Select(columns ...string) *Query[T] {
 	return q
 }
 
-// With 预加载关系, name 为结构体字段名(大小写不敏感)
+// With 预加载关系, 支持点号嵌套: With("User.Profile")
 func (q *Query[T]) With(names ...string) *Query[T] {
 	q.with = append(q.with, names...)
 	return q
@@ -124,9 +124,9 @@ func (q *Query[T]) Page(page, size int) *Query[T] {
 
 // All 查询全部
 func (q *Query[T]) All(ctx context.Context) ([]T, error) {
-	q.repo.mu.Lock()
-	defer q.repo.mu.Unlock()
-	return q.allLocked(ctx)
+	db, release := q.repo.connection()
+	defer release()
+	return q.all(ctx, db)
 }
 
 // First 查询第一条
@@ -146,21 +146,21 @@ func (q *Query[T]) First(ctx context.Context) (*T, error) {
 
 // Count 统计总数
 func (q *Query[T]) Count(ctx context.Context) (int64, error) {
-	q.repo.mu.Lock()
-	defer q.repo.mu.Unlock()
-	return q.countLocked(ctx)
+	db, release := q.repo.connection()
+	defer release()
+	return q.count(ctx, db)
 }
 
 // Paginate 执行分页查询
 func (q *Query[T]) Paginate(ctx context.Context) (*Page[T], error) {
-	q.repo.mu.Lock()
-	defer q.repo.mu.Unlock()
+	db, release := q.repo.connection()
+	defer release()
 
-	total, err := q.countLocked(ctx)
+	total, err := q.count(ctx, db)
 	if err != nil {
 		return nil, err
 	}
-	list, err := q.allLocked(ctx)
+	list, err := q.all(ctx, db)
 	if err != nil {
 		return nil, err
 	}
@@ -179,11 +179,12 @@ func (q *Query[T]) Paginate(ctx context.Context) (*Page[T], error) {
 func (q *Query[T]) clone() *Query[T] {
 	clone := *q
 	clone.conditions = append([]conditionSpec(nil), q.conditions...)
+	clone.with = append([]string(nil), q.with...)
 	return &clone
 }
 
-func (q *Query[T]) allLocked(ctx context.Context) ([]T, error) {
-	db, err := q.build(ctx)
+func (q *Query[T]) all(ctx context.Context, base core.Db) ([]T, error) {
+	db, err := q.build(ctx, base)
 	if err != nil {
 		return nil, err
 	}
@@ -195,14 +196,14 @@ func (q *Query[T]) allLocked(ctx context.Context) ([]T, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := q.preloadLocked(ctx, list); err != nil {
+	if err := q.preload(ctx, base, list); err != nil {
 		return nil, err
 	}
 	return list, nil
 }
 
-func (q *Query[T]) countLocked(ctx context.Context) (int64, error) {
-	db, err := q.build(ctx)
+func (q *Query[T]) count(ctx context.Context, base core.Db) (int64, error) {
+	db, err := q.build(ctx, base)
 	if err != nil {
 		return 0, err
 	}
@@ -210,7 +211,7 @@ func (q *Query[T]) countLocked(ctx context.Context) (int64, error) {
 }
 
 // build 生成一次性的 Db 链
-func (q *Query[T]) build(ctx context.Context) (core.Db, error) {
+func (q *Query[T]) build(ctx context.Context, base core.Db) (core.Db, error) {
 	equalities := make(map[string]any)
 	var conditions []core.DbCondition
 	if q.repo.meta.soft != nil && !q.unscoped {
@@ -246,7 +247,7 @@ func (q *Query[T]) build(ctx context.Context) (core.Db, error) {
 		}
 	}
 
-	db := q.repo.db.Table(q.repo.table)
+	db := base.Table(q.repo.table)
 	if ctx != nil {
 		db = db.SetContext(ctx)
 	}
