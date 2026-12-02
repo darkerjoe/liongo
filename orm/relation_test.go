@@ -270,6 +270,47 @@ func TestSoftDelete(t *testing.T) {
 	}
 }
 
+func TestCascadeRollback(t *testing.T) {
+	truncate(t, "orm_users", "orm_posts", "orm_tags", "orm_post_tags")
+	ctx := context.Background()
+
+	userRepo, err := orm.New[User](testDB, "orm_users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	postRepo, err := orm.New[Post](testDB, "orm_posts")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 父记录先插入, 子记录更新一个不存在的 ID -> 0 行受影响 -> 整体回滚
+	user := &User{
+		Name: "rollback-user",
+		Posts: []Post{{
+			Model: orm.Model{Id: 999999},
+			Title: "missing",
+		}},
+	}
+	if err := userRepo.SaveCascade(ctx, user, "Posts"); err == nil {
+		t.Fatal("子记录失败时应返回错误")
+	}
+
+	total, err := userRepo.Query().Where("name", "rollback-user").Count(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 0 {
+		t.Fatalf("父记录应回滚, 实际 count=%d", total)
+	}
+	posts, err := postRepo.Query().Where("title", "missing").Count(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if posts != 0 {
+		t.Fatalf("子记录应回滚, 实际 count=%d", posts)
+	}
+}
+
 func TestRelationUnknown(t *testing.T) {
 	repo, err := orm.New[User](testDB, "orm_users")
 	if err != nil {
