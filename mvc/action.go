@@ -5,10 +5,28 @@
 // +----------------------------------------------------------------------
 // | Licensed ( MIT )
 // +----------------------------------------------------------------------
-// | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
+// | Author: darkerjoe <gzxuchao@163.com>
 // +----------------------------------------------------------------------
-// | Description: Basic ORM Model
+// | Description: MVC 动作结果类型
 // +----------------------------------------------------------------------
-package model
+package mvc
 
-type Base struct{}
+import "errors"
+
+// ErrHandled 表示响应已由控制器/钩子写出, Dispatcher 不再渲染
+var ErrHandled = errors.New("mvc: response already handled")
+
+// ViewData 显式指定模板与数据
+type ViewData struct {
+	Template string
+	Data     any
+}
+
+// Redirect 重定向结果
+type Redirect struct {
+	URL  string
+	Code int
+}
+
+// NoContent 204 结果
+type NoContent struct{}
