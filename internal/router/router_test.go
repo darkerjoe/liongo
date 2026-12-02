@@ -66,6 +66,35 @@ func TestCacheRespectsDomain(t *testing.T) {
 	}
 }
 
+func TestRouteTableExtensions(t *testing.T) {
+	table := NewRouteTable()
+	table.Route(core.RouteArgs{Pattern: "/:id", Method: "GET", Handler: noopHandler})
+	// 扩展直接挂在 RouteTable 上, 门面包可直接使用
+	table.Domain([]string{"a.example"}).
+		Default(map[string]string{"lang": "en"}).
+		Cache(60)
+	if err := table.Builder(); err != nil {
+		t.Fatal(err)
+	}
+
+	newReq := func(host string) core.Request {
+		hr := httptest.NewRequest("GET", "/en/order/detail/1", nil)
+		hr.Host = host
+		return request.NewApi(httptest.NewRecorder(), hr)
+	}
+
+	_, params, ok := NewRouterWithTable(table, newReq("a.example")).Dispatch()
+	if !ok {
+		t.Fatal("a.example 应命中")
+	}
+	if params["lang"] != "en" {
+		t.Fatalf("Default 未生效: %v", params)
+	}
+	if _, _, ok := NewRouterWithTable(table, newReq("b.example")).Dispatch(); ok {
+		t.Fatal("Domain 校验应拒绝 b.example")
+	}
+}
+
 func TestDefaultParamsApplied(t *testing.T) {
 	r := httptest.NewRequest("GET", "/en/order/detail/12", nil)
 	w := httptest.NewRecorder()
