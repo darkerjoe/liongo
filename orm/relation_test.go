@@ -1,0 +1,195 @@
+package orm_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/darkerjoe/liongo/orm"
+)
+
+// User 一个用户有多篇文章, 一个资料
+type User struct {
+	orm.Model
+	Name    string   `db:"name"`
+	Posts   []Post   `db:"-" relation:"hasMany,table=orm_posts,foreignKey=user_id"`
+	Profile *Profile `db:"-" relation:"hasOne,table=orm_profiles,foreignKey=user_id"`
+}
+
+// Profile 用户资料(一对一)
+type Profile struct {
+	orm.Model
+	UserId int64  `db:"user_id"`
+	Bio    string `db:"bio"`
+}
+
+// Post 文章属于用户, 并有多对多标签
+type Post struct {
+	orm.Model
+	UserId int64  `db:"user_id"`
+	Title  string `db:"title"`
+	User   *User  `db:"-" relation:"belongsTo,table=orm_users,foreignKey=user_id"`
+	Tags   []Tag  `db:"-" relation:"manyToMany,table=orm_tags,joinTable=orm_post_tags,joinLocalKey=post_id,joinRelatedKey=tag_id"`
+}
+
+// Tag 标签
+type Tag struct {
+	orm.Model
+	Name string `db:"name"`
+}
+
+// SoftItem 软删除模型
+type SoftItem struct {
+	orm.Model
+	Name      string     `db:"name"`
+	DeletedAt *time.Time `db:"deleted_at" soft:"true"`
+}
+
+func truncate(t *testing.T, tables ...string) {
+	t.Helper()
+	for _, table := range tables {
+		if _, err := testDB.DB().Exec("TRUNCATE TABLE " + table); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRelationsPreload(t *testing.T) {
+	truncate(t, "orm_users", "orm_posts", "orm_tags", "orm_post_tags", "orm_profiles")
+	ctx := context.Background()
+
+	userRepo, err := orm.New[User](testDB, "orm_users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	postRepo, err := orm.New[Post](testDB, "orm_posts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tagRepo, err := orm.New[Tag](testDB, "orm_tags")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	alice := &User{Name: "alice"}
+	bob := &User{Name: "bob"}
+	if err := userRepo.Create(ctx, alice); err != nil {
+		t.Fatal(err)
+	}
+	if err := userRepo.Create(ctx, bob); err != nil {
+		t.Fatal(err)
+	}
+
+	post1 := &Post{UserId: alice.Id, Title: "alice-1"}
+	post2 := &Post{UserId: alice.Id, Title: "alice-2"}
+	post3 := &Post{UserId: bob.Id, Title: "bob-1"}
+	for _, post := range []*Post{post1, post2, post3} {
+		if err := postRepo.Create(ctx, post); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	goTag := &Tag{Name: "go"}
+	dbTag := &Tag{Name: "db"}
+	if err := tagRepo.Create(ctx, goTag); err != nil {
+		t.Fatal(err)
+	}
+	if err := tagRepo.Create(ctx, dbTag); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testDB.DB().Exec(
+		"INSERT INTO orm_post_tags (post_id, tag_id) VALUES (?, ?), (?, ?)",
+		post1.Id, goTag.Id, post1.Id, dbTag.Id,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testDB.DB().Exec(
+		"INSERT INTO orm_post_tags (post_id, tag_id) VALUES (?, ?)",
+		post2.Id, goTag.Id,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	profileRepo, err := orm.New[Profile](testDB, "orm_profiles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := profileRepo.Create(ctx, &Profile{UserId: alice.Id, Bio: "alice bio"}); err != nil {
+		t.Fatal(err)
+	}
+
+	posts, err := postRepo.Query().With("User", "Tags").Order("id", "ASC").All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(posts) != 3 {
+		t.Fatalf("posts = %d", len(posts))
+	}
+	if posts[0].User == nil || posts[0].User.Name != "alice" {
+		t.Fatalf("belongsTo 预加载失败: %+v", posts[0].User)
+	}
+	if len(posts[0].Tags) != 2 || len(posts[1].Tags) != 1 || len(posts[2].Tags) != 0 {
+		t.Fatalf("manyToMany 预加载失败: %d/%d/%d", len(posts[0].Tags), len(posts[1].Tags), len(posts[2].Tags))
+	}
+
+	users, err := userRepo.Query().With("Posts", "Profile").Order("id", "ASC").All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(users[0].Posts) != 2 || len(users[1].Posts) != 1 {
+		t.Fatalf("hasMany 预加载失败: %d/%d", len(users[0].Posts), len(users[1].Posts))
+	}
+	if users[0].Profile == nil || users[0].Profile.Bio != "alice bio" {
+		t.Fatalf("hasOne 预加载失败: %+v", users[0].Profile)
+	}
+	if users[1].Profile != nil {
+		t.Fatalf("bob 不应有 profile: %+v", users[1].Profile)
+	}
+}
+
+func TestSoftDelete(t *testing.T) {
+	truncate(t, "orm_soft_items")
+	repo, err := orm.New[SoftItem](testDB, "orm_soft_items")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	item := &SoftItem{Name: "temp"}
+	if err := repo.Create(ctx, item); err != nil {
+		t.Fatal(err)
+	}
+	if affected, err := repo.Delete(ctx, item.Id); err != nil || affected != 1 {
+		t.Fatalf("delete affected=%d err=%v", affected, err)
+	}
+	if _, err := repo.Find(ctx, item.Id); err != orm.ErrNotFound {
+		t.Fatalf("软删除后 Find err = %v", err)
+	}
+
+	total, err := repo.Query().Count(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 0 {
+		t.Fatalf("默认 Count = %d", total)
+	}
+
+	found, err := repo.Query().Unscoped().Where("id", item.Id).First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found.DeletedAt == nil {
+		t.Fatal("Unscoped 应返回软删除记录")
+	}
+}
+
+func TestRelationUnknown(t *testing.T) {
+	repo, err := orm.New[User](testDB, "orm_users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = repo.Query().With("NotExists").All(context.Background())
+	if err == nil {
+		t.Fatal("未知关系应报错")
+	}
+}

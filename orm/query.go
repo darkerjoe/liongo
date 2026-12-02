@@ -43,6 +43,8 @@ type Query[T any] struct {
 	offset      int
 	page        int
 	size        int
+	with        []string
+	unscoped    bool
 }
 
 // Query 创建查询
@@ -78,6 +80,18 @@ func (q *Query[T]) Order(column, direction string) *Query[T] {
 // Select 指定查询列, 默认 *
 func (q *Query[T]) Select(columns ...string) *Query[T] {
 	q.fields = strings.Join(columns, ",")
+	return q
+}
+
+// With 预加载关系, name 为结构体字段名(大小写不敏感)
+func (q *Query[T]) With(names ...string) *Query[T] {
+	q.with = append(q.with, names...)
+	return q
+}
+
+// Unscoped 包含软删除记录
+func (q *Query[T]) Unscoped() *Query[T] {
+	q.unscoped = true
 	return q
 }
 
@@ -177,7 +191,14 @@ func (q *Query[T]) allLocked(ctx context.Context) ([]T, error) {
 	if err != nil {
 		return nil, err
 	}
-	return scanRows[T](rows, q.repo.meta)
+	list, err := scanRows[T](rows, q.repo.meta)
+	if err != nil {
+		return nil, err
+	}
+	if err := q.preloadLocked(ctx, list); err != nil {
+		return nil, err
+	}
+	return list, nil
 }
 
 func (q *Query[T]) countLocked(ctx context.Context) (int64, error) {
@@ -192,6 +213,9 @@ func (q *Query[T]) countLocked(ctx context.Context) (int64, error) {
 func (q *Query[T]) build(ctx context.Context) (core.Db, error) {
 	equalities := make(map[string]any)
 	var conditions []core.DbCondition
+	if q.repo.meta.soft != nil && !q.unscoped {
+		conditions = append(conditions, nullCondition{column: q.repo.meta.soft.column})
+	}
 	for _, spec := range q.conditions {
 		field, ok := q.repo.meta.byColumn[spec.column]
 		if !ok {
@@ -204,7 +228,7 @@ func (q *Query[T]) build(ctx context.Context) (core.Db, error) {
 			equalities[field.column] = spec.values[0]
 			continue
 		}
-		cond, err := q.repo.buildCondition(spec)
+		cond, err := buildConditionFor(q.repo.meta, spec)
 		if err != nil {
 			return nil, err
 		}

@@ -56,15 +56,36 @@ func (m *meta) toMap(entity any, forUpdate bool) (map[string]any, error) {
 
 // scanRows 把结果集扫描为结构体切片
 func scanRows[T any](rows *sql.Rows, m *meta) ([]T, error) {
+	typ := reflect.TypeOf((*T)(nil)).Elem()
+	for typ.Kind() == reflect.Ptr {
+		typ = typ.Elem()
+	}
+	values, err := scanRowsReflect(rows, m, typ)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]T, 0, len(values))
+	for _, value := range values {
+		item, ok := value.Interface().(T)
+		if !ok {
+			return nil, fmt.Errorf("orm: scan type mismatch")
+		}
+		list = append(list, item)
+	}
+	return list, nil
+}
+
+// scanRowsReflect 按反射类型扫描结果集
+func scanRowsReflect(rows *sql.Rows, m *meta, typ reflect.Type) ([]reflect.Value, error) {
 	defer rows.Close()
 
 	columns, err := rows.Columns()
 	if err != nil {
 		return nil, err
 	}
-	list := make([]T, 0)
+	list := make([]reflect.Value, 0)
 	for rows.Next() {
-		item, err := scanCurrent[T](rows, columns, m)
+		item, err := scanCurrentReflect(rows, columns, m, typ)
 		if err != nil {
 			return nil, err
 		}
@@ -76,9 +97,8 @@ func scanRows[T any](rows *sql.Rows, m *meta) ([]T, error) {
 	return list, nil
 }
 
-func scanCurrent[T any](rows *sql.Rows, columns []string, m *meta) (T, error) {
-	var item T
-	value := reflect.ValueOf(&item).Elem()
+func scanCurrentReflect(rows *sql.Rows, columns []string, m *meta, typ reflect.Type) (reflect.Value, error) {
+	item := reflect.New(typ).Elem()
 
 	holders := make([]any, len(columns))
 	for i := range holders {
@@ -94,7 +114,7 @@ func scanCurrent[T any](rows *sql.Rows, columns []string, m *meta) (T, error) {
 			continue
 		}
 		raw := *(holders[i].(*any))
-		target, err := fieldByIndex(value, field.index)
+		target, err := fieldByIndex(item, field.index)
 		if err != nil {
 			return item, err
 		}

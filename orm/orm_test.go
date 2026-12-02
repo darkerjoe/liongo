@@ -42,8 +42,55 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 
+	for _, ddl := range []string{
+		`CREATE TABLE IF NOT EXISTS orm_users (
+			id BIGINT NOT NULL AUTO_INCREMENT,
+			name VARCHAR(64) NOT NULL DEFAULT '',
+			created_at DATETIME NULL, updated_at DATETIME NULL,
+			PRIMARY KEY (id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS orm_posts (
+			id BIGINT NOT NULL AUTO_INCREMENT,
+			user_id BIGINT NOT NULL DEFAULT 0,
+			title VARCHAR(128) NOT NULL DEFAULT '',
+			created_at DATETIME NULL, updated_at DATETIME NULL,
+			PRIMARY KEY (id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS orm_tags (
+			id BIGINT NOT NULL AUTO_INCREMENT,
+			name VARCHAR(64) NOT NULL DEFAULT '',
+			created_at DATETIME NULL, updated_at DATETIME NULL,
+			PRIMARY KEY (id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS orm_post_tags (
+			post_id BIGINT NOT NULL,
+			tag_id BIGINT NOT NULL,
+			PRIMARY KEY (post_id, tag_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS orm_soft_items (
+			id BIGINT NOT NULL AUTO_INCREMENT,
+			name VARCHAR(64) NOT NULL DEFAULT '',
+			created_at DATETIME NULL, updated_at DATETIME NULL, deleted_at DATETIME NULL,
+			PRIMARY KEY (id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS orm_profiles (
+			id BIGINT NOT NULL AUTO_INCREMENT,
+			user_id BIGINT NOT NULL DEFAULT 0,
+			bio VARCHAR(255) NOT NULL DEFAULT '',
+			created_at DATETIME NULL, updated_at DATETIME NULL,
+			PRIMARY KEY (id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+	} {
+		if _, err := testDB.DB().Exec(ddl); err != nil {
+			println("skip orm tests: " + err.Error())
+			os.Exit(0)
+		}
+	}
+
 	code := m.Run()
-	_, _ = testDB.DB().Exec("DROP TABLE IF EXISTS orm_tasks")
+	for _, table := range []string{"orm_tasks", "orm_users", "orm_posts", "orm_tags", "orm_post_tags", "orm_soft_items", "orm_profiles"} {
+		_, _ = testDB.DB().Exec("DROP TABLE IF EXISTS " + table)
+	}
 	_ = testDB.Close()
 	os.Exit(code)
 }

@@ -33,8 +33,8 @@ type conditionSpec struct {
 	values []any
 }
 
-// buildCondition 按字段类型构造 DbCondition
-func (r *Repository[T]) buildCondition(spec conditionSpec) (core.DbCondition, error) {
+// buildConditionFor 按字段类型构造 DbCondition
+func buildConditionFor(m *meta, spec conditionSpec) (core.DbCondition, error) {
 	isStringOp := spec.op == "like" || spec.op == "left_like" || spec.op == "right_like"
 	if isStringOp && len(spec.values) != 1 {
 		return nil, fmt.Errorf("orm: %s requires exactly one value", spec.op)
@@ -43,7 +43,10 @@ func (r *Repository[T]) buildCondition(spec conditionSpec) (core.DbCondition, er
 		return nil, fmt.Errorf("orm: in requires at least one value")
 	}
 
-	field := r.meta.byColumn[spec.column]
+	field := m.byColumn[spec.column]
+	if field == nil {
+		return nil, fmt.Errorf("orm: unknown column %q", spec.column)
+	}
 	switch field.typ.Kind() {
 	case reflect.String:
 		values := make([]string, len(spec.values))
@@ -122,3 +125,40 @@ func normalizeOp(op string) string {
 	}
 	return op
 }
+
+// inCondition 通用 IN 条件(预加载/关联表使用)
+type inCondition struct {
+	column string
+	values []any
+}
+
+func (c inCondition) ColumnName() string { return c.column }
+
+func (c inCondition) BuildPreSql() ([]string, []any) {
+	placeholders := make([]string, len(c.values))
+	for i := range placeholders {
+		placeholders[i] = "?"
+	}
+	return []string{c.column + " IN ( " + strings.Join(placeholders, ",") + " )"}, c.values
+}
+
+func (c inCondition) BuildStrSql() string {
+	values := make([]string, len(c.values))
+	for i, value := range c.values {
+		values[i] = fmt.Sprint(value)
+	}
+	return c.column + " IN (" + strings.Join(values, ",") + ")"
+}
+
+// nullCondition IS NULL 条件(软删除过滤)
+type nullCondition struct {
+	column string
+}
+
+func (c nullCondition) ColumnName() string { return c.column }
+
+func (c nullCondition) BuildPreSql() ([]string, []any) {
+	return []string{c.column + " IS NULL"}, nil
+}
+
+func (c nullCondition) BuildStrSql() string { return c.column + " IS NULL" }

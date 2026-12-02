@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
+	"time"
 
 	"github.com/darkerjoe/liongo/core"
 )
@@ -152,6 +153,18 @@ func (r *Repository[T]) Delete(ctx context.Context, id any) (int64, error) {
 	db := r.db.Table(r.table)
 	if ctx != nil {
 		db = db.SetContext(ctx)
+	}
+	if r.meta.soft != nil {
+		now := time.Now()
+		data := map[string]any{r.meta.soft.column: now}
+		if r.meta.updated != nil {
+			data[r.meta.updated.column] = now
+		}
+		result, err := db.Where(map[string]any{r.meta.pk.column: id}).Update(data)
+		if err != nil {
+			return 0, err
+		}
+		return result.RowsAffected()
 	}
 	result, err := db.Where(map[string]any{r.meta.pk.column: id}).Delete(nil)
 	if err != nil {
