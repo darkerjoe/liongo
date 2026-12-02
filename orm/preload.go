@@ -22,7 +22,15 @@ import (
 
 // preload 执行 With 预加载
 func (q *Query[T]) preload(ctx context.Context, db core.Db, list []T) error {
-	if len(q.with) == 0 || len(list) == 0 {
+	if len(q.with) == 0 {
+		return nil
+	}
+	for _, name := range q.with {
+		if err := validatePath(q.repo.meta, strings.Split(name, ".")); err != nil {
+			return err
+		}
+	}
+	if len(list) == 0 {
 		return nil
 	}
 	base := reflect.ValueOf(list)
@@ -37,6 +45,26 @@ func (q *Query[T]) preload(ctx context.Context, db core.Db, list []T) error {
 		}
 	}
 	return nil
+}
+
+// validatePath 校验 With 路径中的关系名, 即使结果集为空也能发现拼写错误
+func validatePath(m *meta, parts []string) error {
+	if len(parts) == 0 {
+		return nil
+	}
+	name := strings.TrimSpace(parts[0])
+	relation, ok := m.relation(name)
+	if !ok {
+		return fmt.Errorf("orm: relation %q not found", name)
+	}
+	if len(parts) == 1 {
+		return nil
+	}
+	targetMeta, err := newMetaFor(relation.target, relation.table)
+	if err != nil {
+		return err
+	}
+	return validatePath(targetMeta, parts[1:])
 }
 
 // preloadPath 逐层预加载
@@ -261,6 +289,9 @@ func queryTargets(
 	column string,
 	values []any,
 ) ([]reflect.Value, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
 	conditions := []core.DbCondition{inCondition{column: column, values: values}}
 	if targetMeta.soft != nil {
 		conditions = append([]core.DbCondition{nullCondition{column: targetMeta.soft.column}}, conditions...)

@@ -45,6 +45,24 @@ type SoftItem struct {
 	DeletedAt *time.Time `db:"deleted_at" soft:"true"`
 }
 
+// Doc 字符串主键模型
+type Doc struct {
+	Id        string    `db:"id" pk:"true"`
+	Title     string    `db:"title"`
+	CreatedAt time.Time `db:"created_at" created:"true"`
+	UpdatedAt time.Time `db:"updated_at" updated:"true"`
+	Items     []DocItem `db:"-" relation:"hasMany,table=orm_doc_items,foreignKey=doc_id"`
+}
+
+// DocItem 字符串主键子模型
+type DocItem struct {
+	Id        string    `db:"id" pk:"true"`
+	DocId     string    `db:"doc_id"`
+	Name      string    `db:"name"`
+	CreatedAt time.Time `db:"created_at" created:"true"`
+	UpdatedAt time.Time `db:"updated_at" updated:"true"`
+}
+
 func truncate(t *testing.T, tables ...string) {
 	t.Helper()
 	for _, table := range tables {

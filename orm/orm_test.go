@@ -81,6 +81,19 @@ func TestMain(m *testing.M) {
 			created_at DATETIME NULL, updated_at DATETIME NULL,
 			PRIMARY KEY (id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS orm_docs (
+			id VARCHAR(36) NOT NULL,
+			title VARCHAR(128) NOT NULL DEFAULT '',
+			created_at DATETIME NULL, updated_at DATETIME NULL,
+			PRIMARY KEY (id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS orm_doc_items (
+			id VARCHAR(36) NOT NULL,
+			doc_id VARCHAR(36) NOT NULL DEFAULT '',
+			name VARCHAR(128) NOT NULL DEFAULT '',
+			created_at DATETIME NULL, updated_at DATETIME NULL,
+			PRIMARY KEY (id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 	} {
 		if _, err := testDB.DB().Exec(ddl); err != nil {
 			println("skip orm tests: " + err.Error())
@@ -89,7 +102,7 @@ func TestMain(m *testing.M) {
 	}
 
 	code := m.Run()
-	for _, table := range []string{"orm_tasks", "orm_users", "orm_posts", "orm_tags", "orm_post_tags", "orm_soft_items", "orm_profiles"} {
+	for _, table := range []string{"orm_tasks", "orm_users", "orm_posts", "orm_tags", "orm_post_tags", "orm_soft_items", "orm_profiles", "orm_docs", "orm_doc_items"} {
 		_, _ = testDB.DB().Exec("DROP TABLE IF EXISTS " + table)
 	}
 	_ = testDB.Close()

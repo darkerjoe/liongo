@@ -33,7 +33,23 @@ func (r *Repository[T]) SaveCascade(ctx context.Context, entity *T, relations ..
 			tx = tx.SetContext(ctx)
 		}
 		engine := &cascadeEngine{ctx: ctx, db: tx}
-		return engine.save(r.meta, r.table, reflect.ValueOf(entity).Elem(), relations)
+		return engine.save(r.meta, r.table, reflect.ValueOf(entity).Elem(), relations, false)
+	})
+}
+
+// CreateCascade 在事务中强制新增实体及其关系
+// 根记录与 hasOne/hasMany/manyToMany 目标一律 Insert, 适用于字符串主键的新记录;
+// belongsTo 目标主键非零时只做关联, 不会覆盖已有目标.
+func (r *Repository[T]) CreateCascade(ctx context.Context, entity *T, relations ...string) error {
+	if entity == nil {
+		return fmt.Errorf("orm: entity is nil")
+	}
+	return r.db.Transaction(func(tx core.Db) error {
+		if ctx != nil {
+			tx = tx.SetContext(ctx)
+		}
+		engine := &cascadeEngine{ctx: ctx, db: tx}
+		return engine.save(r.meta, r.table, reflect.ValueOf(entity).Elem(), relations, true)
 	})
 }
 
@@ -42,7 +58,13 @@ type cascadeEngine struct {
 	db  core.Db
 }
 
-func (e *cascadeEngine) save(m *meta, table string, entity reflect.Value, relations []string) error {
+func (e *cascadeEngine) save(
+	m *meta,
+	table string,
+	entity reflect.Value,
+	relations []string,
+	forceCreate bool,
+) error {
 	// 1. belongsTo 先保存目标, 再把目标主键写入本地外键
 	for _, name := range relations {
 		relation, ok := m.relation(name)
@@ -58,7 +80,7 @@ func (e *cascadeEngine) save(m *meta, table string, entity reflect.Value, relati
 	}
 
 	// 2. 保存当前实体
-	pk, err := e.saveRow(m, table, entity)
+	pk, err := e.saveRow(m, table, entity, forceCreate)
 	if err != nil {
 		return err
 	}
@@ -68,11 +90,11 @@ func (e *cascadeEngine) save(m *meta, table string, entity reflect.Value, relati
 		relation, _ := m.relation(name)
 		switch relation.kind {
 		case "hasOne", "hasMany":
-			if err := e.saveChildren(m, relation, entity, pk); err != nil {
+			if err := e.saveChildren(m, relation, entity, pk, forceCreate); err != nil {
 				return err
 			}
 		case "manyToMany":
-			if err := e.saveManyToMany(m, relation, entity, pk); err != nil {
+			if err := e.saveManyToMany(m, relation, entity, pk, forceCreate); err != nil {
 				return err
 			}
 		}
@@ -92,7 +114,7 @@ func (e *cascadeEngine) saveBelongsToTarget(m *meta, relation *relationMeta, ent
 
 	pk, exists := pkOf(target, targetMeta)
 	if !exists {
-		if _, err := e.saveRow(targetMeta, targetMeta.table, target); err != nil {
+		if _, err := e.saveRow(targetMeta, targetMeta.table, target, true); err != nil {
 			return err
 		}
 		pk, exists = pkOf(target, targetMeta)
@@ -103,7 +125,13 @@ func (e *cascadeEngine) saveBelongsToTarget(m *meta, relation *relationMeta, ent
 	return setColumnValue(entity, m, relation.foreignKey, pk)
 }
 
-func (e *cascadeEngine) saveChildren(m *meta, relation *relationMeta, entity reflect.Value, pk any) error {
+func (e *cascadeEngine) saveChildren(
+	m *meta,
+	relation *relationMeta,
+	entity reflect.Value,
+	pk any,
+	forceCreate bool,
+) error {
 	targetMeta, err := newMetaFor(relation.target, relation.table)
 	if err != nil {
 		return err
@@ -119,14 +147,20 @@ func (e *cascadeEngine) saveChildren(m *meta, relation *relationMeta, entity ref
 		if err := setColumnValue(child, targetMeta, relation.foreignKey, pk); err != nil {
 			return err
 		}
-		if _, err := e.saveRow(targetMeta, targetMeta.table, child); err != nil {
+		if _, err := e.saveRow(targetMeta, targetMeta.table, child, forceCreate); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (e *cascadeEngine) saveManyToMany(m *meta, relation *relationMeta, entity reflect.Value, pk any) error {
+func (e *cascadeEngine) saveManyToMany(
+	m *meta,
+	relation *relationMeta,
+	entity reflect.Value,
+	pk any,
+	forceCreate bool,
+) error {
 	targetMeta, err := newMetaFor(relation.target, relation.table)
 	if err != nil {
 		return err
@@ -139,8 +173,8 @@ func (e *cascadeEngine) saveManyToMany(m *meta, relation *relationMeta, entity r
 	relatedKeys := make([]any, 0, len(children))
 	for _, child := range children {
 		childPk, exists := pkOf(child, targetMeta)
-		if !exists {
-			if _, err := e.saveRow(targetMeta, targetMeta.table, child); err != nil {
+		if forceCreate || !exists {
+			if _, err := e.saveRow(targetMeta, targetMeta.table, child, forceCreate); err != nil {
 				return err
 			}
 			childPk, exists = pkOf(child, targetMeta)
@@ -168,9 +202,14 @@ func (e *cascadeEngine) saveManyToMany(m *meta, relation *relationMeta, entity r
 }
 
 // saveRow 新增或更新一行, 返回主键
-func (e *cascadeEngine) saveRow(m *meta, table string, entity reflect.Value) (any, error) {
+func (e *cascadeEngine) saveRow(
+	m *meta,
+	table string,
+	entity reflect.Value,
+	forceCreate bool,
+) (any, error) {
 	pk, exists := pkOf(entity, m)
-	isCreate := !exists
+	isCreate := forceCreate || !exists
 	data, err := m.toMapValue(entity, !isCreate)
 	if err != nil {
 		return nil, err
