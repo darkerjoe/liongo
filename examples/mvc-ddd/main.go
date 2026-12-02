@@ -17,21 +17,13 @@ import (
 	"github.com/darkerjoe/liongo/internal/x/envx"
 	"github.com/darkerjoe/liongo/mvc"
 	"github.com/darkerjoe/liongo/mvc/view"
+	"github.com/darkerjoe/liongo/orm/migrate"
 )
 
-//go:embed views
-var viewsFS embed.FS
+//go:embed views migrations
+var assets embed.FS
 
-const schema = `CREATE TABLE IF NOT EXISTS demo_orders (
-	id VARCHAR(36) NOT NULL,
-	name VARCHAR(128) NOT NULL DEFAULT '',
-	amount BIGINT NOT NULL DEFAULT 0,
-	status VARCHAR(32) NOT NULL DEFAULT '',
-	created_at DATETIME NULL,
-	updated_at DATETIME NULL,
-	deleted_at DATETIME NULL,
-	PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+const migrationsDir = "migrations"
 
 func main() {
 	addr := flag.String("addr", ":8081", "listen address")
@@ -44,8 +36,18 @@ func main() {
 	}
 	defer db.Close()
 
-	if _, err := db.DB().Exec(schema); err != nil {
-		log.Fatalf("create table: %v", err)
+	// 启动时执行迁移
+	runner, err := migrate.New(db, "schema_migrations")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := runner.AddFS(assets, migrationsDir); err != nil {
+		log.Fatal(err)
+	}
+	if applied, err := runner.Up(context.Background()); err != nil {
+		log.Fatal(err)
+	} else if len(applied) > 0 {
+		log.Printf("migrations applied: %v", applied)
 	}
 
 	// 1. 领域事件发布器: OrderPlaced -> 日志订阅者
@@ -66,7 +68,7 @@ func main() {
 
 	// 3. 视图: JSON 默认, HTML 可选
 	htmlView, err := view.NewHTML(view.HTMLOptions{
-		FS:     viewsFS,
+		FS:     assets,
 		Root:   "views",
 		Layout: "layout.html",
 		Debug:  true,

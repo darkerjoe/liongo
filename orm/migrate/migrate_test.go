@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	liongo "github.com/darkerjoe/liongo"
 	"github.com/darkerjoe/liongo/core"
@@ -128,6 +129,37 @@ func TestUpStatusDown(t *testing.T) {
 	}
 	if statuses[0].Applied {
 		t.Fatal("001 应已回滚")
+	}
+}
+
+func TestLockTimeout(t *testing.T) {
+	clean(t, "mig_versions_lock")
+	ctx := context.Background()
+
+	conn, err := testDB.DB().Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	lockName := "liongo_migrate_mig_versions_lock"
+	var got int
+	if err := conn.QueryRowContext(ctx, "SELECT GET_LOCK(?, 1)", lockName).Scan(&got); err != nil || got != 1 {
+		t.Fatalf("hold lock: got=%d err=%v", got, err)
+	}
+	defer conn.ExecContext(ctx, "SELECT RELEASE_LOCK(?)", lockName)
+
+	r, err := migrate.NewWithOptions(testDB, migrate.Options{
+		Table:       "mig_versions_lock",
+		LockTimeout: 200 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Add(migrate.Migration{ID: "001", Up: "SELECT 1", Down: "SELECT 1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Up(ctx); err == nil || !strings.Contains(err.Error(), "lock") {
+		t.Fatalf("expected lock timeout, got %v", err)
 	}
 }
 

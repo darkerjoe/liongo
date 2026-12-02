@@ -7,7 +7,7 @@
 // +----------------------------------------------------------------------
 // | Author: darkerjoe <gzxuchao@163.com>
 // +----------------------------------------------------------------------
-// | Description: ORM 链式查询
+// | Description: ORM 链式查询(AND/OR 分组 + 子查询)
 // +----------------------------------------------------------------------
 package orm
 
@@ -35,7 +35,7 @@ type Page[T any] struct {
 // Query 链式查询, 非并发安全; 需要在多 goroutine 间共享时请各自创建
 type Query[T any] struct {
 	repo        *Repository[T]
-	conditions  []conditionSpec
+	groups      [][]conditionSpec
 	orderColumn string
 	orderDir    string
 	fields      string
@@ -52,22 +52,64 @@ func (r *Repository[T]) Query() *Query[T] {
 	return &Query[T]{repo: r}
 }
 
-// Where 等值条件
+// Where 等值条件(AND)
 func (q *Query[T]) Where(column string, value any) *Query[T] {
-	q.conditions = append(q.conditions, conditionSpec{column: column, op: "eq", values: []any{value}})
+	q.addCondition(conditionSpec{column: column, op: "eq", values: []any{value}}, false)
 	return q
 }
 
-// WhereOp 指定操作符: eq/ne/lt/lte/gt/gte/in/like/left_like/right_like
+// WhereOp 指定操作符(AND): eq/ne/lt/lte/gt/gte/in/like/left_like/right_like
 func (q *Query[T]) WhereOp(column, op string, value any) *Query[T] {
-	q.conditions = append(q.conditions, conditionSpec{column: column, op: normalizeOp(op), values: []any{value}})
+	q.addCondition(conditionSpec{column: column, op: normalizeOp(op), values: []any{value}}, false)
 	return q
 }
 
-// WhereIn IN 条件
+// WhereIn IN 条件(AND)
 func (q *Query[T]) WhereIn(column string, values ...any) *Query[T] {
-	q.conditions = append(q.conditions, conditionSpec{column: column, op: "in", values: values})
+	q.addCondition(conditionSpec{column: column, op: "in", values: values}, false)
 	return q
+}
+
+// WhereInRaw IN (子查询) 条件(AND)
+func (q *Query[T]) WhereInRaw(column, subquery string, args ...any) *Query[T] {
+	q.addCondition(conditionSpec{column: column, op: "in_raw", subquery: subquery, values: args}, false)
+	return q
+}
+
+// OrWhere 开启新的 OR 分组, 组内仍是 AND
+func (q *Query[T]) OrWhere(column string, value any) *Query[T] {
+	q.addCondition(conditionSpec{column: column, op: "eq", values: []any{value}}, true)
+	return q
+}
+
+// OrWhereOp 开启新的 OR 分组并指定操作符
+func (q *Query[T]) OrWhereOp(column, op string, value any) *Query[T] {
+	q.addCondition(conditionSpec{column: column, op: normalizeOp(op), values: []any{value}}, true)
+	return q
+}
+
+// OrWhereIn 开启新的 OR 分组 IN 条件
+func (q *Query[T]) OrWhereIn(column string, values ...any) *Query[T] {
+	q.addCondition(conditionSpec{column: column, op: "in", values: values}, true)
+	return q
+}
+
+// OrWhereInRaw 开启新的 OR 分组 IN (子查询)
+func (q *Query[T]) OrWhereInRaw(column, subquery string, args ...any) *Query[T] {
+	q.addCondition(conditionSpec{column: column, op: "in_raw", subquery: subquery, values: args}, true)
+	return q
+}
+
+func (q *Query[T]) addCondition(spec conditionSpec, newGroup bool) {
+	if len(q.groups) == 0 {
+		q.groups = [][]conditionSpec{{}}
+	}
+	if newGroup {
+		q.groups = append(q.groups, []conditionSpec{spec})
+		return
+	}
+	last := len(q.groups) - 1
+	q.groups[last] = append(q.groups[last], spec)
 }
 
 // Order 排序, direction 为 ASC/DESC
@@ -178,7 +220,10 @@ func (q *Query[T]) Paginate(ctx context.Context) (*Page[T], error) {
 
 func (q *Query[T]) clone() *Query[T] {
 	clone := *q
-	clone.conditions = append([]conditionSpec(nil), q.conditions...)
+	clone.groups = make([][]conditionSpec, len(q.groups))
+	for i, group := range q.groups {
+		clone.groups[i] = append([]conditionSpec(nil), group...)
+	}
 	clone.with = append([]string(nil), q.with...)
 	return &clone
 }
@@ -213,27 +258,45 @@ func (q *Query[T]) count(ctx context.Context, base core.Db) (int64, error) {
 // build 生成一次性的 Db 链
 func (q *Query[T]) build(ctx context.Context, base core.Db) (core.Db, error) {
 	equalities := make(map[string]any)
-	var conditions []core.DbCondition
+	conditions := make([]core.DbCondition, 0)
+
 	if q.repo.meta.soft != nil && !q.unscoped {
 		conditions = append(conditions, nullCondition{column: q.repo.meta.soft.column})
 	}
-	for _, spec := range q.conditions {
-		field, ok := q.repo.meta.byColumn[spec.column]
-		if !ok {
-			return nil, fmt.Errorf("orm: unknown column %q", spec.column)
+
+	switch {
+	case len(q.groups) == 0:
+		// 无条件
+	case len(q.groups) == 1:
+		for _, spec := range q.groups[0] {
+			if spec.op == "eq" {
+				field, ok := q.repo.meta.byColumn[spec.column]
+				if !ok {
+					return nil, fmt.Errorf("orm: unknown column %q", spec.column)
+				}
+				equalities[field.column] = spec.values[0]
+				continue
+			}
+			condition, err := q.specCondition(spec)
+			if err != nil {
+				return nil, err
+			}
+			conditions = append(conditions, condition)
 		}
-		if !allowedOps[spec.op] {
-			return nil, fmt.Errorf("orm: unsupported operator %q", spec.op)
+	default:
+		groups := make([][]core.DbCondition, 0, len(q.groups))
+		for _, group := range q.groups {
+			parts := make([]core.DbCondition, 0, len(group))
+			for _, spec := range group {
+				condition, err := q.specCondition(spec)
+				if err != nil {
+					return nil, err
+				}
+				parts = append(parts, condition)
+			}
+			groups = append(groups, parts)
 		}
-		if spec.op == "eq" {
-			equalities[field.column] = spec.values[0]
-			continue
-		}
-		cond, err := buildConditionFor(q.repo.meta, spec)
-		if err != nil {
-			return nil, err
-		}
-		conditions = append(conditions, cond)
+		conditions = append(conditions, orGroupCondition{groups: groups})
 	}
 
 	fields := q.fields
@@ -275,4 +338,25 @@ func (q *Query[T]) build(ctx context.Context, base core.Db) (core.Db, error) {
 		db = db.Offset(q.offset)
 	}
 	return db, nil
+}
+
+// specCondition 把单个条件转换为 DbCondition
+func (q *Query[T]) specCondition(spec conditionSpec) (core.DbCondition, error) {
+	if _, ok := q.repo.meta.byColumn[spec.column]; !ok {
+		return nil, fmt.Errorf("orm: unknown column %q", spec.column)
+	}
+	switch spec.op {
+	case "eq":
+		return equalityCondition{column: spec.column, value: spec.values[0]}, nil
+	case "in_raw":
+		subquery := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(spec.subquery), ";"))
+		if subquery == "" || !strings.HasPrefix(strings.ToLower(subquery), "select") {
+			return nil, fmt.Errorf("orm: subquery must be a SELECT statement")
+		}
+		return subqueryCondition{column: spec.column, subquery: subquery, args: spec.values}, nil
+	}
+	if !allowedOps[spec.op] {
+		return nil, fmt.Errorf("orm: unsupported operator %q", spec.op)
+	}
+	return buildConditionFor(q.repo.meta, spec)
 }

@@ -52,25 +52,60 @@ type appliedRecord struct {
 	appliedAt time.Time
 }
 
+// Options 迁移器配置
+type Options struct {
+	Table       string
+	LockName    string
+	LockTimeout time.Duration
+	DisableLock bool
+}
+
 // Runner 迁移执行器
 type Runner struct {
-	db         *sql.DB
-	table      string
-	migrations []Migration
+	db          *sql.DB
+	table       string
+	migrations  []Migration
+	lockName    string
+	lockTimeout time.Duration
+	disableLock bool
 }
 
 // New 创建迁移执行器; table 为空时使用 schema_migrations
 func New(db core.Db, table string) (*Runner, error) {
+	return NewWithOptions(db, Options{Table: table})
+}
+
+// NewWithOptions 创建迁移执行器
+// 默认使用 MySQL GET_LOCK 串行化 Up/Down, 锁名 liongo_migrate_<table>
+func NewWithOptions(db core.Db, opts Options) (*Runner, error) {
 	if db == nil || db.DB() == nil {
 		return nil, fmt.Errorf("migrate: db is nil")
 	}
+	table := opts.Table
 	if table == "" {
 		table = "schema_migrations"
 	}
 	if !namePattern.MatchString(table) {
 		return nil, fmt.Errorf("migrate: invalid table name %q", table)
 	}
-	return &Runner{db: db.DB(), table: table}, nil
+	lockName := opts.LockName
+	if lockName == "" {
+		lockName = "liongo_migrate_" + table
+	}
+	if len(lockName) > 64 {
+		lockName = "liongo_migrate_" + checksum(lockName)[:32]
+	}
+	timeout := opts.LockTimeout
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	return &Runner{
+		db:          db.DB(),
+		table:       table,
+		lockName:    lockName,
+		lockTimeout: timeout,
+		disableLock: opts.DisableLock,
+	}, nil
 }
 
 // Add 追加一个迁移; ID 必须唯一
@@ -153,6 +188,12 @@ func (r *Runner) AddFS(fsys fs.FS, dir string) error {
 
 // Up 应用所有未执行的迁移
 func (r *Runner) Up(ctx context.Context) ([]string, error) {
+	release, err := r.acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
 	if err := r.ensureTable(ctx); err != nil {
 		return nil, err
 	}
@@ -185,6 +226,12 @@ func (r *Runner) Down(ctx context.Context, steps int) ([]string, error) {
 	if steps <= 0 {
 		steps = 1
 	}
+	release, err := r.acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
 	if err := r.ensureTable(ctx); err != nil {
 		return nil, err
 	}
@@ -240,6 +287,28 @@ func (r *Runner) sorted() []Migration {
 	list := append([]Migration(nil), r.migrations...)
 	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
 	return list
+}
+
+// acquire 获取 MySQL 咨询锁, 串行化多实例迁移
+func (r *Runner) acquire(ctx context.Context) (func(), error) {
+	if r.disableLock {
+		return func() {}, nil
+	}
+	seconds := int(r.lockTimeout / time.Second)
+	if seconds < 1 {
+		seconds = 1
+	}
+	var got sql.NullInt64
+	query := "SELECT GET_LOCK(?, ?)"
+	if err := r.db.QueryRowContext(contextOrBackground(ctx), query, r.lockName, seconds).Scan(&got); err != nil {
+		return nil, fmt.Errorf("migrate: acquire lock: %w", err)
+	}
+	if !got.Valid || got.Int64 != 1 {
+		return nil, fmt.Errorf("migrate: acquire lock %q timed out after %s", r.lockName, r.lockTimeout)
+	}
+	return func() {
+		_, _ = r.db.ExecContext(context.Background(), "SELECT RELEASE_LOCK(?)", r.lockName)
+	}, nil
 }
 
 func (r *Runner) ensureTable(ctx context.Context) error {

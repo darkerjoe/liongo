@@ -28,9 +28,10 @@ var allowedOps = map[string]bool{
 }
 
 type conditionSpec struct {
-	column string
-	op     string
-	values []any
+	column   string
+	op       string
+	values   []any
+	subquery string
 }
 
 // buildConditionFor 按字段类型构造 DbCondition
@@ -162,3 +163,68 @@ func (c nullCondition) BuildPreSql() ([]string, []any) {
 }
 
 func (c nullCondition) BuildStrSql() string { return c.column + " IS NULL" }
+
+// equalityCondition 等值条件(用于 OR 分组)
+type equalityCondition struct {
+	column string
+	value  any
+}
+
+func (c equalityCondition) ColumnName() string { return c.column }
+
+func (c equalityCondition) BuildPreSql() ([]string, []any) {
+	return []string{c.column + " = ?"}, []any{c.value}
+}
+
+func (c equalityCondition) BuildStrSql() string {
+	return c.column + " = " + fmt.Sprint(c.value)
+}
+
+// subqueryCondition IN (子查询) 条件
+type subqueryCondition struct {
+	column   string
+	subquery string
+	args     []any
+}
+
+func (c subqueryCondition) ColumnName() string { return c.column }
+
+func (c subqueryCondition) BuildPreSql() ([]string, []any) {
+	return []string{c.column + " IN ( " + c.subquery + " )"}, c.args
+}
+
+func (c subqueryCondition) BuildStrSql() string {
+	return c.column + " IN ( " + c.subquery + " )"
+}
+
+// orGroupCondition OR 分组: 组内 AND, 组间 OR
+type orGroupCondition struct {
+	groups [][]core.DbCondition
+}
+
+func (c orGroupCondition) BuildPreSql() ([]string, []any) {
+	parts := make([]string, 0, len(c.groups))
+	params := make([]any, 0)
+	for _, group := range c.groups {
+		conditions := make([]string, 0, len(group))
+		for _, item := range group {
+			condis, args := item.BuildPreSql()
+			conditions = append(conditions, strings.Join(condis, " AND "))
+			params = append(params, args...)
+		}
+		parts = append(parts, "( "+strings.Join(conditions, " AND ")+" )")
+	}
+	return []string{"( " + strings.Join(parts, " OR ") + " )"}, params
+}
+
+func (c orGroupCondition) BuildStrSql() string {
+	parts := make([]string, 0, len(c.groups))
+	for _, group := range c.groups {
+		conditions := make([]string, 0, len(group))
+		for _, item := range group {
+			conditions = append(conditions, item.BuildStrSql())
+		}
+		parts = append(parts, "( "+strings.Join(conditions, " AND ")+" )")
+	}
+	return "( " + strings.Join(parts, " OR ") + " )"
+}

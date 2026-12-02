@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS demo_orders (
+    id VARCHAR(36) NOT NULL,
+    name VARCHAR(128) NOT NULL DEFAULT '',
+    amount BIGINT NOT NULL DEFAULT 0,
+    status VARCHAR(32) NOT NULL DEFAULT '',
+    created_at DATETIME NULL,
+    updated_at DATETIME NULL,
+    deleted_at DATETIME NULL,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

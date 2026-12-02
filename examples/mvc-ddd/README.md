@@ -10,7 +10,7 @@ HTTP → MVC Controller → Application Service → 领域实体/事件
                               └─ DTO → JSON / HTML
 ```
 
-示例使用真实 MySQL，表由启动代码自动创建；Controller/Service 不依赖 ORM 细节。
+示例使用真实 MySQL；启动时自动执行 `migrations/` 下的迁移建表，空表时插入两条示例数据。
 
 ## 准备数据库
 
@@ -28,17 +28,22 @@ $env:LIONGO_MYSQL_PORT = "3306"
 $env:LIONGO_MYSQL_DATABASE = "godevelop"
 ```
 
-启动时自动执行：
+启动时自动执行迁移：
 
-```sql
-CREATE TABLE IF NOT EXISTS demo_orders (
-  id VARCHAR(36) PRIMARY KEY,
-  name VARCHAR(128), amount BIGINT, status VARCHAR(32),
-  created_at DATETIME, updated_at DATETIME, deleted_at DATETIME
-)
+```text
+migrations/
+├── 001_create_demo_orders.up.sql
+└── 001_create_demo_orders.down.sql
 ```
 
-空表时自动插入两条示例数据。
+迁移版本记录在 `schema_migrations`，空表时自动插入两条示例数据。
+
+也可以用 CLI 查看/执行：
+
+```powershell
+go run ./cmd/migrate status -dir examples/mvc-ddd/migrations
+go run ./cmd/migrate up -dir examples/mvc-ddd/migrations
+```
 
 ## 运行
 
@@ -77,6 +82,7 @@ examples/mvc-ddd/
 ├── domain.go        # Order 聚合根、OrderPlaced 事件、日志订阅者
 ├── service.go       # 应用服务 + 仓储端口 + DTO/Page
 ├── infra.go         # ORM 持久化模型与仓储实现
+├── migrations/      # 迁移 SQL（启动时自动执行）
 ├── controller.go    # MVC 控制器：取参、调服务、选视图
 └── views/           # HTML 模板（embed）
 ```
