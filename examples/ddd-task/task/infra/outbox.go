@@ -146,7 +146,7 @@ func publishPending(
 
 	var publishErrs []error
 	if publisher != nil {
-		current := &outboxEvent{name: name, attr: attr, occurredAt: occurredAt}
+		current := &outboxEvent{id: id, name: name, attr: attr, occurredAt: occurredAt}
 		entity := publishedEntity{events: []event.Event{current}}
 		publishErrs = publisher.Publish(entity)
 	}
@@ -245,15 +245,25 @@ func newRelayToken() string {
 	return hex.EncodeToString(buffer)
 }
 
+type OutboxMessage struct {
+	ID         int64
+	Name       string
+	Payload    any
+	OccurredAt time.Time
+}
+
 type outboxEvent struct {
+	id         int64
 	name       string
 	attr       any
 	occurredAt time.Time
 }
 
-func (e *outboxEvent) GetName() string          { return e.name }
-func (e *outboxEvent) GetDesc() string          { return "outbox event" }
-func (e *outboxEvent) GetAttr() any             { return e.attr }
+func (e *outboxEvent) GetName() string { return e.name }
+func (e *outboxEvent) GetDesc() string { return "outbox event" }
+func (e *outboxEvent) GetAttr() any {
+	return &OutboxMessage{ID: e.id, Name: e.name, Payload: e.attr, OccurredAt: e.occurredAt}
+}
 func (e *outboxEvent) GetOccurredOn() time.Time { return e.occurredAt }
 
 type publishedEntity struct {

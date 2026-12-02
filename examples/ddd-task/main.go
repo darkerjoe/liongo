@@ -55,7 +55,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	publisher := infra.NewPublisher()
+	publisher := infra.NewPublisher(db)
 
 	create := service.NewCreate(repo, projection)
 	update := service.NewUpdate(repo, projection)
