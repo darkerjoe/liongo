@@ -13,6 +13,7 @@ package liongo
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -258,7 +259,12 @@ func (a *App) recover(next http.Handler) http.Handler {
 				}
 				w.Header().Set("Content-Type", "application/json; charset=utf-8")
 				w.WriteHeader(http.StatusInternalServerError)
-				_, _ = w.Write([]byte(`{"code":500,"info":"internal error","status":0,"count":1,"data":[]}`))
+				body, _ := json.Marshal(core.Envelope{
+					Code:    50000,
+					Message: "internal server error",
+					Data:    nil,
+				})
+				_, _ = w.Write(body)
 			}
 		}()
 		next.ServeHTTP(w, r)
@@ -276,8 +282,16 @@ func (a *App) fail(w http.ResponseWriter, r *http.Request, status int, err error
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	body := fmt.Sprintf(`{"code":%d,"info":%q,"status":0,"count":1,"data":[]}`, status, http.StatusText(status))
-	_, _ = w.Write([]byte(body))
+
+	body, marshalErr := json.Marshal(core.Envelope{
+		Code:    status * 100,
+		Message: http.StatusText(status),
+		Data:    nil,
+	})
+	if marshalErr != nil {
+		body = []byte(`{"code":50000,"message":"internal server error","data":null}`)
+	}
+	_, _ = w.Write(body)
 }
 
 // accessLog 访问日志

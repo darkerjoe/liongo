@@ -17,64 +17,37 @@ import (
 	"github.com/darkerjoe/liongo/core"
 )
 
-// PageMeta 分页元信息
-type PageMeta struct {
-	Page  int   `json:"page"`
-	Size  int   `json:"size"`
-	Total int64 `json:"total"`
-	Pages int   `json:"pages"`
-}
-
-// Envelope 统一响应
-type Envelope struct {
-	Code    int       `json:"code"`
-	Message string    `json:"message"`
-	Data    any       `json:"data"`
-	Meta    *PageMeta `json:"meta,omitempty"`
-	TraceID string    `json:"trace_id,omitempty"`
-}
-
 // Success 成功响应
-func Success(data any) Envelope {
-	return Envelope{Code: 0, Message: "ok", Data: data}
+func Success(data any) core.Envelope {
+	return core.Envelope{Code: 0, Message: "ok", Data: data}
 }
 
 // WithPage 分页成功响应
-func WithPage(items any, total int64, page, size int) Envelope {
+func WithPage(items any, total int64, page, size int) core.Envelope {
 	env := Success(items)
-	env.Meta = NewPageMeta(total, page, size)
+	env.Meta = core.NewPageMeta(total, page, size)
 	return env
 }
 
-// NewPageMeta 创建分页元信息
-func NewPageMeta(total int64, page, size int) *PageMeta {
-	if page <= 0 {
-		page = 1
-	}
-	if size <= 0 {
-		size = 20
-	}
-	pages := 0
-	if total > 0 {
-		pages = int((total + int64(size) - 1) / int64(size))
-	}
-	return &PageMeta{Page: page, Size: size, Total: total, Pages: pages}
+// NewPageMeta 创建分页元信息（保留在 ddd/response 便于调用方迁移）
+func NewPageMeta(total int64, page, size int) *core.PageMeta {
+	return core.NewPageMeta(total, page, size)
 }
 
 // Fail 从错误生成响应; 非 AppError 不向外暴露细节
-func Fail(err error) (Envelope, int) {
+func Fail(err error) (core.Envelope, int) {
 	if appErr, ok := core.AsAppError(err); ok {
 		status := appErr.HTTPStatus
 		if status <= 0 {
 			status = http.StatusInternalServerError
 		}
-		return Envelope{Code: appErr.Code, Message: appErr.Message}, status
+		return core.Envelope{Code: appErr.Code, Message: appErr.Message}, status
 	}
-	return Envelope{Code: 50000, Message: "internal server error"}, http.StatusInternalServerError
+	return core.Envelope{Code: 50000, Message: "internal server error"}, http.StatusInternalServerError
 }
 
 // Write 写出响应
-func Write(res core.Response, env Envelope, status int) error {
+func Write(res core.Response, env core.Envelope, status int) error {
 	if res == nil {
 		return nil
 	}

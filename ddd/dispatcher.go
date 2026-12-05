@@ -41,7 +41,7 @@ func (d *Dispatcher) Handler() core.Handler {
 	}
 }
 
-func (d *Dispatcher) dispatch(req core.Request) (env dddresponse.Envelope, status int) {
+func (d *Dispatcher) dispatch(req core.Request) (env core.Envelope, status int) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			env, status = dddresponse.Fail(fmt.Errorf("panic: %v", recovered))

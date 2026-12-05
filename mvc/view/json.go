@@ -34,7 +34,7 @@ func NewJSON() *JSON {
 func (j *JSON) Render(req core.Request, res core.Response, name string, data any) error {
 	body := data
 	if j.Envelope {
-		body = map[string]any{"code": 0, "message": "ok", "data": data}
+		body = core.Envelope{Code: 0, Message: "ok", Data: data}
 	}
 	return j.writeJSON(res, 200, body)
 }
@@ -44,7 +44,7 @@ func (j *JSON) RenderError(req core.Request, res core.Response, status int, mess
 	if message == "" {
 		message = statusMessage(status)
 	}
-	body := map[string]any{"code": status * 100, "message": message, "data": nil}
+	body := core.Envelope{Code: status * 100, Message: message, Data: nil}
 	return j.writeJSON(res, status, body)
 }
 

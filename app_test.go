@@ -13,6 +13,7 @@ package liongo
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -113,6 +114,75 @@ func TestAppHandlerBodyTooLarge(t *testing.T) {
 
 	if w.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("status = %d, want 413", w.Code)
+	}
+}
+
+func TestAppErrorEnvelope(t *testing.T) {
+	app := newTestApp(t, []core.RouteArgs{{
+		Pattern: "/ping",
+		Method:  "GET",
+		Handler: func(core.Request, core.Response) {},
+	}})
+
+	w := httptest.NewRecorder()
+	app.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/en/app/demo/nope", nil))
+
+	var env core.Envelope
+	if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode envelope: %v, body=%s", err, w.Body.String())
+	}
+	if env.Code != 40400 || env.Message != "Not Found" || env.Data != nil {
+		t.Fatalf("envelope = %+v", env)
+	}
+}
+
+func TestAppPanicEnvelope(t *testing.T) {
+	app := newTestApp(t, []core.RouteArgs{{
+		Pattern: "/boom",
+		Method:  "GET",
+		Handler: func(core.Request, core.Response) {
+			panic("boom")
+		},
+	}})
+
+	w := httptest.NewRecorder()
+	app.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/en/app/demo/boom", nil))
+
+	var env core.Envelope
+	if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode envelope: %v, body=%s", err, w.Body.String())
+	}
+	if env.Code != 50000 || env.Message != "internal server error" {
+		t.Fatalf("envelope = %+v", env)
+	}
+}
+
+func TestAppBodyTooLargeEnvelope(t *testing.T) {
+	old := request.MaxBodySize
+	request.SetMaxBodySize(16)
+	defer request.SetMaxBodySize(old)
+
+	app := newTestApp(t, []core.RouteArgs{{
+		Pattern: "/create",
+		Method:  "POST",
+		Handler: func(core.Request, core.Response) {
+			t.Error("超限请求不应进入 handler")
+		},
+	}})
+
+	body := `{"name":"` + strings.Repeat("x", 100) + `"}`
+	req := httptest.NewRequest("POST", "/en/app/demo/create", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+
+	w := httptest.NewRecorder()
+	app.Handler().ServeHTTP(w, req)
+
+	var env core.Envelope
+	if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode envelope: %v, body=%s", err, w.Body.String())
+	}
+	if env.Code != 41300 {
+		t.Fatalf("envelope = %+v", env)
 	}
 }
 

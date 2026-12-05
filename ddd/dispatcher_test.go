@@ -8,7 +8,6 @@ import (
 
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/ddd"
-	dddresponse "github.com/darkerjoe/liongo/ddd/response"
 	_ "github.com/darkerjoe/liongo/internal/request"
 )
 
@@ -67,9 +66,9 @@ func newAPIRequest(t *testing.T, path string) core.Request {
 	return request
 }
 
-func envelopeOf(t *testing.T, response *fakeResponse) dddresponse.Envelope {
+func envelopeOf(t *testing.T, response *fakeResponse) core.Envelope {
 	t.Helper()
-	env, ok := response.data.(dddresponse.Envelope)
+	env, ok := response.data.(core.Envelope)
 	if !ok {
 		t.Fatalf("data 类型 = %T", response.data)
 	}
