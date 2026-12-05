@@ -14,7 +14,7 @@ package core
 import (
 	"strings"
 
-	"github.com/adutra/goalesce"
+	"github.com/darkerjoe/liongo/internal/x/maps"
 )
 
 // Config 配置容器
@@ -25,9 +25,12 @@ type Config struct {
 
 // Set 新增/更新配置
 // 如果存在同名 key, 新值会覆盖旧值
+//
+// 说明: core -> internal/x/maps 是 D-02/NFR-02 的唯一例外；
+// internal/x/maps 是仅依赖标准库的叶子工具，不得反向 import core。
 func (c *Config) Set(opts map[string]any) {
 	var err error
-	c.opts, err = goalesce.DeepMerge(c.opts, opts)
+	c.opts, err = maps.DeepMerge(c.opts, opts)
 	if err != nil {
 		panic(err)
 	}
