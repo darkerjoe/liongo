@@ -12,6 +12,7 @@
 package view
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/darkerjoe/liongo/core"
@@ -44,6 +45,18 @@ func (n *Negotiator) RenderError(req core.Request, res core.Response, status int
 	}
 	if renderer, ok := target.(ErrorRenderer); ok {
 		return renderer.RenderError(req, res, status, message)
+	}
+	if WantsJSON(req) {
+		payload, err := json.Marshal(core.Envelope{
+			Code:    status * 100,
+			Message: message,
+			Data:    nil,
+			TraceID: core.TraceID(req),
+		})
+		if err != nil {
+			return err
+		}
+		return write(res, status, "application/json; charset=utf-8", string(payload))
 	}
 	return write(res, status, "text/plain; charset=utf-8", message)
 }

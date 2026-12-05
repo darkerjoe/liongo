@@ -236,6 +236,31 @@ func TestControllerDuplicatePanic(t *testing.T) {
 	d.Controller("order", &orderController{})
 }
 
+func TestContextBindError(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	req := request.NewApi(recorder, httptest.NewRequest("GET", "/en/order/list", nil))
+	ctx := &mvc.Context{Request: req, Response: response.NewText(req, nil)}
+
+	err := ctx.Bind(nil)
+	appErr, ok := core.AsAppError(err)
+	if !ok || appErr.Code != 40000 || appErr.HTTPStatus != http.StatusBadRequest || appErr.Key != core.ErrKeyBindTarget {
+		t.Fatalf("err = %+v", err)
+	}
+
+	texter, terr := ilang.NewTexter(nil)
+	if terr != nil {
+		t.Fatal(terr)
+	}
+	if got := core.ErrorMessage(texter, "zh-CN", err); got != "绑定目标无效" {
+		t.Fatalf("message = %q", got)
+	}
+
+	fieldErr := core.WrapAppErrorSpec(errors.New("bad int"), core.ErrSpecBindField, "Age")
+	if got := core.ErrorMessage(texter, "en", fieldErr); got != "Invalid value for Age" {
+		t.Fatalf("field message = %q", got)
+	}
+}
+
 func TestContextBind(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	req := request.NewApi(recorder, httptest.NewRequest("GET", "/en/order/list?name=joe&age=18", nil))

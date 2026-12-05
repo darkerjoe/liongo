@@ -18,6 +18,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/internal/request"
 	"github.com/darkerjoe/liongo/internal/response"
 	"github.com/darkerjoe/liongo/mvc/view"
@@ -95,6 +96,46 @@ func TestJSONViewEnvelope(t *testing.T) {
 	body := recorder.Body.String()
 	if !strings.Contains(body, `"code":0`) || !strings.Contains(body, `"id":1`) {
 		t.Fatalf("body = %s", body)
+	}
+}
+
+func TestJSONPageEnvelope(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	req := request.NewApi(recorder, httptest.NewRequest("GET", "/en/order/list", nil))
+	req.HR().Header.Set("X-Request-Id", "trace-page")
+	res := response.NewText(req, nil)
+
+	err := view.NewJSON().Render(req, res, "order/list", core.NewPageData([]int{1, 2}, 5, 2, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := recorder.Body.String()
+	for _, want := range []string{`"meta"`, `"total":5`, `"trace_id":"trace-page"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body missing %q: %s", want, body)
+		}
+	}
+}
+
+type plainView struct{}
+
+func (plainView) Render(core.Request, core.Response, string, any) error { return nil }
+
+func TestNegotiatorErrorFallbackJSON(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	req := request.NewApi(recorder, httptest.NewRequest("GET", "/en/order/detail.json", nil))
+	req.HR().Header.Set("X-Request-Id", "trace-err")
+	res := response.NewText(req, nil)
+
+	n := view.NewNegotiator(plainView{}, nil)
+	if err := n.RenderError(req, res, 404, "not found"); err != nil {
+		t.Fatal(err)
+	}
+	body := recorder.Body.String()
+	for _, want := range []string{`"code":40400`, `"message":"not found"`, `"trace_id":"trace-err"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body missing %q: %s", want, body)
+		}
 	}
 }
 

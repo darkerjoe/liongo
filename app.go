@@ -279,6 +279,7 @@ func (a *App) recover(next http.Handler) http.Handler {
 					Code:    50000,
 					Message: core.TranslateKey(a.opts.Lang, requestLocale(r), core.ErrKeyInternal, "internal server error"),
 					Data:    nil,
+					TraceID: core.TraceIDFromHTTP(r),
 				})
 				_, _ = w.Write(body)
 			}
@@ -303,6 +304,7 @@ func (a *App) fail(w http.ResponseWriter, r *http.Request, status int, err error
 		Code:    status * 100,
 		Message: core.HTTPErrorMessage(a.opts.Lang, requestLocale(r), status),
 		Data:    nil,
+		TraceID: core.TraceIDFromHTTP(r),
 	})
 	if marshalErr != nil {
 		body = []byte(`{"code":50000,"message":"internal server error","data":null}`)

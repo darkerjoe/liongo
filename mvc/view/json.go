@@ -34,7 +34,16 @@ func NewJSON() *JSON {
 func (j *JSON) Render(req core.Request, res core.Response, name string, data any) error {
 	body := data
 	if j.Envelope {
-		body = core.Envelope{Code: 0, Message: "ok", Data: data}
+		env := core.Envelope{Code: 0, Message: "ok", Data: data, TraceID: core.TraceID(req)}
+		switch page := data.(type) {
+		case core.PageData:
+			env.Data = page.Items
+			env.Meta = page.Meta
+		case *core.PageData:
+			env.Data = page.Items
+			env.Meta = page.Meta
+		}
+		body = env
 	}
 	return j.writeJSON(res, 200, body)
 }
@@ -44,7 +53,7 @@ func (j *JSON) RenderError(req core.Request, res core.Response, status int, mess
 	if message == "" {
 		message = statusMessage(status)
 	}
-	body := core.Envelope{Code: status * 100, Message: message, Data: nil}
+	body := core.Envelope{Code: status * 100, Message: message, Data: nil, TraceID: core.TraceID(req)}
 	return j.writeJSON(res, status, body)
 }
 

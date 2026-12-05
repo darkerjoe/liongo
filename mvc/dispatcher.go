@@ -432,7 +432,7 @@ func (d *Dispatcher) fail(req core.Request, res core.Response, status int, err e
 	if view.WantsJSON(req) {
 		res.SetHeaders("Content-Type", "application/json; charset=utf-8")
 		res.SetCode(status)
-		res.SetData(core.Envelope{Code: status * 100, Message: message, Data: nil})
+		res.SetData(core.Envelope{Code: status * 100, Message: message, Data: nil, TraceID: core.TraceID(req)})
 		_ = res.Send()
 		return
 	}

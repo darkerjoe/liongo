@@ -190,18 +190,9 @@ func pathSegments(req core.Request) []string {
 }
 
 func requestMeta(req core.Request) Meta {
-	meta := Meta{
-		Lang:   req.Lang(),
-		UserID: req.Username(),
+	return Meta{
+		Lang:    req.Lang(),
+		UserID:  req.Username(),
+		TraceID: core.TraceID(req),
 	}
-	for _, key := range []string{"X-Request-Id", "X-Trace-Id", "X-Trace-ID"} {
-		for name, values := range req.Header() {
-			if !strings.EqualFold(name, key) || len(values) == 0 {
-				continue
-			}
-			meta.TraceID = values[0]
-			return meta
-		}
-	}
-	return meta
 }

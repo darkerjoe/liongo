@@ -65,11 +65,11 @@ func (c *Context) Input(key string) string {
 // Bind 把请求参数绑定到结构体(支持 string/int/uint/float/bool 与 json tag)
 func (c *Context) Bind(dst any) error {
 	if dst == nil {
-		return fmt.Errorf("mvc: bind target is nil")
+		return core.NewAppErrorSpec(core.ErrSpecBindTarget)
 	}
 	rv := reflect.ValueOf(dst)
 	if rv.Kind() != reflect.Ptr || rv.IsNil() || rv.Elem().Kind() != reflect.Struct {
-		return fmt.Errorf("mvc: bind target must be a non-nil struct pointer")
+		return core.NewAppErrorSpec(core.ErrSpecBindTarget)
 	}
 	params := c.Request.LawParams()
 	structValue := rv.Elem()
@@ -91,7 +91,11 @@ func (c *Context) Bind(dst any) error {
 		}
 		text := firstValue(raw)
 		if err := setField(structValue.Field(i), text); err != nil {
-			return fmt.Errorf("mvc: bind field %s: %w", field.Name, err)
+			return core.WrapAppErrorSpec(
+				fmt.Errorf("mvc: bind field %s: %w", field.Name, err),
+				core.ErrSpecBindField,
+				field.Name,
+			)
 		}
 	}
 	return nil

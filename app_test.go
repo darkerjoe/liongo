@@ -124,8 +124,10 @@ func TestAppErrorEnvelope(t *testing.T) {
 		Handler: func(core.Request, core.Response) {},
 	}})
 
+	req := httptest.NewRequest("GET", "/en/app/demo/nope", nil)
+	req.Header.Set("X-Request-Id", "trace-app")
 	w := httptest.NewRecorder()
-	app.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/en/app/demo/nope", nil))
+	app.Handler().ServeHTTP(w, req)
 
 	var env core.Envelope
 	if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
@@ -133,6 +135,9 @@ func TestAppErrorEnvelope(t *testing.T) {
 	}
 	if env.Code != 40400 || env.Message != "Not Found" || env.Data != nil {
 		t.Fatalf("envelope = %+v", env)
+	}
+	if env.TraceID != "trace-app" {
+		t.Fatalf("trace_id = %q", env.TraceID)
 	}
 }
 

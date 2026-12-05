@@ -52,6 +52,16 @@
       "translation": "Service not found"
     },
     {
+      "id": "error.bind.target",
+      "message": "error.bind.target",
+      "translation": "Invalid bind target"
+    },
+    {
+      "id": "error.bind.field",
+      "message": "error.bind.field",
+      "translation": "Invalid value for %v"
+    },
+    {
       "id": "error.http.400",
       "message": "error.http.400",
       "translation": "Bad Request"

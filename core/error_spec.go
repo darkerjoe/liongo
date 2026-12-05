@@ -21,6 +21,8 @@ const (
 	ErrKeyInternal     = "error.internal"
 	ErrKeyRequestNil   = "error.request.nil"
 	ErrKeyServiceNF    = "error.service.not_found"
+	ErrKeyBindTarget   = "error.bind.target"
+	ErrKeyBindField    = "error.bind.field"
 )
 
 // ErrorSpec 错误码的静态定义。
@@ -48,6 +50,10 @@ var (
 	ErrSpecRequestNil = ErrorSpec{40000, 400, ErrKeyRequestNil, "invalid request"}
 	// ErrSpecServiceNotFound 用例服务不存在
 	ErrSpecServiceNotFound = ErrorSpec{40400, 404, ErrKeyServiceNF, "service not found"}
+	// ErrSpecBindTarget 绑定目标非法
+	ErrSpecBindTarget = ErrorSpec{40000, 400, ErrKeyBindTarget, "invalid bind target"}
+	// ErrSpecBindField 字段绑定失败
+	ErrSpecBindField = ErrorSpec{40000, 400, ErrKeyBindField, "invalid field value"}
 )
 
 var errorDefaults = map[string]string{
@@ -59,6 +65,8 @@ var errorDefaults = map[string]string{
 	ErrKeyInternal:     ErrSpecInternal.DefaultMessage,
 	ErrKeyRequestNil:   ErrSpecRequestNil.DefaultMessage,
 	ErrKeyServiceNF:    ErrSpecServiceNotFound.DefaultMessage,
+	ErrKeyBindTarget:   ErrSpecBindTarget.DefaultMessage,
+	ErrKeyBindField:    ErrSpecBindField.DefaultMessage,
 }
 
 // ErrorDefaultMessage 返回消息键对应的默认英文文案。

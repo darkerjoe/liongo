@@ -52,6 +52,16 @@
       "translation": "服务不存在"
     },
     {
+      "id": "error.bind.target",
+      "message": "error.bind.target",
+      "translation": "绑定目标无效"
+    },
+    {
+      "id": "error.bind.field",
+      "message": "error.bind.field",
+      "translation": "%v 的值无效"
+    },
+    {
       "id": "error.http.400",
       "message": "error.http.400",
       "translation": "请求参数错误"
