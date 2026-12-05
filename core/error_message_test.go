@@ -36,6 +36,13 @@ func TestErrorMessageFallsBackToMessage(t *testing.T) {
 	}
 }
 
+func TestErrorMessageKeepsCustomMessage(t *testing.T) {
+	err := ErrNotFound("订单不存在", nil)
+	if got := ErrorMessage(fakeLang{}, "zh-CN", err); got != "订单不存在" {
+		t.Fatalf("ErrorMessage() = %q", got)
+	}
+}
+
 func TestHTTPErrorMessage(t *testing.T) {
 	if got := HTTPErrorMessage(fakeLang{}, "zh-CN", 404); got != "not found localized" {
 		t.Fatalf("HTTPErrorMessage() = %q", got)

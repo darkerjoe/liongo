@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
+	ilang "github.com/darkerjoe/liongo/internal/lang"
 	"github.com/darkerjoe/liongo/internal/request"
 	"github.com/darkerjoe/liongo/internal/response"
 	"github.com/darkerjoe/liongo/mvc"
@@ -92,6 +93,41 @@ type scopedController struct {
 
 func (c *scopedController) Show(ctx *mvc.Context) (any, error) {
 	return map[string]any{"arg": c.Arg}, nil
+}
+
+func TestDispatcherLocalizedNotFound(t *testing.T) {
+	texter, err := ilang.NewTexter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := []string{}
+	d := mvc.New(mvc.Options{View: view.NewJSON(), Lang: texter})
+	d.Controller("order", &orderController{Calls: &calls})
+
+	recorder, _ := dispatch(d, "/en/order/nope?ml=zh-CN")
+	body := recorder.Body.String()
+	if recorder.Code != http.StatusNotFound || !strings.Contains(body, `"code":40400`) || !strings.Contains(body, "资源不存在") {
+		t.Fatalf("status=%d body=%s", recorder.Code, body)
+	}
+}
+
+func TestDispatcherLocalizedInternal(t *testing.T) {
+	texter, err := ilang.NewTexter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := []string{}
+	d := mvc.New(mvc.Options{View: view.NewJSON(), Lang: texter})
+	d.Controller("order", &orderController{Calls: &calls})
+
+	recorder, _ := dispatch(d, "/en/order/fail?ml=zh-CN")
+	body := recorder.Body.String()
+	if recorder.Code != http.StatusInternalServerError || !strings.Contains(body, `"code":50000`) || !strings.Contains(body, "服务器内部错误") {
+		t.Fatalf("status=%d body=%s", recorder.Code, body)
+	}
+	if strings.Contains(body, "boom") {
+		t.Fatalf("internal detail leaked: %s", body)
+	}
 }
 
 func TestControllerFactoryRequestScoped(t *testing.T) {

@@ -40,8 +40,12 @@ func TranslateKey(lang Lang, locale, key, fallback string, args ...any) string {
 // AppError 优先使用 Key 翻译，其次使用 Message，最后回退通用 500 文案。
 func ErrorMessage(lang Lang, locale string, err error) string {
 	if appErr, ok := AsAppError(err); ok {
+		// 自定义 Message 优先；等于该 key 的默认文案时视为“未自定义”，走翻译。
+		if appErr.Message != "" && (appErr.Key == "" || appErr.Message != ErrorDefaultMessage(appErr.Key)) {
+			return appErr.Message
+		}
 		if appErr.Key != "" {
-			fallback := appErr.Message
+			fallback := ErrorDefaultMessage(appErr.Key)
 			if fallback == "" {
 				fallback = "internal server error"
 			}

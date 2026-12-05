@@ -24,11 +24,24 @@ import (
 // Dispatcher 按 URL 惯例派发到注册的用例服务
 type Dispatcher struct {
 	registry *Registry
+	lang     core.Lang
+}
+
+// DispatcherOption 派发器可选配置
+type DispatcherOption func(*Dispatcher)
+
+// WithLang 设置错误消息的多语言组件
+func WithLang(lang core.Lang) DispatcherOption {
+	return func(d *Dispatcher) { d.lang = lang }
 }
 
 // NewDispatcher 创建派发器
-func NewDispatcher(registry *Registry) *Dispatcher {
-	return &Dispatcher{registry: registry}
+func NewDispatcher(registry *Registry, opts ...DispatcherOption) *Dispatcher {
+	d := &Dispatcher{registry: registry}
+	for _, opt := range opts {
+		opt(d)
+	}
+	return d
 }
 
 // Handler 返回可作为 App fallback 使用的 handler
@@ -42,24 +55,31 @@ func (d *Dispatcher) Handler() core.Handler {
 }
 
 func (d *Dispatcher) dispatch(req core.Request) (env core.Envelope, status int) {
+	var lang core.Lang
+	if d != nil {
+		lang = d.lang
+	}
+	locale := ""
+	if req != nil {
+		locale = req.Lang()
+	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			env, status = dddresponse.Fail(fmt.Errorf("panic: %v", recovered))
+			env, status = dddresponse.FailFor(lang, locale, fmt.Errorf("panic: %v", recovered))
 		}
 	}()
 
 	if d == nil || d.registry == nil {
-		return dddresponse.Fail(core.ErrInternal("service registry is nil", nil))
+		return dddresponse.FailFor(lang, locale, core.NewAppErrorSpec(core.ErrSpecInternal))
 	}
 	if req == nil {
-		return dddresponse.Fail(core.ErrBadRequest("request is nil", nil))
+		return dddresponse.FailFor(lang, locale, core.NewAppErrorSpec(core.ErrSpecRequestNil))
 	}
 
 	contextName, usecase := routeParts(req)
 	service, ok := d.registry.Resolve(contextName, usecase)
 	if !ok {
-		notFound := core.ErrNotFound("service not found: "+contextName+"/"+usecase, nil)
-		return dddresponse.Fail(notFound)
+		return dddresponse.FailFor(lang, locale, core.NewAppErrorSpec(core.ErrSpecServiceNotFound))
 	}
 
 	ctx := req.Ctx()
@@ -68,7 +88,7 @@ func (d *Dispatcher) dispatch(req core.Request) (env core.Envelope, status int) 
 	}
 	result, err := service.Execute(ctx, inputFrom(req, contextName, usecase))
 	if err != nil {
-		return dddresponse.Fail(err)
+		return dddresponse.FailFor(lang, locale, err)
 	}
 
 	switch page := result.(type) {

@@ -2,12 +2,15 @@ package ddd_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/ddd"
+	ilang "github.com/darkerjoe/liongo/internal/lang"
 	_ "github.com/darkerjoe/liongo/internal/request"
 )
 
@@ -128,6 +131,45 @@ func TestDispatcherPageAndError(t *testing.T) {
 	env = envelopeOf(t, response)
 	if response.code != http.StatusBadRequest || env.Code != 40000 || env.Message != "bad input" {
 		t.Fatalf("status=%d env=%+v", response.code, env)
+	}
+}
+
+func TestDispatcherLocalizedNotFound(t *testing.T) {
+	texter, err := ilang.NewTexter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dispatcher := ddd.NewDispatcher(ddd.NewRegistry(), ddd.WithLang(texter))
+
+	response := newFakeResponse()
+	dispatcher.Handler()(newAPIRequest(t, "/en/task/missing?ml=zh-CN"), response)
+	env := envelopeOf(t, response)
+	if response.code != http.StatusNotFound || env.Code != 40400 || env.Message != "服务不存在" {
+		t.Fatalf("status=%d env=%+v", response.code, env)
+	}
+}
+
+func TestDispatcherLocalizedInternal(t *testing.T) {
+	texter, err := ilang.NewTexter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := ddd.NewRegistry()
+	registry.MustRegister("task", "fail500", func() ddd.Service {
+		return serviceFunc(func(context.Context, ddd.Input) (any, error) {
+			return nil, errors.New("db down")
+		})
+	})
+	dispatcher := ddd.NewDispatcher(registry, ddd.WithLang(texter))
+
+	response := newFakeResponse()
+	dispatcher.Handler()(newAPIRequest(t, "/en/task/fail500?ml=zh-CN"), response)
+	env := envelopeOf(t, response)
+	if response.code != http.StatusInternalServerError || env.Code != 50000 || env.Message != "服务器内部错误" {
+		t.Fatalf("status=%d env=%+v", response.code, env)
+	}
+	if strings.Contains(env.Message, "db down") {
+		t.Fatalf("internal detail leaked: %+v", env)
 	}
 }
 

@@ -34,6 +34,8 @@ type Options struct {
 	Validate core.Validate
 	// Logger 日志组件, 可选
 	Logger core.Logger
+	// Lang 多语言组件, 可选; 为空时自动使用内置 texter
+	Lang core.Lang
 }
 
 type actionMeta struct {
@@ -57,6 +59,7 @@ type Dispatcher struct {
 	view        view.View
 	validate    core.Validate
 	logger      core.Logger
+	lang        core.Lang
 }
 
 var (
@@ -70,11 +73,17 @@ func New(opts Options) *Dispatcher {
 	if v == nil {
 		v = view.NewJSON()
 	}
+	if opts.Lang == nil {
+		if lang, err := core.NewLang("texter", nil); err == nil {
+			opts.Lang = lang
+		}
+	}
 	return &Dispatcher{
 		controllers: make(map[string]*controllerMeta),
 		view:        v,
 		validate:    opts.Validate,
 		logger:      opts.Logger,
+		lang:        opts.Lang,
 	}
 }
 
@@ -246,14 +255,14 @@ func (d *Dispatcher) Dispatch(req core.Request, res core.Response) {
 			if d.logger != nil {
 				d.logger.Error("mvc: dispatch panic", "error", fmt.Sprint(rec))
 			}
-			d.fail(req, res, http.StatusInternalServerError, "Internal Server Error")
+			d.fail(req, res, http.StatusInternalServerError, nil)
 		}
 	}()
 
 	controllerName := strings.ToLower(trimSuffix(req, req.ControllerName()))
 	actionName := strings.ToLower(trimSuffix(req, req.ActionName()))
 	if controllerName == "" || actionName == "" {
-		d.fail(req, res, http.StatusNotFound, "")
+		d.fail(req, res, http.StatusNotFound, nil)
 		return
 	}
 
@@ -261,7 +270,7 @@ func (d *Dispatcher) Dispatch(req core.Request, res core.Response) {
 	meta, ok := d.controllers[controllerName]
 	d.mu.RUnlock()
 	if !ok {
-		d.fail(req, res, http.StatusNotFound, "")
+		d.fail(req, res, http.StatusNotFound, nil)
 		return
 	}
 
@@ -277,12 +286,12 @@ func (d *Dispatcher) Dispatch(req core.Request, res core.Response) {
 	if meta.factory != nil {
 		raw := meta.factory(ctx)
 		if raw == nil {
-			d.fail(req, res, http.StatusInternalServerError, "controller factory returned nil")
+			d.fail(req, res, http.StatusInternalServerError, core.ErrInternal("controller factory returned nil", nil))
 			return
 		}
 		instance = reflect.ValueOf(raw)
 		if instance.Kind() != reflect.Ptr {
-			d.fail(req, res, http.StatusInternalServerError, "controller must be a pointer")
+			d.fail(req, res, http.StatusInternalServerError, core.ErrInternal("controller must be a pointer", nil))
 			return
 		}
 		meta = d.ensureIndex(meta, instance.Type())
@@ -293,13 +302,13 @@ func (d *Dispatcher) Dispatch(req core.Request, res core.Response) {
 
 	action, ok := meta.actions[actionName]
 	if !ok {
-		d.fail(req, res, http.StatusNotFound, "")
+		d.fail(req, res, http.StatusNotFound, nil)
 		return
 	}
 
 	if meta.before != nil {
 		if err := callHook(*meta.before, instance, ctx); err != nil && err != ErrHandled {
-			d.fail(req, res, statusOf(err), messageOf(err))
+			d.fail(req, res, statusOf(err), err)
 			return
 		} else if err == ErrHandled {
 			return
@@ -311,13 +320,13 @@ func (d *Dispatcher) Dispatch(req core.Request, res core.Response) {
 		return
 	}
 	if err != nil {
-		d.fail(req, res, statusOf(err), messageOf(err))
+		d.fail(req, res, statusOf(err), err)
 		return
 	}
 
 	if meta.after != nil {
 		if err := callHook(*meta.after, instance, ctx); err != nil && err != ErrHandled {
-			d.fail(req, res, statusOf(err), messageOf(err))
+			d.fail(req, res, statusOf(err), err)
 			return
 		}
 	}
@@ -382,27 +391,52 @@ func (d *Dispatcher) render(req core.Request, res core.Response, name string, re
 		_ = res.Send()
 	case ViewData:
 		if err := d.view.Render(req, res, value.Template, value.Data); err != nil {
-			d.fail(req, res, http.StatusInternalServerError, "view render failed")
+			d.fail(req, res, http.StatusInternalServerError, core.ErrInternal("view render failed", nil))
 		}
 	case *ViewData:
 		if err := d.view.Render(req, res, value.Template, value.Data); err != nil {
-			d.fail(req, res, http.StatusInternalServerError, "view render failed")
+			d.fail(req, res, http.StatusInternalServerError, core.ErrInternal("view render failed", nil))
 		}
 	default:
 		if err := d.view.Render(req, res, name, result); err != nil {
-			d.fail(req, res, http.StatusInternalServerError, "view render failed")
+			d.fail(req, res, http.StatusInternalServerError, core.ErrInternal("view render failed", nil))
 		}
 	}
 }
 
-func (d *Dispatcher) fail(req core.Request, res core.Response, status int, message string) {
-	if message == "" {
-		message = http.StatusText(status)
+func (d *Dispatcher) fail(req core.Request, res core.Response, status int, err error) {
+	locale := ""
+	if req != nil {
+		locale = req.Lang()
 	}
+
+	if appErr, ok := core.AsAppError(err); ok && appErr.HTTPStatus > 0 {
+		status = appErr.HTTPStatus
+	}
+
+	message := core.HTTPErrorMessage(d.lang, locale, status)
+	if status >= http.StatusInternalServerError {
+		message = core.TranslateKey(d.lang, locale, core.ErrKeyInternal, "Internal Server Error")
+		if err != nil && d.logger != nil {
+			d.logger.Error("mvc: request failed", "status", status, "err", err.Error())
+		}
+	} else if err != nil {
+		message = core.ErrorMessage(d.lang, locale, err)
+	}
+
 	if renderer, ok := d.view.(view.ErrorRenderer); ok {
 		_ = renderer.RenderError(req, res, status, message)
 		return
 	}
+
+	if view.WantsJSON(req) {
+		res.SetHeaders("Content-Type", "application/json; charset=utf-8")
+		res.SetCode(status)
+		res.SetData(core.Envelope{Code: status * 100, Message: message, Data: nil})
+		_ = res.Send()
+		return
+	}
+
 	res.SetHeaders("Content-Type", "text/plain; charset=utf-8")
 	res.SetCode(status)
 	res.SetData(message)
@@ -411,16 +445,6 @@ func (d *Dispatcher) fail(req core.Request, res core.Response, status int, messa
 
 func statusOf(err error) int {
 	return core.HTTPStatusOf(err)
-}
-
-func messageOf(err error) string {
-	if appErr, ok := core.AsAppError(err); ok && appErr.Message != "" {
-		return appErr.Message
-	}
-	if statusOf(err) >= 500 {
-		return "Internal Server Error"
-	}
-	return err.Error()
 }
 
 // trimSuffix 去掉 .json / .html 等 URL 后缀

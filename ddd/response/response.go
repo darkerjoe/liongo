@@ -36,14 +36,26 @@ func NewPageMeta(total int64, page, size int) *core.PageMeta {
 
 // Fail 从错误生成响应; 非 AppError 不向外暴露细节
 func Fail(err error) (core.Envelope, int) {
+	return FailFor(nil, "", err)
+}
+
+// FailFor 按语言生成错误响应。
+func FailFor(lang core.Lang, locale string, err error) (core.Envelope, int) {
 	if appErr, ok := core.AsAppError(err); ok {
 		status := appErr.HTTPStatus
 		if status <= 0 {
 			status = http.StatusInternalServerError
 		}
-		return core.Envelope{Code: appErr.Code, Message: appErr.Message}, status
+		message := core.ErrorMessage(lang, locale, err)
+		if status >= http.StatusInternalServerError {
+			message = core.TranslateKey(lang, locale, core.ErrKeyInternal, "internal server error")
+		}
+		return core.Envelope{Code: appErr.Code, Message: message}, status
 	}
-	return core.Envelope{Code: 50000, Message: "internal server error"}, http.StatusInternalServerError
+	return core.Envelope{
+		Code:    50000,
+		Message: core.TranslateKey(lang, locale, core.ErrKeyInternal, "internal server error"),
+	}, http.StatusInternalServerError
 }
 
 // Write 写出响应

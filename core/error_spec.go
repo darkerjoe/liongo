@@ -44,7 +44,27 @@ var (
 	ErrSpecConflict = ErrorSpec{40900, 409, ErrKeyConflict, "conflict"}
 	// ErrSpecInternal 内部错误
 	ErrSpecInternal = ErrorSpec{50000, 500, ErrKeyInternal, "internal server error"}
+	// ErrSpecRequestNil 请求为空
+	ErrSpecRequestNil = ErrorSpec{40000, 400, ErrKeyRequestNil, "invalid request"}
+	// ErrSpecServiceNotFound 用例服务不存在
+	ErrSpecServiceNotFound = ErrorSpec{40400, 404, ErrKeyServiceNF, "service not found"}
 )
+
+var errorDefaults = map[string]string{
+	ErrKeyBadRequest:   ErrSpecBadRequest.DefaultMessage,
+	ErrKeyUnauthorized: ErrSpecUnauthorized.DefaultMessage,
+	ErrKeyForbidden:    ErrSpecForbidden.DefaultMessage,
+	ErrKeyNotFound:     ErrSpecNotFound.DefaultMessage,
+	ErrKeyConflict:     ErrSpecConflict.DefaultMessage,
+	ErrKeyInternal:     ErrSpecInternal.DefaultMessage,
+	ErrKeyRequestNil:   ErrSpecRequestNil.DefaultMessage,
+	ErrKeyServiceNF:    ErrSpecServiceNotFound.DefaultMessage,
+}
+
+// ErrorDefaultMessage 返回消息键对应的默认英文文案。
+func ErrorDefaultMessage(key string) string {
+	return errorDefaults[key]
+}
 
 // NewAppErrorSpec 按错误码定义创建错误。
 func NewAppErrorSpec(spec ErrorSpec, args ...any) *AppError {
