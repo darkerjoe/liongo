@@ -9,7 +9,152 @@
     {
       "id": "Current time",
       "message": "Current time",
-      "translation": "The current time is: {date}"
+      "translation": "The current time is: %v"
+    },
+    {
+      "id": "error.bad_request",
+      "message": "error.bad_request",
+      "translation": "Bad request"
+    },
+    {
+      "id": "error.unauthorized",
+      "message": "error.unauthorized",
+      "translation": "Unauthorized"
+    },
+    {
+      "id": "error.forbidden",
+      "message": "error.forbidden",
+      "translation": "Forbidden"
+    },
+    {
+      "id": "error.not_found",
+      "message": "error.not_found",
+      "translation": "Not found"
+    },
+    {
+      "id": "error.conflict",
+      "message": "error.conflict",
+      "translation": "Conflict"
+    },
+    {
+      "id": "error.internal",
+      "message": "error.internal",
+      "translation": "internal server error"
+    },
+    {
+      "id": "error.request.nil",
+      "message": "error.request.nil",
+      "translation": "Invalid request"
+    },
+    {
+      "id": "error.service.not_found",
+      "message": "error.service.not_found",
+      "translation": "Service not found"
+    },
+    {
+      "id": "error.http.400",
+      "message": "error.http.400",
+      "translation": "Bad Request"
+    },
+    {
+      "id": "error.http.401",
+      "message": "error.http.401",
+      "translation": "Unauthorized"
+    },
+    {
+      "id": "error.http.403",
+      "message": "error.http.403",
+      "translation": "Forbidden"
+    },
+    {
+      "id": "error.http.404",
+      "message": "error.http.404",
+      "translation": "Not Found"
+    },
+    {
+      "id": "error.http.405",
+      "message": "error.http.405",
+      "translation": "Method Not Allowed"
+    },
+    {
+      "id": "error.http.409",
+      "message": "error.http.409",
+      "translation": "Conflict"
+    },
+    {
+      "id": "error.http.413",
+      "message": "error.http.413",
+      "translation": "Request Entity Too Large"
+    },
+    {
+      "id": "error.http.500",
+      "message": "error.http.500",
+      "translation": "Internal Server Error"
+    },
+    {
+      "id": "validate.required",
+      "message": "validate.required",
+      "translation": "This field is required"
+    },
+    {
+      "id": "validate.min",
+      "message": "validate.min",
+      "translation": "Must be at least %v"
+    },
+    {
+      "id": "validate.max",
+      "message": "validate.max",
+      "translation": "Must be at most %v"
+    },
+    {
+      "id": "validate.len",
+      "message": "validate.len",
+      "translation": "Length must be %v"
+    },
+    {
+      "id": "validate.between",
+      "message": "validate.between",
+      "translation": "Must be between %v"
+    },
+    {
+      "id": "validate.email",
+      "message": "validate.email",
+      "translation": "Invalid email format"
+    },
+    {
+      "id": "validate.url",
+      "message": "validate.url",
+      "translation": "Invalid URL format"
+    },
+    {
+      "id": "validate.regex",
+      "message": "validate.regex",
+      "translation": "Invalid format"
+    },
+    {
+      "id": "validate.in",
+      "message": "validate.in",
+      "translation": "Must be one of %v"
+    },
+    {
+      "id": "validate.numeric",
+      "message": "validate.numeric",
+      "translation": "Must be a number"
+    },
+    {
+      "id": "validate.date",
+      "message": "validate.date",
+      "translation": "Invalid date format"
+    },
+    {
+      "id": "validate.bool",
+      "message": "validate.bool",
+      "translation": "Must be a boolean"
+    },
+    {
+      "id": "validate.target",
+      "message": "validate.target",
+      "translation": "Target must be a struct or struct pointer"
     }
   ]
 }

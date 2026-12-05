@@ -31,6 +31,13 @@ type Validate interface {
 	SetMessages(messages map[string]string) Validate
 }
 
+// LocaleValidate 可选接口：按指定 locale 校验，不影响默认语言。
+type LocaleValidate interface {
+	Validate
+	StructFor(locale string, v any) FieldErrors
+	VarFor(locale string, v any, rules string) FieldErrors
+}
+
 // ValidateFactory 工厂函数类型
 type ValidateFactory func(config map[string]any) (Validate, error)
 

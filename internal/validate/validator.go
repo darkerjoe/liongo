@@ -38,23 +38,36 @@ var defaultMessages = map[string]string{
 	"validate.numeric":  "必须是数字",
 	"validate.date":     "日期格式不正确",
 	"validate.bool":     "必须是布尔值",
+	"validate.target":   "目标必须是结构体或结构体指针",
 }
 
 // Validator 验证器
 type Validator struct {
-	mu       sync.RWMutex
-	rules    map[string]core.RuleFunc
-	messages map[string]string
-	regexMu  sync.Mutex
-	regexps  map[string]*regexp.Regexp
+	mu            sync.RWMutex
+	rules         map[string]core.RuleFunc
+	messages      map[string]string
+	regexMu       sync.Mutex
+	regexps       map[string]*regexp.Regexp
+	lang          core.Lang
+	defaultLocale string
 }
 
 // 架构函数
+// 可选配置：lang (core.Lang)、locale (string，默认 en)
 func New(config map[string]any) (core.Validate, error) {
 	ins := &Validator{
 		rules:    make(map[string]core.RuleFunc),
 		messages: make(map[string]string),
 		regexps:  make(map[string]*regexp.Regexp),
+	}
+	if config != nil {
+		if lang, ok := config["lang"].(core.Lang); ok && lang != nil {
+			ins.lang = lang
+			ins.defaultLocale = "en"
+		}
+		if locale, ok := config["locale"].(string); ok && locale != "" {
+			ins.defaultLocale = locale
+		}
 	}
 	for name, fn := range builtinRules {
 		ins.rules[name] = fn
@@ -70,8 +83,23 @@ func New(config map[string]any) (core.Validate, error) {
 	return ins, nil
 }
 
+// NewWithLang 创建带语言组件的验证器；默认 locale 为 en。
+func NewWithLang(lang core.Lang, config map[string]any) (core.Validate, error) {
+	copied := make(map[string]any, len(config)+1)
+	for key, value := range config {
+		copied[key] = value
+	}
+	copied["lang"] = lang
+	return New(copied)
+}
+
 // Struct 按 validate tag 校验结构体
 func (v *Validator) Struct(target any) core.FieldErrors {
+	return v.StructFor(v.defaultLocale, target)
+}
+
+// StructFor 按指定 locale 校验结构体
+func (v *Validator) StructFor(locale string, target any) core.FieldErrors {
 	errs := core.FieldErrors{}
 	if target == nil {
 		return errs
@@ -84,15 +112,15 @@ func (v *Validator) Struct(target any) core.FieldErrors {
 		rv = rv.Elem()
 	}
 	if rv.Kind() != reflect.Struct {
-		errs["_"] = []string{"目标必须是结构体或结构体指针"}
+		errs["_"] = []string{v.message(locale, "target", "", "")}
 		return errs
 	}
-	v.validateStruct(rv, "", errs)
+	v.validateStruct(rv, "", locale, errs)
 	return errs
 }
 
 // validateStruct 递归校验结构体字段
-func (v *Validator) validateStruct(rv reflect.Value, prefix string, errs core.FieldErrors) {
+func (v *Validator) validateStruct(rv reflect.Value, prefix, locale string, errs core.FieldErrors) {
 	rt := rv.Type()
 	for i := 0; i < rt.NumField(); i++ {
 		field := rt.Field(i)
@@ -105,7 +133,7 @@ func (v *Validator) validateStruct(rv reflect.Value, prefix string, errs core.Fi
 		// 未声明 validate tag 的嵌套结构体继续递归
 		tag := field.Tag.Get("validate")
 		if tag == "" {
-			v.walkNested(fieldValue, name, prefix, errs)
+			v.walkNested(fieldValue, name, prefix, locale, errs)
 			continue
 		}
 		if tag == "-" {
@@ -120,7 +148,7 @@ func (v *Validator) validateStruct(rv reflect.Value, prefix string, errs core.Fi
 				continue
 			}
 			if ruleName == "required" && isZero(value) {
-				v.addError(errs, prefix+name, ruleName, param)
+				v.addError(locale, errs, prefix+name, ruleName, param)
 				break
 			}
 			if ruleName != "required" && isZero(value) {
@@ -128,16 +156,16 @@ func (v *Validator) validateStruct(rv reflect.Value, prefix string, errs core.Fi
 				continue
 			}
 			if !fn(value, param) {
-				v.addError(errs, prefix+name, ruleName, param)
+				v.addError(locale, errs, prefix+name, ruleName, param)
 			}
 		}
 
-		v.walkNested(fieldValue, name, prefix, errs)
+		v.walkNested(fieldValue, name, prefix, locale, errs)
 	}
 }
 
 // walkNested 递归嵌套结构体
-func (v *Validator) walkNested(fieldValue reflect.Value, name, prefix string, errs core.FieldErrors) {
+func (v *Validator) walkNested(fieldValue reflect.Value, name, prefix, locale string, errs core.FieldErrors) {
 	for fieldValue.Kind() == reflect.Pointer || fieldValue.Kind() == reflect.Interface {
 		if fieldValue.IsNil() {
 			return
@@ -150,11 +178,16 @@ func (v *Validator) walkNested(fieldValue reflect.Value, name, prefix string, er
 	if fieldValue.Type() == reflect.TypeOf(time.Time{}) {
 		return
 	}
-	v.validateStruct(fieldValue, prefix+name+".", errs)
+	v.validateStruct(fieldValue, prefix+name+".", locale, errs)
 }
 
 // Var 按规则串校验单值
 func (v *Validator) Var(value any, rules string) core.FieldErrors {
+	return v.VarFor(v.defaultLocale, value, rules)
+}
+
+// VarFor 按指定 locale 校验单值
+func (v *Validator) VarFor(locale string, value any, rules string) core.FieldErrors {
 	errs := core.FieldErrors{}
 	for _, rule := range splitRules(rules) {
 		ruleName, param := parseRule(rule)
@@ -164,7 +197,7 @@ func (v *Validator) Var(value any, rules string) core.FieldErrors {
 		}
 		if ruleName == "required" {
 			if isZero(value) {
-				v.addError(errs, "value", ruleName, param)
+				v.addError(locale, errs, "value", ruleName, param)
 				break
 			}
 			continue
@@ -173,7 +206,7 @@ func (v *Validator) Var(value any, rules string) core.FieldErrors {
 			continue
 		}
 		if !fn(value, param) {
-			v.addError(errs, "value", ruleName, param)
+			v.addError(locale, errs, "value", ruleName, param)
 		}
 	}
 	return errs
@@ -208,23 +241,42 @@ func (v *Validator) rule(name string) (core.RuleFunc, bool) {
 }
 
 // addError 追加错误
-func (v *Validator) addError(errs core.FieldErrors, field, rule, param string) {
-	v.mu.RLock()
-	msg, ok := v.messages["validate."+rule]
-	v.mu.RUnlock()
-	if !ok {
-		msg = defaultMessages["validate."+rule]
-	}
-	if msg == "" {
-		msg = "校验失败: " + rule
-	}
-	msg = strings.ReplaceAll(msg, "{{param}}", param)
-	msg = strings.ReplaceAll(msg, "{{field}}", field)
+func (v *Validator) addError(locale string, errs core.FieldErrors, field, rule, param string) {
+	msg := v.message(locale, rule, param, field)
 	errs[field] = append(errs[field], msg)
 }
 
-// fieldName 取 json tag 名, 缺省用字段名
+// message 按 locale 生成字段错误文案；自定义 SetMessages 优先。
+func (v *Validator) message(locale, rule, param, field string) string {
+	v.mu.RLock()
+	custom := v.messages["validate."+rule]
+	v.mu.RUnlock()
+
+	msg := custom
+	if msg == "" && v.lang != nil {
+		if translator, ok := v.lang.(core.LocaleTranslator); ok {
+			key := "validate." + rule
+			if translated := translator.TranslateFor(locale, key, param); translated != "" && translated != key {
+				msg = translated
+			}
+		}
+	}
+	if msg == "" {
+		msg = defaultMessages["validate."+rule]
+	}
+	if msg == "" {
+		msg = "validate failed: " + rule
+	}
+	msg = strings.ReplaceAll(msg, "{{param}}", param)
+	msg = strings.ReplaceAll(msg, "{{field}}", field)
+	return msg
+}
+
+// fieldName 取 label tag 优先, 其次 json tag, 缺省用字段名
 func fieldName(field reflect.StructField) string {
+	if label := field.Tag.Get("label"); label != "" {
+		return label
+	}
 	tag := field.Tag.Get("json")
 	if tag == "" || tag == "-" {
 		return field.Name
@@ -272,6 +324,8 @@ func (v *Validator) regexpOf(pattern string) (*regexp.Regexp, error) {
 }
 
 // ---------- 内置规则
+var _ core.LocaleValidate = (*Validator)(nil)
+
 var builtinRules = map[string]core.RuleFunc{
 	"required": func(value any, param string) bool { return !isZero(value) },
 	"min": func(value any, param string) bool {

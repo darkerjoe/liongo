@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/x/netx"
 )
 
 // Options 应用装配参数
@@ -40,6 +41,8 @@ type Options struct {
 	RouterName string
 	// Logger 可选日志组件
 	Logger core.Logger
+	// Lang 可选多语言组件；为空时自动使用内置 texter（en/zh）
+	Lang core.Lang
 	// ReadTimeout / WriteTimeout / IdleTimeout http.Server 超时
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
@@ -80,7 +83,20 @@ func (o *Options) normalize() error {
 	if o.ShutdownTimeout <= 0 {
 		o.ShutdownTimeout = 10 * time.Second
 	}
+	if o.Lang == nil {
+		if lang, err := core.NewLang("texter", nil); err == nil {
+			o.Lang = lang
+		}
+	}
 	return nil
+}
+
+// requestLocale 从请求中提取语言；优先级 ml 查询参数 > ml Cookie > Accept-Language。
+func requestLocale(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	return netx.ExtractLang(r, "ml", "ml")
 }
 
 // App 装配后的应用
@@ -261,7 +277,7 @@ func (a *App) recover(next http.Handler) http.Handler {
 				w.WriteHeader(http.StatusInternalServerError)
 				body, _ := json.Marshal(core.Envelope{
 					Code:    50000,
-					Message: "internal server error",
+					Message: core.TranslateKey(a.opts.Lang, requestLocale(r), core.ErrKeyInternal, "internal server error"),
 					Data:    nil,
 				})
 				_, _ = w.Write(body)
@@ -285,7 +301,7 @@ func (a *App) fail(w http.ResponseWriter, r *http.Request, status int, err error
 
 	body, marshalErr := json.Marshal(core.Envelope{
 		Code:    status * 100,
-		Message: http.StatusText(status),
+		Message: core.HTTPErrorMessage(a.opts.Lang, requestLocale(r), status),
 		Data:    nil,
 	})
 	if marshalErr != nil {

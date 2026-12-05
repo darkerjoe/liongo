@@ -186,6 +186,40 @@ func TestAppBodyTooLargeEnvelope(t *testing.T) {
 	}
 }
 
+func TestAppErrorEnvelopeLocalized(t *testing.T) {
+	lang, err := NewLang("texter", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	table := NewRouteTable()
+	table.Route(core.RouteArgs{
+		Pattern: "/ping",
+		Method:  "GET",
+		Handler: func(core.Request, core.Response) {},
+	})
+	if err := table.Builder(); err != nil {
+		t.Fatal(err)
+	}
+	app, err := New(Options{Table: table, Lang: lang})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest("GET", "/en/app/demo/nope", nil)
+	req.Header.Set("Accept-Language", "zh-CN")
+	w := httptest.NewRecorder()
+	app.Handler().ServeHTTP(w, req)
+
+	var env core.Envelope
+	if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode envelope: %v, body=%s", err, w.Body.String())
+	}
+	if env.Code != 40400 || env.Message != "资源不存在" {
+		t.Fatalf("envelope = %+v", env)
+	}
+}
+
 func TestAppHandlerHealthz(t *testing.T) {
 	app := newTestApp(t, []core.RouteArgs{{
 		Pattern: "/ping",

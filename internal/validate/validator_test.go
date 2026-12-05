@@ -12,9 +12,11 @@
 package validate
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/lang"
 )
 
 type userForm struct {
@@ -85,4 +87,31 @@ func TestValidateCustomMessage(t *testing.T) {
 	}
 }
 
+func TestValidateLocale(t *testing.T) {
+	texter, err := lang.NewTexter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := New(map[string]any{"lang": texter})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	form := &userForm{Name: "j"}
+	enErrs := v.Struct(form)
+	if len(enErrs["name"]) == 0 || !strings.Contains(enErrs["name"][0], "at least") {
+		t.Fatalf("en errors = %v", enErrs)
+	}
+
+	localeValidate, ok := v.(core.LocaleValidate)
+	if !ok {
+		t.Fatal("validator should implement core.LocaleValidate")
+	}
+	zhErrs := localeValidate.StructFor("zh-CN", form)
+	if len(zhErrs["name"]) == 0 || !strings.Contains(zhErrs["name"][0], "不能小于") {
+		t.Fatalf("zh errors = %v", zhErrs)
+	}
+}
+
 var _ core.Validate = (*Validator)(nil)
+var _ core.LocaleValidate = (*Validator)(nil)

@@ -31,6 +31,12 @@ type Lang interface {
 	AddSupportedLang(lang string) Lang
 }
 
+// LocaleTranslator 可选接口：按指定 locale 翻译，不影响全局 currentLang。
+// 内置 Texter 已实现；第三方 Lang 驱动可按需实现。
+type LocaleTranslator interface {
+	TranslateFor(locale, key string, args ...any) string
+}
+
 // ----- 注册多语言组件
 // LangFactory 工厂函数类型：接收配置，返回组件实例
 type LangFactory func(config map[string]any) (Lang, error)

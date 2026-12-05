@@ -4,12 +4,157 @@
     {
       "id": "app.trace.appInit",
       "message": "app.trace.appInit",
-      "translation": "应用初始化完成, 进入应用执行阶段"
+      "translation": "应用初始化完成，进入应用执行阶段"
     },
     {
       "id": "Current time",
       "message": "Current time",
-      "translation": "当前时间是: %s"
+      "translation": "当前时间是: %v"
+    },
+    {
+      "id": "error.bad_request",
+      "message": "error.bad_request",
+      "translation": "请求参数错误"
+    },
+    {
+      "id": "error.unauthorized",
+      "message": "error.unauthorized",
+      "translation": "未认证"
+    },
+    {
+      "id": "error.forbidden",
+      "message": "error.forbidden",
+      "translation": "无权限"
+    },
+    {
+      "id": "error.not_found",
+      "message": "error.not_found",
+      "translation": "资源不存在"
+    },
+    {
+      "id": "error.conflict",
+      "message": "error.conflict",
+      "translation": "资源冲突"
+    },
+    {
+      "id": "error.internal",
+      "message": "error.internal",
+      "translation": "服务器内部错误"
+    },
+    {
+      "id": "error.request.nil",
+      "message": "error.request.nil",
+      "translation": "请求无效"
+    },
+    {
+      "id": "error.service.not_found",
+      "message": "error.service.not_found",
+      "translation": "服务不存在"
+    },
+    {
+      "id": "error.http.400",
+      "message": "error.http.400",
+      "translation": "请求参数错误"
+    },
+    {
+      "id": "error.http.401",
+      "message": "error.http.401",
+      "translation": "未认证"
+    },
+    {
+      "id": "error.http.403",
+      "message": "error.http.403",
+      "translation": "无权限"
+    },
+    {
+      "id": "error.http.404",
+      "message": "error.http.404",
+      "translation": "资源不存在"
+    },
+    {
+      "id": "error.http.405",
+      "message": "error.http.405",
+      "translation": "请求方法不允许"
+    },
+    {
+      "id": "error.http.409",
+      "message": "error.http.409",
+      "translation": "资源冲突"
+    },
+    {
+      "id": "error.http.413",
+      "message": "error.http.413",
+      "translation": "请求体过大"
+    },
+    {
+      "id": "error.http.500",
+      "message": "error.http.500",
+      "translation": "服务器内部错误"
+    },
+    {
+      "id": "validate.required",
+      "message": "validate.required",
+      "translation": "该字段不能为空"
+    },
+    {
+      "id": "validate.min",
+      "message": "validate.min",
+      "translation": "不能小于 %v"
+    },
+    {
+      "id": "validate.max",
+      "message": "validate.max",
+      "translation": "不能大于 %v"
+    },
+    {
+      "id": "validate.len",
+      "message": "validate.len",
+      "translation": "长度必须等于 %v"
+    },
+    {
+      "id": "validate.between",
+      "message": "validate.between",
+      "translation": "必须在 %v 之间"
+    },
+    {
+      "id": "validate.email",
+      "message": "validate.email",
+      "translation": "邮箱格式不正确"
+    },
+    {
+      "id": "validate.url",
+      "message": "validate.url",
+      "translation": "URL 格式不正确"
+    },
+    {
+      "id": "validate.regex",
+      "message": "validate.regex",
+      "translation": "格式不匹配"
+    },
+    {
+      "id": "validate.in",
+      "message": "validate.in",
+      "translation": "取值必须是 %v 之一"
+    },
+    {
+      "id": "validate.numeric",
+      "message": "validate.numeric",
+      "translation": "必须是数字"
+    },
+    {
+      "id": "validate.date",
+      "message": "validate.date",
+      "translation": "日期格式不正确"
+    },
+    {
+      "id": "validate.bool",
+      "message": "validate.bool",
+      "translation": "必须是布尔值"
+    },
+    {
+      "id": "validate.target",
+      "message": "validate.target",
+      "translation": "目标必须是结构体或结构体指针"
     }
   ]
 }

@@ -21,16 +21,22 @@ import (
 type AppError struct {
 	Code       int    // 业务错误码
 	HTTPStatus int    // HTTP 状态码
-	Message    string // 可展示给用户的消息
+	Key        string // i18n 消息键, 为空时用 Message
+	Args       []any  // 消息参数
+	Message    string // 可展示给用户的消息/默认文案
 	Cause      error  // 底层原因(不对外暴露)
 }
 
 // Error 实现 error 接口
 func (e *AppError) Error() string {
-	if e.Cause != nil {
-		return fmt.Sprintf("[%d] %s: %v", e.Code, e.Message, e.Cause)
+	message := e.Message
+	if message == "" {
+		message = e.Key
 	}
-	return fmt.Sprintf("[%d] %s", e.Code, e.Message)
+	if e.Cause != nil {
+		return fmt.Sprintf("[%d] %s: %v", e.Code, message, e.Cause)
+	}
+	return fmt.Sprintf("[%d] %s", e.Code, message)
 }
 
 // Unwrap 支持 errors.Is/As
@@ -66,30 +72,48 @@ func HTTPStatusOf(err error) int {
 // ---------- 常用错误构造
 // ErrBadRequest 参数错误(400)
 func ErrBadRequest(message string, cause error) *AppError {
-	return WrapAppError(cause, 40000, http.StatusBadRequest, message)
+	if message == "" {
+		message = "bad request"
+	}
+	return &AppError{Code: 40000, HTTPStatus: http.StatusBadRequest, Key: ErrKeyBadRequest, Message: message, Cause: cause}
 }
 
 // ErrUnauthorized 未登录(401)
 func ErrUnauthorized(message string, cause error) *AppError {
-	return WrapAppError(cause, 40100, http.StatusUnauthorized, message)
+	if message == "" {
+		message = "unauthorized"
+	}
+	return &AppError{Code: 40100, HTTPStatus: http.StatusUnauthorized, Key: ErrKeyUnauthorized, Message: message, Cause: cause}
 }
 
 // ErrForbidden 无权限(403)
 func ErrForbidden(message string, cause error) *AppError {
-	return WrapAppError(cause, 40300, http.StatusForbidden, message)
+	if message == "" {
+		message = "forbidden"
+	}
+	return &AppError{Code: 40300, HTTPStatus: http.StatusForbidden, Key: ErrKeyForbidden, Message: message, Cause: cause}
 }
 
 // ErrNotFound 资源不存在(404)
 func ErrNotFound(message string, cause error) *AppError {
-	return WrapAppError(cause, 40400, http.StatusNotFound, message)
+	if message == "" {
+		message = "not found"
+	}
+	return &AppError{Code: 40400, HTTPStatus: http.StatusNotFound, Key: ErrKeyNotFound, Message: message, Cause: cause}
 }
 
 // ErrConflict 冲突(409)
 func ErrConflict(message string, cause error) *AppError {
-	return WrapAppError(cause, 40900, http.StatusConflict, message)
+	if message == "" {
+		message = "conflict"
+	}
+	return &AppError{Code: 40900, HTTPStatus: http.StatusConflict, Key: ErrKeyConflict, Message: message, Cause: cause}
 }
 
 // ErrInternal 内部错误(500)
 func ErrInternal(message string, cause error) *AppError {
-	return WrapAppError(cause, 50000, http.StatusInternalServerError, message)
+	if message == "" {
+		message = "internal server error"
+	}
+	return &AppError{Code: 50000, HTTPStatus: http.StatusInternalServerError, Key: ErrKeyInternal, Message: message, Cause: cause}
 }
