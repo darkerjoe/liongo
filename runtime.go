@@ -210,10 +210,12 @@ func (r *Runtime) Cache(name string) (core.Cache, error) {
 		name = defaultComponent(r.appComponents.Cache)
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if cache, ok := r.caches[name]; ok {
+		r.mu.Unlock()
 		return cache, nil
 	}
+	r.mu.Unlock()
+
 	cfg, driver, err := r.componentConfig("cache", name)
 	if err != nil {
 		return nil, err
@@ -221,9 +223,22 @@ func (r *Runtime) Cache(name string) (core.Cache, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("config: cache.%s is not configured", name)
 	}
+	// 文件缓存需要 FileSystem；在构造前注入，避免 cache 工厂依赖 Runtime。
+	if fsName, ok := cfg["filesystem"].(string); ok && fsName != "" {
+		filesystem, err := r.FileSystem(fsName)
+		if err != nil {
+			return nil, fmt.Errorf("config: cache.%s: %w", name, err)
+		}
+		cfg["__filesystem"] = filesystem
+	}
 	cache, err := core.NewCache(driver, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("config: cache.%s: %w", name, err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if existing, ok := r.caches[name]; ok {
+		return existing, nil
 	}
 	r.caches[name] = cache
 	return cache, nil

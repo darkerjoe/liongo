@@ -15,6 +15,7 @@ package liongo
 // 新增内置驱动时, 只需在此追加一行
 import (
 	_ "github.com/darkerjoe/liongo/internal/cache"
+	_ "github.com/darkerjoe/liongo/internal/cache/file"
 	_ "github.com/darkerjoe/liongo/internal/cookie"
 	_ "github.com/darkerjoe/liongo/internal/db"
 	_ "github.com/darkerjoe/liongo/internal/filesystem/local"

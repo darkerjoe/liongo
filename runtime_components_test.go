@@ -61,6 +61,36 @@ func TestRuntimeFileSystem(t *testing.T) {
 	}
 }
 
+func TestRuntimeFileCache(t *testing.T) {
+	root := t.TempDir()
+	writeProjectConfig(t, root, "app.json", `{
+		"server":{"max_body_size": 20971520},
+		"components":{"cache":"default","filesystem":"default"}
+	}`)
+	writeProjectConfig(t, root, "filesystem.json", `{"default":{"driver":"local","root":"`+filepath.ToSlash(filepath.Join(root, "storage"))+`"}}`)
+	writeProjectConfig(t, root, "cache.json", `{"default":{"driver":"file","filesystem":"default","prefix":"cache"}}`)
+
+	table := NewRouteTable()
+	table.Route(core.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(core.Request, core.Response) {}})
+	if err := table.Builder(); err != nil {
+		t.Fatal(err)
+	}
+	rt, err := Bootstrap(Options{RootDir: root, Table: table})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Close()
+
+	cache, err := rt.Cache("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache.Set("key", "value", 0)
+	if value, ok := cache.Get("key", nil); !ok || value != "value" {
+		t.Fatalf("value = %v, ok = %v", value, ok)
+	}
+}
+
 func TestRuntimeLazyComponents(t *testing.T) {
 	core.RegisterNotifier("fake-test", func(map[string]any) (core.Notifier, error) {
 		return fakeNotifier{}, nil
