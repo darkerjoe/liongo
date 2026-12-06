@@ -12,6 +12,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +27,11 @@ var (
 	ErrInvalidPath = errors.New("filesystem: invalid path")
 	ErrTooLarge    = errors.New("filesystem: file too large")
 	ErrUnsupported = errors.New("filesystem: unsupported operation")
+
+	ErrUploadNotFound   = errors.New("filesystem: upload session not found")
+	ErrUploadExpired    = errors.New("filesystem: upload session expired")
+	ErrUploadIncomplete = errors.New("filesystem: upload is incomplete")
+	ErrChunkMismatch    = errors.New("filesystem: chunk checksum mismatch")
 )
 
 // UploadDefaults 驱动提供的上传默认值。
@@ -48,6 +54,61 @@ type UploadDefaultsProvider interface {
 // UploadLimiter 可选：驱动提供上传硬上限。
 type UploadLimiter interface {
 	MaxUploadSize() int64
+}
+
+// ChunkedConfig 切片上传配置。
+type ChunkedConfig struct {
+	Enabled      bool
+	TempDir      string
+	ChunkSize    int64
+	MaxChunks    int
+	MaxTotalSize int64
+	SessionTTL   time.Duration
+	Checksum     string
+}
+
+// ChunkedConfigProvider 可选：驱动提供切片上传默认配置。
+type ChunkedConfigProvider interface {
+	ChunkedConfig() ChunkedConfig
+}
+
+// InitUpload 初始化切片上传。
+type InitUpload struct {
+	Dir         string
+	Filename    string
+	Naming      string
+	TotalSize   int64
+	ChunkSize   int64
+	TotalChunks int
+	SHA256      string
+	Metadata    map[string]string
+	Overwrite   bool
+}
+
+// UploadSession 切片上传会话。
+type UploadSession struct {
+	ID          string
+	ChunkSize   int64
+	TotalChunks int
+	ExpiresAt   time.Time
+}
+
+// UploadStatus 切片上传状态。
+type UploadStatus struct {
+	ID        string
+	Uploaded  []int
+	Received  int64
+	ExpiresAt time.Time
+}
+
+// UploadManager 切片上传管理器。
+type UploadManager interface {
+	Init(ctx context.Context, req InitUpload) (*UploadSession, error)
+	PutChunk(ctx context.Context, id string, index int, r io.Reader, size int64, checksum string) error
+	Status(ctx context.Context, id string) (*UploadStatus, error)
+	Complete(ctx context.Context, id string) (*FileInfo, error)
+	Abort(ctx context.Context, id string) error
+	Cleanup(ctx context.Context) (int, error)
 }
 
 // FileSystem 统一文件存储抽象。

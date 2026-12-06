@@ -33,13 +33,14 @@ func init() {
 }
 
 type config struct {
-	Root           string       `json:"root"`
-	BaseURL        string       `json:"base_url"`
-	Public         bool         `json:"public"`
-	Perm           string       `json:"perm"`
-	MaxUploadSize  int64        `json:"max_upload_size"`
-	FollowSymlinks bool         `json:"follow_symlinks"`
-	Upload         uploadConfig `json:"upload"`
+	Root           string        `json:"root"`
+	BaseURL        string        `json:"base_url"`
+	Public         bool          `json:"public"`
+	Perm           string        `json:"perm"`
+	MaxUploadSize  int64         `json:"max_upload_size"`
+	FollowSymlinks bool          `json:"follow_symlinks"`
+	Upload         uploadConfig  `json:"upload"`
+	Chunked        chunkedConfig `json:"chunked"`
 }
 
 type uploadConfig struct {
@@ -53,6 +54,16 @@ type uploadConfig struct {
 	Timezone         string   `json:"timezone"`
 }
 
+type chunkedConfig struct {
+	Enabled      *bool  `json:"enabled"`
+	TempDir      string `json:"temp_dir"`
+	ChunkSize    int64  `json:"chunk_size"`
+	MaxChunks    int    `json:"max_chunks"`
+	MaxTotalSize int64  `json:"max_total_size"`
+	SessionTTL   string `json:"session_ttl"`
+	Checksum     string `json:"checksum"`
+}
+
 // Local 本地磁盘文件系统。
 type Local struct {
 	root           string
@@ -62,6 +73,7 @@ type Local struct {
 	maxUploadSize  int64
 	followSymlinks bool
 	upload         core.UploadDefaults
+	chunked        core.ChunkedConfig
 }
 
 // New 创建本地文件系统。
@@ -107,6 +119,40 @@ func New(raw map[string]any) (core.FileSystem, error) {
 	if uploadMax <= 0 {
 		uploadMax = maxSize
 	}
+	chunked := core.ChunkedConfig{
+		Enabled:      true,
+		TempDir:      cfg.Chunked.TempDir,
+		ChunkSize:    cfg.Chunked.ChunkSize,
+		MaxChunks:    cfg.Chunked.MaxChunks,
+		MaxTotalSize: cfg.Chunked.MaxTotalSize,
+		SessionTTL:   24 * time.Hour,
+		Checksum:     cfg.Chunked.Checksum,
+	}
+	if cfg.Chunked.Enabled != nil {
+		chunked.Enabled = *cfg.Chunked.Enabled
+	}
+	if chunked.TempDir == "" {
+		chunked.TempDir = ".uploads"
+	}
+	if chunked.ChunkSize <= 0 {
+		chunked.ChunkSize = 5 << 20
+	}
+	if chunked.MaxChunks <= 0 {
+		chunked.MaxChunks = 10000
+	}
+	if chunked.MaxTotalSize <= 0 {
+		chunked.MaxTotalSize = 5 << 30
+	}
+	if cfg.Chunked.SessionTTL != "" {
+		ttl, err := time.ParseDuration(cfg.Chunked.SessionTTL)
+		if err != nil {
+			return nil, fmt.Errorf("filesystem local: invalid chunked.session_ttl %q: %w", cfg.Chunked.SessionTTL, err)
+		}
+		chunked.SessionTTL = ttl
+	}
+	if chunked.Checksum == "" {
+		chunked.Checksum = "sha256"
+	}
 	return &Local{
 		root:           abs,
 		baseURL:        strings.TrimRight(cfg.BaseURL, "/"),
@@ -124,7 +170,13 @@ func New(raw map[string]any) (core.FileSystem, error) {
 			PreserveOriginal: cfg.Upload.PreserveOriginal,
 			Timezone:         cfg.Upload.Timezone,
 		},
+		chunked: chunked,
 	}, nil
+}
+
+// ChunkedConfig 返回切片上传默认配置。
+func (l *Local) ChunkedConfig() core.ChunkedConfig {
+	return l.chunked
 }
 
 func (l *Local) resolve(name string) (string, error) {
@@ -460,3 +512,4 @@ func (f *localFile) Discard() error {
 var _ core.FileSystem = (*Local)(nil)
 var _ core.URLFileSystem = (*Local)(nil)
 var _ core.UploadDefaultsProvider = (*Local)(nil)
+var _ core.ChunkedConfigProvider = (*Local)(nil)

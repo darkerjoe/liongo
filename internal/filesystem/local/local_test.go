@@ -170,6 +170,32 @@ func TestLocalUpload(t *testing.T) {
 	}
 }
 
+func TestLocalChunkedConfig(t *testing.T) {
+	root := t.TempDir()
+	fs, err := New(map[string]any{
+		"root": root,
+		"chunked": map[string]any{
+			"enabled":        false,
+			"chunk_size":     int64(1024),
+			"max_chunks":     8,
+			"max_total_size": int64(4096),
+			"session_ttl":    "2h",
+			"checksum":       "sha256",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, ok := fs.(core.ChunkedConfigProvider)
+	if !ok {
+		t.Fatal("local should implement ChunkedConfigProvider")
+	}
+	cfg := provider.ChunkedConfig()
+	if cfg.Enabled || cfg.ChunkSize != 1024 || cfg.MaxChunks != 8 || cfg.MaxTotalSize != 4096 || cfg.Checksum != "sha256" {
+		t.Fatalf("chunked config = %+v", cfg)
+	}
+}
+
 func TestLocalUploadTooLarge(t *testing.T) {
 	fs, _ := newLocal(t)
 	header := uploadHeader(t, "hello.txt", []byte("hello"))

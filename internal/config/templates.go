@@ -121,6 +121,15 @@ var defaultTemplates = []templateFile{
       "overwrite": false,
       "preserve_original": true,
       "timezone": "Local"
+    },
+    "chunked": {
+      "enabled": true,
+      "temp_dir": ".uploads",
+      "chunk_size": 5242880,
+      "max_chunks": 10000,
+      "max_total_size": 5368709120,
+      "session_ttl": "24h",
+      "checksum": "sha256"
     }
   }
 }

@@ -59,6 +59,19 @@ func SaveUpload(fs core.FileSystem, file *multipart.FileHeader, opts UploadOptio
 	return fupload.SaveUpload(fs, file, opts)
 }
 
+// InitUpload / UploadSession / UploadStatus / UploadManager 切片上传门面类型。
+type (
+	InitUpload    = core.InitUpload
+	UploadSession = core.UploadSession
+	UploadStatus  = core.UploadStatus
+	UploadManager = core.UploadManager
+)
+
+// NewUploadManager 创建基于 FileSystem 的切片上传管理器。
+func NewUploadManager(fs core.FileSystem) (UploadManager, error) {
+	return fupload.NewManager(fs)
+}
+
 // ---------- 组件工厂转发
 // NewRequest 选择并实例化请求组件
 func NewRequest(name string, r *http.Request, w http.ResponseWriter) (core.Request, error) {
