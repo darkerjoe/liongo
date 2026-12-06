@@ -39,6 +39,11 @@ func LoadConfig(dir string) (*core.Config, error) {
 	return result.Config, nil
 }
 
+// InitConfig 写入默认配置模板；force 为 false 时不覆盖已有文件。
+func InitConfig(dir string, force bool) error {
+	return cfgpkg.WriteTemplates(dir, force)
+}
+
 // ---------- 组件工厂转发
 // NewRequest 选择并实例化请求组件
 func NewRequest(name string, r *http.Request, w http.ResponseWriter) (core.Request, error) {

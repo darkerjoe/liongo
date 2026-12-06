@@ -100,7 +100,7 @@ func prepareRouteTable(opts *Options, routes cfgpkg.RoutesFile) (*RouteTable, er
 	if !hasRoutes {
 		return nil, errors.New("liongo: RouteTable must be built before New()")
 	}
-	if err := applyRoutes(table, routes, opts.Handlers); err != nil {
+	if err := applyRoutes(table, routes, opts.Handlers, opts.Targets); err != nil {
 		return nil, err
 	}
 	if err := table.Builder(); err != nil {
@@ -109,16 +109,16 @@ func prepareRouteTable(opts *Options, routes cfgpkg.RoutesFile) (*RouteTable, er
 	return table, nil
 }
 
-func applyRoutes(table *RouteTable, routes cfgpkg.RoutesFile, handlers map[string]core.Handler) error {
+func applyRoutes(table *RouteTable, routes cfgpkg.RoutesFile, handlers, targets map[string]core.Handler) error {
 	seen := make(map[string]struct{})
 	for _, route := range routes.Routes {
-		if err := addConfigRoute(table, "", false, nil, route, handlers, seen); err != nil {
+		if err := addConfigRoute(table, "", false, nil, route, handlers, targets, seen); err != nil {
 			return err
 		}
 	}
 	for _, group := range routes.Groups {
 		for _, route := range group.Routes {
-			if err := addConfigRoute(table, group.Prefix, group.HTTPS, group.Domain, route, handlers, seen); err != nil {
+			if err := addConfigRoute(table, group.Prefix, group.HTTPS, group.Domain, route, handlers, targets, seen); err != nil {
 				return err
 			}
 		}
@@ -126,19 +126,35 @@ func applyRoutes(table *RouteTable, routes cfgpkg.RoutesFile, handlers map[strin
 	return nil
 }
 
-func addConfigRoute(table *RouteTable, prefix string, groupHTTPS bool, groupDomain []string, spec cfgpkg.RouteSpec, handlers map[string]core.Handler, seen map[string]struct{}) error {
+func addConfigRoute(table *RouteTable, prefix string, groupHTTPS bool, groupDomain []string, spec cfgpkg.RouteSpec, handlers, targets map[string]core.Handler, seen map[string]struct{}) error {
 	if strings.TrimSpace(spec.Path) == "" {
 		return fmt.Errorf("config: route %q: path is required", spec.ID)
 	}
-	if strings.TrimSpace(spec.Handler) == "" {
-		return fmt.Errorf("config: route %q: handler is required", spec.ID)
+	if strings.TrimSpace(spec.Handler) != "" && strings.TrimSpace(spec.Target) != "" {
+		return fmt.Errorf("config: route %q: handler and target cannot both be set", spec.ID)
 	}
-	handler, ok := handlers[spec.Handler]
-	if !ok {
-		handler, ok = table.LookupHandler(spec.Handler)
+
+	var handler core.Handler
+	var ok bool
+	switch {
+	case spec.Handler != "":
+		handler, ok = handlers[spec.Handler]
+		if !ok {
+			handler, ok = table.LookupHandler(spec.Handler)
+		}
+	case spec.Target != "":
+		handler, ok = targets[spec.Target]
+	default:
+		return fmt.Errorf("config: route %q: handler or target is required", spec.ID)
 	}
 	if !ok || handler == nil {
-		return fmt.Errorf("config: route %q: handler %q is not registered", spec.ID, spec.Handler)
+		name := spec.Handler
+		kind := "handler"
+		if spec.Target != "" {
+			name = spec.Target
+			kind = "target"
+		}
+		return fmt.Errorf("config: route %q: %s %q is not registered", spec.ID, kind, name)
 	}
 	if err := validateRegex(spec.Regex); err != nil {
 		return fmt.Errorf("config: route %q: %w", spec.ID, err)

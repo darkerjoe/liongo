@@ -48,13 +48,35 @@ func NewDispatcher(registry *Registry, opts ...DispatcherOption) *Dispatcher {
 func (d *Dispatcher) Handler() core.Handler {
 	return func(req core.Request, res core.Response) {
 		env, status := d.dispatch(req)
-		if err := dddresponse.Write(res, env, status); err != nil {
-			_ = err
-		}
+		d.write(req, res, env, status)
+	}
+}
+
+// HandlerFor 返回固定 context/usecase 的 handler，供路由 target 使用。
+func (d *Dispatcher) HandlerFor(contextName, usecase string) core.Handler {
+	contextName = strings.ToLower(strings.TrimSpace(contextName))
+	usecase = strings.ToLower(strings.TrimSpace(usecase))
+	return func(req core.Request, res core.Response) {
+		env, status := d.dispatchFor(req, contextName, usecase)
+		d.write(req, res, env, status)
+	}
+}
+
+func (d *Dispatcher) write(req core.Request, res core.Response, env core.Envelope, status int) {
+	if err := dddresponse.Write(res, env, status); err != nil {
+		_ = err
 	}
 }
 
 func (d *Dispatcher) dispatch(req core.Request) (env core.Envelope, status int) {
+	if req == nil {
+		return d.dispatchFor(req, "", "")
+	}
+	contextName, usecase := routeParts(req)
+	return d.dispatchFor(req, contextName, usecase)
+}
+
+func (d *Dispatcher) dispatchFor(req core.Request, contextName, usecase string) (env core.Envelope, status int) {
 	var lang core.Lang
 	if d != nil {
 		lang = d.lang
@@ -76,7 +98,6 @@ func (d *Dispatcher) dispatch(req core.Request) (env core.Envelope, status int) 
 		return dddresponse.FailFor(lang, locale, core.NewAppErrorSpec(core.ErrSpecRequestNil))
 	}
 
-	contextName, usecase := routeParts(req)
 	service, ok := d.registry.Resolve(contextName, usecase)
 	if !ok {
 		return dddresponse.FailFor(lang, locale, core.NewAppErrorSpec(core.ErrSpecServiceNotFound))

@@ -152,6 +152,32 @@ func TestNewMissingNamedMiddleware(t *testing.T) {
 	}
 }
 
+func TestNewRouteTarget(t *testing.T) {
+	root := t.TempDir()
+	writeProjectConfig(t, root, "routes.json", `{
+		"routes":[{"method":"GET","path":"/target","target":"test:target"}]
+	}`)
+
+	app, err := New(Options{
+		RootDir: root,
+		Targets: map[string]core.Handler{
+			"test:target": func(_ core.Request, res core.Response) {
+				_ = res.SetCode(http.StatusOK).SetData("target").Send()
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+
+	recorder := httptest.NewRecorder()
+	app.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/en/app/demo/target", nil))
+	if recorder.Body.String() != "target" {
+		t.Fatalf("body = %s", recorder.Body.String())
+	}
+}
+
 func TestNewMissingNamedFallback(t *testing.T) {
 	root := t.TempDir()
 	writeProjectConfig(t, root, "app.json", `{"fallback":"missing"}`)

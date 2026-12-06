@@ -248,8 +248,23 @@ func (d *Dispatcher) Handler() core.Handler {
 	}
 }
 
+// HandlerFor 返回固定 controller/action 的 handler，供路由 target 使用。
+func (d *Dispatcher) HandlerFor(controller, action string) core.Handler {
+	controller = strings.ToLower(strings.TrimSpace(controller))
+	action = strings.ToLower(strings.TrimSpace(action))
+	return func(req core.Request, res core.Response) {
+		d.dispatch(req, res, controller, action)
+	}
+}
+
 // Dispatch 按三段前缀派发: entry/controller/action/args...
 func (d *Dispatcher) Dispatch(req core.Request, res core.Response) {
+	controllerName := strings.ToLower(trimSuffix(req, req.ControllerName()))
+	actionName := strings.ToLower(trimSuffix(req, req.ActionName()))
+	d.dispatch(req, res, controllerName, actionName)
+}
+
+func (d *Dispatcher) dispatch(req core.Request, res core.Response, controllerName, actionName string) {
 	defer func() {
 		if rec := recover(); rec != nil {
 			if d.logger != nil {
@@ -259,8 +274,6 @@ func (d *Dispatcher) Dispatch(req core.Request, res core.Response) {
 		}
 	}()
 
-	controllerName := strings.ToLower(trimSuffix(req, req.ControllerName()))
-	actionName := strings.ToLower(trimSuffix(req, req.ActionName()))
 	if controllerName == "" || actionName == "" {
 		d.fail(req, res, http.StatusNotFound, nil)
 		return

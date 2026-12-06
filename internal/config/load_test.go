@@ -195,6 +195,29 @@ func TestLoadStrictUnknownAppField(t *testing.T) {
 	}
 }
 
+func TestWriteTemplates(t *testing.T) {
+	dir := t.TempDir()
+	if err := WriteTemplates(dir, false); err != nil {
+		t.Fatal(err)
+	}
+	app, err := os.ReadFile(filepath.Join(dir, "app.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(app), `"addr"`) {
+		t.Fatalf("app template = %s", app)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "routes.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteTemplates(dir, false); err == nil {
+		t.Fatal("existing files should not be overwritten")
+	}
+	if err := WriteTemplates(dir, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLoadMalformedJSON(t *testing.T) {
 	root := t.TempDir()
 	writeConfig(t, root, "app.json", `{"server":`)

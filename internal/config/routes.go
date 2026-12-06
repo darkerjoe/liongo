@@ -31,6 +31,7 @@ type RouteSpec struct {
 	Method  string            `json:"method"`
 	Path    string            `json:"path"`
 	Handler string            `json:"handler"`
+	Target  string            `json:"target"`
 	Ext     []string          `json:"ext"`
 	DenyExt []string          `json:"deny_ext"`
 	Domain  []string          `json:"domain"`

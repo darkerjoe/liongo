@@ -130,6 +130,21 @@ func TestDispatcherLocalizedInternal(t *testing.T) {
 	}
 }
 
+func TestDispatcherHandlerFor(t *testing.T) {
+	calls := []string{}
+	d := mvc.New(mvc.Options{View: view.NewJSON()})
+	d.Controller("order", &orderController{Calls: &calls})
+
+	recorder := httptest.NewRecorder()
+	req := request.NewApi(recorder, httptest.NewRequest("GET", "/en/anything", nil))
+	req.InitRawQuery()
+	res := response.NewText(req, nil)
+	d.HandlerFor("order", "list")(req, res)
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"code":0`) {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
 func TestControllerFactoryRequestScoped(t *testing.T) {
 	d := mvc.New(mvc.Options{View: view.NewJSON()})
 	d.ControllerFactory("order", func(ctx *mvc.Context) any {

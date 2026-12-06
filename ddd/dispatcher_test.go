@@ -105,6 +105,23 @@ func TestDispatcherSuccess(t *testing.T) {
 	}
 }
 
+func TestDispatcherHandlerFor(t *testing.T) {
+	registry := ddd.NewRegistry()
+	registry.MustRegister("task", "create", func() ddd.Service {
+		return serviceFunc(func(context.Context, ddd.Input) (any, error) {
+			return map[string]any{"id": "1"}, nil
+		})
+	})
+	response := newFakeResponse()
+	ddd.NewDispatcher(registry).HandlerFor("task", "create")(
+		newAPIRequest(t, "/en/app/demo/ignored"), response,
+	)
+	env := envelopeOf(t, response)
+	if response.code != http.StatusOK || env.Code != 0 {
+		t.Fatalf("status=%d env=%+v", response.code, env)
+	}
+}
+
 func TestDispatcherPageAndError(t *testing.T) {
 	registry := ddd.NewRegistry()
 	registry.MustRegister("task", "list", func() ddd.Service {

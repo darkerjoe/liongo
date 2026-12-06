@@ -35,8 +35,10 @@ type Options struct {
 	ConfigDir string
 	// Config 预加载配置；非空时忽略 ConfigDir
 	Config *core.Config
-	// Handlers 路由 handler 注册表；routes.json 通过名字引用
+	// Handlers 路由 handler 注册表；routes.json 的 handler 通过名字引用
 	Handlers map[string]core.Handler
+	// Targets 路由 target 注册表（如 mvc:order/list）；routes.json 的 target 通过名字引用
+	Targets map[string]core.Handler
 	// Middlewares 命名中间件注册表；app.json 的 middleware 通过名字引用
 	Middlewares map[string]func(http.Handler) http.Handler
 	// Fallbacks 命名 fallback 注册表；app.json 的 fallback 通过名字引用
