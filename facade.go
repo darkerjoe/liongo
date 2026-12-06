@@ -24,6 +24,7 @@ import (
 	"github.com/darkerjoe/liongo/internal/db/condition"
 	fupload "github.com/darkerjoe/liongo/internal/filesystem/upload"
 	"github.com/darkerjoe/liongo/internal/logger"
+	imagex "github.com/darkerjoe/liongo/internal/media/imagex"
 	notifierAlert "github.com/darkerjoe/liongo/internal/notifier/alert"
 	notifierQueue "github.com/darkerjoe/liongo/internal/notifier/queue"
 	obsOtel "github.com/darkerjoe/liongo/internal/observability/otel"
@@ -70,6 +71,19 @@ type (
 // NewUploadManager 创建基于 FileSystem 的切片上传管理器。
 func NewUploadManager(fs core.FileSystem) (UploadManager, error) {
 	return fupload.NewManager(fs)
+}
+
+// ImageOptions 图片处理配置。
+type ImageOptions = imagex.Options
+
+// ResizeImage 缩放图片并写入 FileSystem。
+func ResizeImage(fs core.FileSystem, src, dst string, width, height int, opts ImageOptions) (*core.FileInfo, error) {
+	return imagex.ResizeFile(fs, src, dst, width, height, opts)
+}
+
+// ThumbnailImage 生成缩略图并写入 FileSystem。
+func ThumbnailImage(fs core.FileSystem, src, dst string, maxWidth, maxHeight int, opts ImageOptions) (*core.FileInfo, error) {
+	return imagex.ThumbnailFile(fs, src, dst, maxWidth, maxHeight, opts)
 }
 
 // ---------- 组件工厂转发
