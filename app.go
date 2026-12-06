@@ -37,6 +37,12 @@ type Options struct {
 	Config *core.Config
 	// Handlers 路由 handler 注册表；routes.json 通过名字引用
 	Handlers map[string]core.Handler
+	// Middlewares 命名中间件注册表；app.json 的 middleware 通过名字引用
+	Middlewares map[string]func(http.Handler) http.Handler
+	// Fallbacks 命名 fallback 注册表；app.json 的 fallback 通过名字引用
+	Fallbacks map[string]core.Handler
+	// StrictConfig 严格校验未知配置文件和 app/routes 未知字段
+	StrictConfig bool
 	// Addr 监听地址, 默认 ":8080"
 	Addr string
 	// Table 进程级路由表；有 routes.json 时可省略

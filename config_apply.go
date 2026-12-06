@@ -48,6 +48,23 @@ func applyAppConfig(opts *Options, app cfgpkg.AppConfig) error {
 	if opts.RouterName == "" {
 		opts.RouterName = app.Components.Router
 	}
+
+	if len(opts.Middleware) == 0 && len(app.Middleware) > 0 {
+		for _, name := range app.Middleware {
+			middleware, ok := opts.Middlewares[name]
+			if !ok || middleware == nil {
+				return fmt.Errorf("config: middleware %q is not registered", name)
+			}
+			opts.Middleware = append(opts.Middleware, middleware)
+		}
+	}
+	if opts.Fallback == nil && app.Fallback != "" {
+		fallback, ok := opts.Fallbacks[app.Fallback]
+		if !ok || fallback == nil {
+			return fmt.Errorf("config: fallback %q is not registered", app.Fallback)
+		}
+		opts.Fallback = fallback
+	}
 	return nil
 }
 

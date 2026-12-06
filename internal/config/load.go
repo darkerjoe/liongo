@@ -12,6 +12,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -31,6 +32,8 @@ type Options struct {
 	Config *core.Config
 	// Env 环境变量读取函数；默认 os.Getenv
 	Env func(string) string
+	// Strict 严格模式：未知配置文件和 app/routes 未知字段报错
+	Strict bool
 }
 
 // Result 加载结果。
@@ -47,6 +50,8 @@ type Result struct {
 type AppConfig struct {
 	Server     AppServer     `json:"server"`
 	Components AppComponents `json:"components"`
+	Middleware []string      `json:"middleware"`
+	Fallback   string        `json:"fallback"`
 }
 
 // AppServer 应用/HTTP 服务配置。
@@ -94,12 +99,12 @@ func Load(opts Options) (*Result, error) {
 	if opts.Config != nil {
 		result := &Result{Config: opts.Config, RootDir: root}
 		if raw := opts.Config.Top("app"); raw != nil {
-			if err := decodeInto(raw, &result.App); err != nil {
+			if err := decodeInto(raw, &result.App, opts.Strict); err != nil {
 				return nil, fmt.Errorf("config: app: %w", err)
 			}
 		}
 		if raw := opts.Config.Top("routes"); raw != nil {
-			if err := decodeInto(raw, &result.Routes); err != nil {
+			if err := decodeInto(raw, &result.Routes, opts.Strict); err != nil {
 				return nil, fmt.Errorf("config: routes: %w", err)
 			}
 		}
@@ -134,6 +139,28 @@ func Load(opts Options) (*Result, error) {
 		return nil, fmt.Errorf("config: %q is not a directory", configDir)
 	}
 
+	envFile, err := loadDotEnv(configDir)
+	if err != nil {
+		return nil, err
+	}
+	lookup := func(key string) (string, bool) {
+		if value, ok := lookupEnv(opts, key); ok {
+			return value, true
+		}
+		value, ok := envFile[key]
+		return value, ok
+	}
+
+	if opts.Strict {
+		unknown, err := unknownConfigFiles(configDir)
+		if err != nil {
+			return nil, err
+		}
+		if len(unknown) > 0 {
+			return nil, fmt.Errorf("config: unknown config files in %q: %s", configDir, strings.Join(unknown, ", "))
+		}
+	}
+
 	merged := map[string]any{}
 	for _, name := range componentFiles {
 		path := filepath.Join(configDir, name+".json")
@@ -148,16 +175,21 @@ func Load(opts Options) (*Result, error) {
 		if err := json.Unmarshal(data, &obj); err != nil {
 			return nil, fmt.Errorf("config: parse %q: %w", path, err)
 		}
+		expanded, err := expandValue(obj, lookup, name)
+		if err != nil {
+			return nil, fmt.Errorf("config: %q: %w", path, err)
+		}
+		obj = expanded.(map[string]any)
 		merged[name] = obj
 		result.Files = append(result.Files, path)
 
 		switch name {
 		case "app":
-			if err := json.Unmarshal(data, &result.App); err != nil {
+			if err := decodeInto(obj, &result.App, opts.Strict); err != nil {
 				return nil, fmt.Errorf("config: parse %q: %w", path, err)
 			}
 		case "routes":
-			if err := json.Unmarshal(data, &result.Routes); err != nil {
+			if err := decodeInto(obj, &result.Routes, opts.Strict); err != nil {
 				return nil, fmt.Errorf("config: parse %q: %w", path, err)
 			}
 		}
@@ -167,12 +199,46 @@ func Load(opts Options) (*Result, error) {
 	return result, nil
 }
 
-func decodeInto(src, dst any) error {
+func decodeInto(src, dst any, strict bool) error {
 	data, err := json.Marshal(src)
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(data, dst)
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if strict {
+		decoder.DisallowUnknownFields()
+	}
+	return decoder.Decode(dst)
+}
+
+func lookupEnv(opts Options, key string) (string, bool) {
+	if opts.Env != nil {
+		value := opts.Env(key)
+		return value, value != ""
+	}
+	return os.LookupEnv(key)
+}
+
+func unknownConfigFiles(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("config: read directory %q: %w", dir, err)
+	}
+	known := make(map[string]struct{}, len(componentFiles))
+	for _, name := range componentFiles {
+		known[name+".json"] = struct{}{}
+	}
+	var unknown []string
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		if _, ok := known[entry.Name()]; ok {
+			continue
+		}
+		unknown = append(unknown, entry.Name())
+	}
+	return unknown, nil
 }
 
 func resolveRoot(opts Options) (string, error) {

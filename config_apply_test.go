@@ -93,6 +93,79 @@ func TestLoadConfigFacade(t *testing.T) {
 	}
 }
 
+func TestNewNamedMiddlewareAndFallback(t *testing.T) {
+	root := t.TempDir()
+	writeProjectConfig(t, root, "app.json", `{
+		"middleware":["mw"],
+		"fallback":"fb"
+	}`)
+
+	table := NewRouteTable()
+	table.Route(core.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(core.Request, core.Response) {}})
+	if err := table.Builder(); err != nil {
+		t.Fatal(err)
+	}
+
+	app, err := New(Options{
+		RootDir: root,
+		Table:   table,
+		Middlewares: map[string]func(http.Handler) http.Handler{
+			"mw": func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("X-Middleware", "mw")
+					next.ServeHTTP(w, r)
+				})
+			},
+		},
+		Fallbacks: map[string]core.Handler{
+			"fb": func(_ core.Request, res core.Response) {
+				_ = res.SetCode(http.StatusOK).SetData("fallback").Send()
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+
+	recorder := httptest.NewRecorder()
+	app.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/en/app/demo/nope", nil))
+	if recorder.Header().Get("X-Middleware") != "mw" {
+		t.Fatalf("middleware header missing: %v", recorder.Header())
+	}
+	if recorder.Body.String() != "fallback" {
+		t.Fatalf("body = %s", recorder.Body.String())
+	}
+}
+
+func TestNewMissingNamedMiddleware(t *testing.T) {
+	root := t.TempDir()
+	writeProjectConfig(t, root, "app.json", `{"middleware":["missing"]}`)
+	table := NewRouteTable()
+	table.Route(core.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(core.Request, core.Response) {}})
+	if err := table.Builder(); err != nil {
+		t.Fatal(err)
+	}
+	_, err := New(Options{RootDir: root, Table: table})
+	if err == nil || !strings.Contains(err.Error(), "middleware") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestNewMissingNamedFallback(t *testing.T) {
+	root := t.TempDir()
+	writeProjectConfig(t, root, "app.json", `{"fallback":"missing"}`)
+	table := NewRouteTable()
+	table.Route(core.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(core.Request, core.Response) {}})
+	if err := table.Builder(); err != nil {
+		t.Fatal(err)
+	}
+	_, err := New(Options{RootDir: root, Table: table})
+	if err == nil || !strings.Contains(err.Error(), "fallback") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestNewLoadsLoggerAndLang(t *testing.T) {
 	root := t.TempDir()
 	writeProjectConfig(t, root, "app.json", `{"components":{"logger":"default","lang":"default"}}`)

@@ -46,6 +46,7 @@ func Bootstrap(opts Options) (*Runtime, error) {
 		RootDir:   opts.RootDir,
 		ConfigDir: opts.ConfigDir,
 		Config:    opts.Config,
+		Strict:    opts.StrictConfig,
 	})
 	if err != nil {
 		return nil, err

@@ -123,6 +123,78 @@ func TestLoadEnvRoot(t *testing.T) {
 	}
 }
 
+func TestLoadExpandsEnvAndDefaults(t *testing.T) {
+	root := t.TempDir()
+	writeConfig(t, root, "app.json", `{"server":{"addr":"${APP_ADDR}","write_timeout":"${WRITE_TIMEOUT:7s}"}}`)
+	if err := os.WriteFile(filepath.Join(root, "configs", ".env"), []byte("APP_ADDR=:7070\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := Load(Options{RootDir: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.App.Server.Addr != ":7070" || result.App.Server.WriteTimeout != "7s" {
+		t.Fatalf("app = %+v", result.App)
+	}
+}
+
+func TestLoadEnvOSOverride(t *testing.T) {
+	root := t.TempDir()
+	writeConfig(t, root, "app.json", `{"server":{"addr":"${APP_ADDR}"}}`)
+	if err := os.WriteFile(filepath.Join(root, "configs", ".env"), []byte("APP_ADDR=:7070\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := Load(Options{RootDir: root, Env: func(key string) string {
+		if key == "APP_ADDR" {
+			return ":9090"
+		}
+		return ""
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.App.Server.Addr != ":9090" {
+		t.Fatalf("addr = %q", result.App.Server.Addr)
+	}
+}
+
+func TestLoadMissingEnv(t *testing.T) {
+	root := t.TempDir()
+	writeConfig(t, root, "app.json", `{"server":{"addr":"${MISSING_ENV}"}}`)
+
+	_, err := Load(Options{RootDir: root})
+	if err == nil || !strings.Contains(err.Error(), "MISSING_ENV") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLoadStrictUnknownFile(t *testing.T) {
+	root := t.TempDir()
+	writeConfig(t, root, "app.json", `{}`)
+	writeConfig(t, root, "extra.json", `{}`)
+
+	if _, err := Load(Options{RootDir: root}); err != nil {
+		t.Fatalf("non-strict: %v", err)
+	}
+	if _, err := Load(Options{RootDir: root, Strict: true}); err == nil || !strings.Contains(err.Error(), "extra.json") {
+		t.Fatalf("strict err = %v", err)
+	}
+}
+
+func TestLoadStrictUnknownAppField(t *testing.T) {
+	root := t.TempDir()
+	writeConfig(t, root, "app.json", `{"server":{"addr":":1","unknown":true}}`)
+
+	if _, err := Load(Options{RootDir: root}); err != nil {
+		t.Fatalf("non-strict: %v", err)
+	}
+	if _, err := Load(Options{RootDir: root, Strict: true}); err == nil {
+		t.Fatal("strict should reject unknown app field")
+	}
+}
+
 func TestLoadMalformedJSON(t *testing.T) {
 	root := t.TempDir()
 	writeConfig(t, root, "app.json", `{"server":`)
