@@ -17,6 +17,7 @@ import (
 	_ "github.com/darkerjoe/liongo/internal/cache"
 	_ "github.com/darkerjoe/liongo/internal/cookie"
 	_ "github.com/darkerjoe/liongo/internal/db"
+	_ "github.com/darkerjoe/liongo/internal/filesystem/local"
 	_ "github.com/darkerjoe/liongo/internal/lang"
 	_ "github.com/darkerjoe/liongo/internal/logger"
 	_ "github.com/darkerjoe/liongo/internal/notifier/email"

@@ -34,6 +34,10 @@ type Options struct {
 	ConfigDir string
 	// Config 预加载配置；非空时忽略 ConfigDir
 	Config *core.Config
+	// FileSystem 可选；非空时覆盖 filesystem 配置
+	FileSystem core.FileSystem
+	// MaxBodySize 请求体上限；0 保持 request 默认值
+	MaxBodySize int64
 	// Handlers 路由 handler 注册表；routes.json 的 handler 通过名字引用
 	Handlers map[string]core.Handler
 	// Targets 路由 target 注册表（如 mvc:order/list）；routes.json 的 target 通过名字引用

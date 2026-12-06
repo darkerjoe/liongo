@@ -26,6 +26,9 @@ func applyAppConfig(opts *Options, app cfgpkg.AppConfig) error {
 	if opts.Addr == "" && app.Server.Addr != "" {
 		opts.Addr = app.Server.Addr
 	}
+	if opts.MaxBodySize == 0 && app.Server.MaxBodySize > 0 {
+		opts.MaxBodySize = app.Server.MaxBodySize
+	}
 	if err := applyDuration(&opts.ReadTimeout, app.Server.ReadTimeout, "app.server.read_timeout"); err != nil {
 		return err
 	}

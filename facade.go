@@ -15,12 +15,14 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 
 	"github.com/darkerjoe/liongo/core"
 	cfgpkg "github.com/darkerjoe/liongo/internal/config"
 	"github.com/darkerjoe/liongo/internal/db"
 	"github.com/darkerjoe/liongo/internal/db/condition"
+	fupload "github.com/darkerjoe/liongo/internal/filesystem/upload"
 	"github.com/darkerjoe/liongo/internal/logger"
 	notifierAlert "github.com/darkerjoe/liongo/internal/notifier/alert"
 	notifierQueue "github.com/darkerjoe/liongo/internal/notifier/queue"
@@ -42,6 +44,19 @@ func LoadConfig(dir string) (*core.Config, error) {
 // InitConfig 写入默认配置模板；force 为 false 时不覆盖已有文件。
 func InitConfig(dir string, force bool) error {
 	return cfgpkg.WriteTemplates(dir, force)
+}
+
+// NewFileSystem 选择并实例化文件系统驱动。
+func NewFileSystem(name string, config map[string]any) (core.FileSystem, error) {
+	return core.NewFileSystem(name, config)
+}
+
+// UploadOptions 文件上传配置。
+type UploadOptions = core.UploadOptions
+
+// SaveUpload 将 multipart 文件保存到 FileSystem。
+func SaveUpload(fs core.FileSystem, file *multipart.FileHeader, opts UploadOptions) (*core.FileInfo, error) {
+	return fupload.SaveUpload(fs, file, opts)
 }
 
 // ---------- 组件工厂转发

@@ -57,6 +57,7 @@ type AppConfig struct {
 // AppServer 应用/HTTP 服务配置。
 type AppServer struct {
 	Addr            string `json:"addr"`
+	MaxBodySize     int64  `json:"max_body_size"`
 	ReadTimeout     string `json:"read_timeout"`
 	WriteTimeout    string `json:"write_timeout"`
 	IdleTimeout     string `json:"idle_timeout"`
@@ -65,16 +66,17 @@ type AppServer struct {
 
 // AppComponents 组件实例名。
 type AppComponents struct {
-	Request  string `json:"request"`
-	Response string `json:"response"`
-	Router   string `json:"router"`
-	Logger   string `json:"logger"`
-	Lang     string `json:"lang"`
-	DB       string `json:"db"`
-	Cache    string `json:"cache"`
-	Session  string `json:"session"`
-	Validate string `json:"validate"`
-	Notifier string `json:"notifier"`
+	Request    string `json:"request"`
+	Response   string `json:"response"`
+	Router     string `json:"router"`
+	Logger     string `json:"logger"`
+	Lang       string `json:"lang"`
+	DB         string `json:"db"`
+	Cache      string `json:"cache"`
+	Session    string `json:"session"`
+	Validate   string `json:"validate"`
+	Notifier   string `json:"notifier"`
+	FileSystem string `json:"filesystem"`
 }
 
 var componentFiles = []string{
@@ -88,6 +90,7 @@ var componentFiles = []string{
 	"session",
 	"validate",
 	"notifier",
+	"filesystem",
 }
 
 // Load 读取配置目录并返回合并后的配置。

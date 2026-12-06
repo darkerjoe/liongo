@@ -3,6 +3,7 @@ package liongo
 import (
 	"context"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
@@ -14,6 +15,50 @@ type fakeNotifier struct{}
 func (fakeNotifier) Channel() string { return "fake-test" }
 func (fakeNotifier) Send(context.Context, core.Message) error {
 	return nil
+}
+
+func TestRuntimeFileSystem(t *testing.T) {
+	oldBodySize := request.MaxBodySize
+	defer request.SetMaxBodySize(oldBodySize)
+
+	root := t.TempDir()
+	storage := filepath.Join(root, "storage")
+	writeProjectConfig(t, root, "app.json", `{
+		"server":{"max_body_size": 20971520},
+		"components":{"filesystem":"default"}
+	}`)
+	writeProjectConfig(t, root, "filesystem.json", `{"default":{
+		"driver":"local",
+		"root":"`+filepath.ToSlash(storage)+`",
+		"base_url":"/files",
+		"public":true
+	}}`)
+
+	table := NewRouteTable()
+	table.Route(core.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(core.Request, core.Response) {}})
+	if err := table.Builder(); err != nil {
+		t.Fatal(err)
+	}
+	rt, err := Bootstrap(Options{RootDir: root, Table: table})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Close()
+
+	fs, err := rt.FileSystem("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fs.WriteFile("hello.txt", []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	data, err := fs.ReadFile("hello.txt")
+	if err != nil || string(data) != "hello" {
+		t.Fatalf("data = %q, err = %v", data, err)
+	}
+	if app := rt.App(); app.opts.MaxBodySize != 20971520 {
+		t.Fatalf("max body = %d", app.opts.MaxBodySize)
+	}
 }
 
 func TestRuntimeLazyComponents(t *testing.T) {

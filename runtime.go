@@ -19,6 +19,7 @@ import (
 
 	"github.com/darkerjoe/liongo/core"
 	cfgpkg "github.com/darkerjoe/liongo/internal/config"
+	requestdriver "github.com/darkerjoe/liongo/internal/request"
 )
 
 // Runtime 配置 + 组件容器；P0 只懒加载 logger/lang。
@@ -36,6 +37,7 @@ type Runtime struct {
 	caches       map[string]core.Cache
 	validates    map[string]core.Validate
 	notifiers    map[string]core.Notifier
+	filesystems  map[string]core.FileSystem
 	closed       bool
 }
 
@@ -70,6 +72,7 @@ func Bootstrap(opts Options) (*Runtime, error) {
 		caches:        make(map[string]core.Cache),
 		validates:     make(map[string]core.Validate),
 		notifiers:     make(map[string]core.Notifier),
+		filesystems:   make(map[string]core.FileSystem),
 	}
 	if opts.Logger == nil {
 		opts.Logger, err = runtime.resolveLogger("")
@@ -86,6 +89,9 @@ func Bootstrap(opts Options) (*Runtime, error) {
 
 	if err := opts.normalize(); err != nil {
 		return nil, err
+	}
+	if opts.MaxBodySize > 0 {
+		requestdriver.SetMaxBodySize(opts.MaxBodySize)
 	}
 	runtime.opts = opts
 
@@ -272,6 +278,46 @@ func (r *Runtime) Validate(name string) (core.Validate, error) {
 	}
 	r.validates[name] = validator
 	return validator, nil
+}
+
+// FileSystem 按名称获取文件系统；name 为空时使用 app.components.filesystem。
+func (r *Runtime) FileSystem(name string) (core.FileSystem, error) {
+	if r.opts.FileSystem != nil {
+		return r.opts.FileSystem, nil
+	}
+	if name == "" {
+		name = defaultComponent(r.appComponents.FileSystem)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if filesystem, ok := r.filesystems[name]; ok {
+		return filesystem, nil
+	}
+	cfg, driver, err := r.componentConfig("filesystem", name)
+	if err != nil {
+		return nil, err
+	}
+	if cfg == nil {
+		return nil, fmt.Errorf("config: filesystem.%s is not configured", name)
+	}
+	filesystem, err := core.NewFileSystem(driver, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("config: filesystem.%s: %w", name, err)
+	}
+	if limiter, ok := filesystem.(core.UploadLimiter); ok && limiter.MaxUploadSize() > 0 {
+		bodyMax := r.opts.MaxBodySize
+		if bodyMax == 0 {
+			bodyMax = requestdriver.MaxBodySize
+		}
+		if bodyMax < limiter.MaxUploadSize()+(1<<20) {
+			return nil, fmt.Errorf(
+				"config: filesystem.%s max_upload_size %d exceeds server.max_body_size %d (need at least +1MB)",
+				name, limiter.MaxUploadSize(), bodyMax,
+			)
+		}
+	}
+	r.filesystems[name] = filesystem
+	return filesystem, nil
 }
 
 // Notifier 按名称获取通知渠道；name 为空时使用 app.components.notifier。

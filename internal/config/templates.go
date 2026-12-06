@@ -26,6 +26,7 @@ var defaultTemplates = []templateFile{
 	{name: "app.json", body: `{
   "server": {
     "addr": ":8080",
+    "max_body_size": 20971520,
     "read_timeout": "5s",
     "write_timeout": "10s",
     "idle_timeout": "60s",
@@ -39,7 +40,8 @@ var defaultTemplates = []templateFile{
     "db": "default",
     "cache": "default",
     "session": "default",
-    "validate": "default"
+    "validate": "default",
+    "filesystem": "default"
   }
 }
 `},
@@ -98,6 +100,28 @@ var defaultTemplates = []templateFile{
     "driver": "default",
     "locale": "en",
     "lang": "default"
+  }
+}
+`},
+	{name: "filesystem.json", body: `{
+  "default": {
+    "driver": "local",
+    "root": "./storage",
+    "base_url": "/storage",
+    "public": true,
+    "perm": "0755",
+    "max_upload_size": 10485760,
+    "follow_symlinks": false,
+    "upload": {
+      "dir": "uploads",
+      "max_size": 10485760,
+      "naming": "{date:2006/01/02}/{uuid}{ext}",
+      "allowed_ext": [],
+      "allowed_mime": [],
+      "overwrite": false,
+      "preserve_original": true,
+      "timezone": "Local"
+    }
   }
 }
 `},
