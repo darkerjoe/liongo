@@ -14,7 +14,6 @@ package liongo
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"strings"
 	"sync"
 
@@ -92,13 +91,6 @@ func Bootstrap(opts Options) (*Runtime, error) {
 
 	app := &App{opts: opts, runtime: runtime}
 	app.handler = app.build()
-	app.srv = &http.Server{
-		Addr:         opts.Addr,
-		Handler:      app.handler,
-		ReadTimeout:  opts.ReadTimeout,
-		WriteTimeout: opts.WriteTimeout,
-		IdleTimeout:  opts.IdleTimeout,
-	}
 	runtime.app = app
 	return runtime, nil
 }

@@ -17,7 +17,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"runtime/debug"
 	"strconv"
@@ -49,7 +48,7 @@ type Options struct {
 	Addr string
 	// Table 进程级路由表；有 routes.json 时可省略
 	Table *RouteTable
-	// RequestName 请求组件名, 默认 "api"
+	// RequestName API 入口的 request driver；空="api"；CLI 入口固定 "cli"
 	RequestName string
 	// ResponseName 响应组件名, 默认 "text"
 	ResponseName string
@@ -114,7 +113,6 @@ func requestLocale(r *http.Request) string {
 type App struct {
 	opts    Options
 	handler http.Handler
-	srv     *http.Server
 	runtime *Runtime
 }
 
@@ -132,47 +130,34 @@ func (a *App) Handler() http.Handler {
 	return a.handler
 }
 
-// Run 监听并在 ctx 取消后优雅退出
+// Run 兼容旧入口；等价于 app.API().Run(ctx)。
 func (a *App) Run(ctx context.Context) error {
-	defer func() { _ = a.Close() }()
-
-	ln, err := net.Listen("tcp", a.opts.Addr)
-	if err != nil {
-		return fmt.Errorf("liongo: listen %s: %w", a.opts.Addr, err)
-	}
-
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- a.srv.Serve(ln)
-	}()
-
-	select {
-	case err := <-errCh:
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
-		}
-		return err
-	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), a.opts.ShutdownTimeout)
-		defer cancel()
-		if err := a.srv.Shutdown(shutdownCtx); err != nil {
-			return fmt.Errorf("liongo: shutdown: %w", err)
-		}
-		return nil
-	}
+	return a.API().Run(ctx)
 }
 
-// build 组装链路: recover( 应用中间件( serve ) )
+// build 组装默认入口链路: recover( 应用中间件( serve ) )
 func (a *App) build() http.Handler {
-	var h http.Handler = http.HandlerFunc(a.serve)
+	return a.handlerFor(a.opts.RequestName)
+}
+
+// handlerFor 为指定 request driver 组装链路。
+func (a *App) handlerFor(requestName string) http.Handler {
+	var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.serveFor(requestName, w, r)
+	})
 	for i := len(a.opts.Middleware) - 1; i >= 0; i-- {
 		h = a.opts.Middleware[i](h)
 	}
 	return a.recover(h)
 }
 
-// serve 单次请求主流程
+// serve 单次请求主流程（默认 request driver）
 func (a *App) serve(w http.ResponseWriter, r *http.Request) {
+	a.serveFor(a.opts.RequestName, w, r)
+}
+
+// serveFor 按指定 request driver 执行单次请求。
+func (a *App) serveFor(requestName string, w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 	// 无论走哪条失败分支, 都记录访问日志与指标
@@ -202,7 +187,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req, err := NewRequest(a.opts.RequestName, r, rec)
+	req, err := NewRequest(requestName, r, rec)
 	if err != nil {
 		a.fail(rec, r, http.StatusInternalServerError, err)
 		return

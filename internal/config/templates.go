@@ -32,7 +32,6 @@ var defaultTemplates = []templateFile{
     "shutdown_timeout": "10s"
   },
   "components": {
-    "request": "api",
     "response": "text",
     "router": "v0.0.1",
     "logger": "default",
