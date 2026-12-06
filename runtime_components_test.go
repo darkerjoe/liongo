@@ -1,0 +1,86 @@
+package liongo
+
+import (
+	"context"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/request"
+)
+
+type fakeNotifier struct{}
+
+func (fakeNotifier) Channel() string { return "fake-test" }
+func (fakeNotifier) Send(context.Context, core.Message) error {
+	return nil
+}
+
+func TestRuntimeLazyComponents(t *testing.T) {
+	core.RegisterNotifier("fake-test", func(map[string]any) (core.Notifier, error) {
+		return fakeNotifier{}, nil
+	})
+
+	root := t.TempDir()
+	writeProjectConfig(t, root, "app.json", `{
+		"components":{
+			"cache":"default","session":"default",
+			"validate":"default","notifier":"default","lang":"default"
+		}
+	}`)
+	writeProjectConfig(t, root, "cache.json", `{"default":{"driver":"smap","max_items":10}}`)
+	writeProjectConfig(t, root, "session.json", `{"default":{"driver":"memory","secret":"test-secret"}}`)
+	writeProjectConfig(t, root, "validate.json", `{"default":{"driver":"default","locale":"en","lang":"default"}}`)
+	writeProjectConfig(t, root, "lang.json", `{"default":{"driver":"texter"}}`)
+	writeProjectConfig(t, root, "notifier.json", `{"default":{"driver":"fake-test"}}`)
+
+	table := NewRouteTable()
+	table.Route(core.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(core.Request, core.Response) {}})
+	if err := table.Builder(); err != nil {
+		t.Fatal(err)
+	}
+
+	rt, err := Bootstrap(Options{RootDir: root, Table: table})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Close()
+
+	cache, err := rt.Cache("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache.Set("k", "v", 60)
+	if value, ok := cache.Get("k", nil); !ok || value != "v" {
+		t.Fatalf("cache value = %v, %v", value, ok)
+	}
+
+	req := request.NewApi(httptest.NewRecorder(), httptest.NewRequest("GET", "/en/app/demo/ping", nil))
+	session, err := rt.Session("", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session == nil {
+		t.Fatal("session is nil")
+	}
+
+	validator, err := rt.Validate("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := validator.Var("", "required"); len(errs["value"]) == 0 {
+		t.Fatalf("required should fail: %v", errs)
+	}
+
+	notifier, err := rt.Notifier("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if notifier.Channel() != "fake-test" {
+		t.Fatalf("channel = %s", notifier.Channel())
+	}
+
+	if _, err := rt.DB(""); err == nil {
+		t.Fatal("missing db config should error")
+	}
+}

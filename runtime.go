@@ -33,6 +33,10 @@ type Runtime struct {
 	loggers      map[string]core.Logger
 	ownedLoggers map[string]bool
 	langs        map[string]core.Lang
+	dbs          map[string]core.Db
+	caches       map[string]core.Cache
+	validates    map[string]core.Validate
+	notifiers    map[string]core.Notifier
 	closed       bool
 }
 
@@ -62,6 +66,10 @@ func Bootstrap(opts Options) (*Runtime, error) {
 		loggers:       make(map[string]core.Logger),
 		ownedLoggers:  make(map[string]bool),
 		langs:         make(map[string]core.Lang),
+		dbs:           make(map[string]core.Db),
+		caches:        make(map[string]core.Cache),
+		validates:     make(map[string]core.Validate),
+		notifiers:     make(map[string]core.Notifier),
 	}
 	if opts.Logger == nil {
 		opts.Logger, err = runtime.resolveLogger("")
@@ -122,12 +130,27 @@ func (r *Runtime) Close() error {
 	}
 	r.closed = true
 	var firstErr error
+	for _, db := range r.dbs {
+		if db == nil {
+			continue
+		}
+		if err := db.Close(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
 	for name, logger := range r.loggers {
 		if !r.ownedLoggers[name] || logger == nil {
 			continue
 		}
 		if err := logger.Close(); err != nil && firstErr == nil {
 			firstErr = err
+		}
+	}
+	for _, notifier := range r.notifiers {
+		if closer, ok := notifier.(interface{ Close() error }); ok {
+			if err := closer.Close(); err != nil && firstErr == nil {
+				firstErr = err
+			}
 		}
 	}
 	return firstErr
@@ -155,6 +178,132 @@ func (a *App) Close() error {
 		return nil
 	}
 	return a.runtime.Close()
+}
+
+// DB 按名称获取数据库；name 为空时使用 app.components.db。
+func (r *Runtime) DB(name string) (core.Db, error) {
+	if name == "" {
+		name = defaultComponent(r.appComponents.DB)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if db, ok := r.dbs[name]; ok {
+		return db, nil
+	}
+	cfg, driver, err := r.componentConfig("db", name)
+	if err != nil {
+		return nil, err
+	}
+	if cfg == nil {
+		return nil, fmt.Errorf("config: db.%s is not configured", name)
+	}
+	db, err := core.NewDb(driver, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("config: db.%s: %w", name, err)
+	}
+	r.dbs[name] = db
+	return db, nil
+}
+
+// Cache 按名称获取缓存；name 为空时使用 app.components.cache。
+func (r *Runtime) Cache(name string) (core.Cache, error) {
+	if name == "" {
+		name = defaultComponent(r.appComponents.Cache)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if cache, ok := r.caches[name]; ok {
+		return cache, nil
+	}
+	cfg, driver, err := r.componentConfig("cache", name)
+	if err != nil {
+		return nil, err
+	}
+	if cfg == nil {
+		return nil, fmt.Errorf("config: cache.%s is not configured", name)
+	}
+	cache, err := core.NewCache(driver, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("config: cache.%s: %w", name, err)
+	}
+	r.caches[name] = cache
+	return cache, nil
+}
+
+// Session 按请求创建会话；name 为空时使用 app.components.session。
+func (r *Runtime) Session(name string, req core.Request) (core.Session, error) {
+	if name == "" {
+		name = defaultComponent(r.appComponents.Session)
+	}
+	cfg, driver, err := r.componentConfig("session", name)
+	if err != nil {
+		return nil, err
+	}
+	if cfg == nil {
+		return nil, fmt.Errorf("config: session.%s is not configured", name)
+	}
+	session, err := core.NewSession(driver, req, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("config: session.%s: %w", name, err)
+	}
+	return session, nil
+}
+
+// Validate 按名称获取验证器；name 为空时使用 app.components.validate。
+func (r *Runtime) Validate(name string) (core.Validate, error) {
+	if name == "" {
+		name = defaultComponent(r.appComponents.Validate)
+	}
+	cfg, driver, err := r.componentConfig("validate", name)
+	if err != nil {
+		return nil, err
+	}
+	if cfg == nil {
+		return nil, fmt.Errorf("config: validate.%s is not configured", name)
+	}
+	if ref, ok := cfg["lang"].(string); ok && ref != "" {
+		lang, err := r.resolveLang(ref)
+		if err != nil {
+			return nil, err
+		}
+		cfg["lang"] = lang
+	}
+	validator, err := core.NewValidate(driver, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("config: validate.%s: %w", name, err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if existing, ok := r.validates[name]; ok {
+		return existing, nil
+	}
+	r.validates[name] = validator
+	return validator, nil
+}
+
+// Notifier 按名称获取通知渠道；name 为空时使用 app.components.notifier。
+func (r *Runtime) Notifier(name string) (core.Notifier, error) {
+	if name == "" {
+		name = defaultComponent(r.appComponents.Notifier)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if notifier, ok := r.notifiers[name]; ok {
+		return notifier, nil
+	}
+	cfg, driver, err := r.componentConfig("notifier", name)
+	if err != nil {
+		return nil, err
+	}
+	if cfg == nil {
+		return nil, fmt.Errorf("config: notifier.%s is not configured", name)
+	}
+	notifier, err := core.NewNotifier(driver, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("config: notifier.%s: %w", name, err)
+	}
+	r.notifiers[name] = notifier
+	return notifier, nil
 }
 
 func (r *Runtime) resolveLogger(name string) (core.Logger, error) {

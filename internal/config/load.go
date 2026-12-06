@@ -69,6 +69,7 @@ type AppComponents struct {
 	Cache    string `json:"cache"`
 	Session  string `json:"session"`
 	Validate string `json:"validate"`
+	Notifier string `json:"notifier"`
 }
 
 var componentFiles = []string{
