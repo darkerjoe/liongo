@@ -18,6 +18,7 @@ import (
 	"net/http"
 
 	"github.com/darkerjoe/liongo/core"
+	cfgpkg "github.com/darkerjoe/liongo/internal/config"
 	"github.com/darkerjoe/liongo/internal/db"
 	"github.com/darkerjoe/liongo/internal/db/condition"
 	"github.com/darkerjoe/liongo/internal/logger"
@@ -28,6 +29,15 @@ import (
 	"github.com/darkerjoe/liongo/internal/router"
 	"github.com/darkerjoe/liongo/internal/x/redisx"
 )
+
+// LoadConfig 读取配置目录；dir 为空时按当前目录的 configs 加载。
+func LoadConfig(dir string) (*core.Config, error) {
+	result, err := cfgpkg.Load(cfgpkg.Options{ConfigDir: dir})
+	if err != nil {
+		return nil, err
+	}
+	return result.Config, nil
+}
 
 // ---------- 组件工厂转发
 // NewRequest 选择并实例化请求组件

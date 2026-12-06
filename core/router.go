@@ -19,6 +19,8 @@ type RouteArgs struct {
 	Addr    string
 	Method  string
 	Handler Handler
+	// Options 可选的路由约束/扩展配置
+	Options *RouteOptions
 }
 
 // Router 路由器接口

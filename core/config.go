@@ -17,8 +17,7 @@ import (
 	"github.com/darkerjoe/liongo/internal/x/maps"
 )
 
-// Config 配置容器
-// Deprecated: 框架内部未使用, 保留仅为兼容; 新代码请直接使用 map[string]any 或各驱动的配置结构体
+// Config 配置容器；集中配置加载后由 core.Config 承载合并结果。
 type Config struct {
 	opts map[string]any
 }

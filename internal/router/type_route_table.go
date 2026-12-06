@@ -23,30 +23,71 @@ import (
 // 启动时注册规则并调用 Builder() 构建一次, 之后只读;
 // 每条请求用 NewRouterWithTable 生成轻量视图, 无需重建路由树
 type RouteTable struct {
-	mu    sync.RWMutex
-	root  *node
-	rules []*Rule
-	built bool
-	cache *cache
+	mu       sync.RWMutex
+	root     *node
+	rules    []*Rule
+	handlers map[string]core.Handler
+	built    bool
+	cache    *cache
 }
 
 // NewRouteTable 架构函数
 func NewRouteTable() *RouteTable {
 	return &RouteTable{
-		root:  &node{handlers: make(map[string]core.Handler)},
-		cache: NewCache(),
+		root:     &node{handlers: make(map[string]core.Handler)},
+		handlers: make(map[string]core.Handler),
+		cache:    NewCache(),
 	}
+}
+
+// RegisterHandler 注册命名 handler，供 routes.json / AddRoute 使用。
+func (t *RouteTable) RegisterHandler(name string, handler core.Handler) *RouteTable {
+	if strings.TrimSpace(name) == "" {
+		panic("router: handler name cannot be empty")
+	}
+	if handler == nil {
+		panic("router: handler cannot be nil")
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if _, exists := t.handlers[name]; exists {
+		panic("router: handler already registered: " + name)
+	}
+	t.handlers[name] = handler
+	return t
+}
+
+// LookupHandler 查找命名 handler。
+func (t *RouteTable) LookupHandler(name string) (core.Handler, bool) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	handler, ok := t.handlers[name]
+	return handler, ok
 }
 
 // Route 添加路由
 func (t *RouteTable) Route(rule core.RouteArgs) *RouteTable {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.addRuleLocked(rule.Pattern, rule.Method, rule.Handler, rule.Options)
+	return t
+}
+
+// AddRoute 添加带扩展配置的路由。
+func (t *RouteTable) AddRoute(pattern, method string, handler core.Handler, opts *core.RouteOptions) *RouteTable {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.addRuleLocked(pattern, method, handler, opts)
+	return t
+}
+
+func (t *RouteTable) addRuleLocked(pattern, method string, handler core.Handler, opts *core.RouteOptions) {
 	if t.built {
 		panic("router: cannot add route after Builder()")
 	}
-	t.rules = append(t.rules, NewRule(rule.Method, rule.Pattern, rule.Handler))
-	return t
+	rule := NewRule(method, pattern, handler)
+	rule.applyOptions(opts)
+	t.rules = append(t.rules, rule)
 }
 
 // Group 添加组别路由
@@ -57,6 +98,7 @@ func (t *RouteTable) Group(name string, rules ...core.RouteArgs) *RouteTable {
 			Pattern: name + strings.Trim(rule.Pattern, "/"),
 			Method:  rule.Method,
 			Handler: rule.Handler,
+			Options: rule.Options,
 		})
 	}
 	return t

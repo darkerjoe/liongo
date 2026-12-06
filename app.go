@@ -29,9 +29,17 @@ import (
 
 // Options 应用装配参数
 type Options struct {
+	// RootDir 项目根目录；空=LIONGO_ROOT 或当前工作目录
+	RootDir string
+	// ConfigDir 配置目录；相对 RootDir；空=<RootDir>/configs；"-"=禁用
+	ConfigDir string
+	// Config 预加载配置；非空时忽略 ConfigDir
+	Config *core.Config
+	// Handlers 路由 handler 注册表；routes.json 通过名字引用
+	Handlers map[string]core.Handler
 	// Addr 监听地址, 默认 ":8080"
 	Addr string
-	// Table 进程级路由表, 必填且必须已 Builder
+	// Table 进程级路由表；有 routes.json 时可省略
 	Table *RouteTable
 	// RequestName 请求组件名, 默认 "api"
 	RequestName string
@@ -83,11 +91,6 @@ func (o *Options) normalize() error {
 	if o.ShutdownTimeout <= 0 {
 		o.ShutdownTimeout = 10 * time.Second
 	}
-	if o.Lang == nil {
-		if lang, err := core.NewLang("texter", nil); err == nil {
-			o.Lang = lang
-		}
-	}
 	return nil
 }
 
@@ -104,24 +107,16 @@ type App struct {
 	opts    Options
 	handler http.Handler
 	srv     *http.Server
+	runtime *Runtime
 }
 
-// New 创建应用
+// New 创建应用；配置加载/根目录解析见 Bootstrap。
 func New(opts Options) (*App, error) {
-	if err := opts.normalize(); err != nil {
+	runtime, err := Bootstrap(opts)
+	if err != nil {
 		return nil, err
 	}
-	app := &App{opts: opts}
-	app.handler = app.build()
-
-	app.srv = &http.Server{
-		Addr:         opts.Addr,
-		Handler:      app.handler,
-		ReadTimeout:  opts.ReadTimeout,
-		WriteTimeout: opts.WriteTimeout,
-		IdleTimeout:  opts.IdleTimeout,
-	}
-	return app, nil
+	return runtime.App(), nil
 }
 
 // Handler 返回 http.Handler, 可交给使用方自己的 http.Server
@@ -131,6 +126,8 @@ func (a *App) Handler() http.Handler {
 
 // Run 监听并在 ctx 取消后优雅退出
 func (a *App) Run(ctx context.Context) error {
+	defer func() { _ = a.Close() }()
+
 	ln, err := net.Listen("tcp", a.opts.Addr)
 	if err != nil {
 		return fmt.Errorf("liongo: listen %s: %w", a.opts.Addr, err)

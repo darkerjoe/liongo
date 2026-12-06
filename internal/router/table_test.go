@@ -56,6 +56,27 @@ func TestRouteTableSharedAcrossRequests(t *testing.T) {
 	}
 }
 
+func TestAddRouteWithOptions(t *testing.T) {
+	tb := NewRouteTable()
+	tb.RegisterHandler("x", noopHandler)
+	tb.AddRoute("/x", "GET", noopHandler, &core.RouteOptions{Ext: []string{"json"}})
+	if err := tb.Builder(); err != nil {
+		t.Fatal(err)
+	}
+
+	req := request.NewApi(httptest.NewRecorder(), httptest.NewRequest("GET", "/en/order/detail/x.json", nil))
+	rt := NewRouterWithTable(tb, req)
+	if _, _, ok := rt.Dispatch(); !ok {
+		t.Fatal("x.json should match")
+	}
+
+	req = request.NewApi(httptest.NewRecorder(), httptest.NewRequest("GET", "/en/order/detail/x", nil))
+	rt = NewRouterWithTable(tb, req)
+	if _, _, ok := rt.Dispatch(); ok {
+		t.Fatal("x should not match ext=json")
+	}
+}
+
 func TestRouteTableBuilderIdempotent(t *testing.T) {
 	tb := newTestTable(t)
 	if err := tb.Builder(); err != nil {

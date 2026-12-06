@@ -57,6 +57,31 @@ func NewRule(method, pattern string, handler core.Handler) *Rule {
 	}
 }
 
+// applyOptions 应用路由扩展配置。
+func (r *Rule) applyOptions(opts *core.RouteOptions) {
+	if opts == nil {
+		return
+	}
+	r.id = opts.ID
+	r.ext = opts.Ext
+	r.denyExt = opts.DenyExt
+	r.domain = opts.Domain
+	r.https = opts.HTTPS
+	r.ajax = opts.Ajax
+	r.pjax = opts.Pjax
+	r.json = opts.JSON
+	r.header = opts.Header
+	r.def = opts.Default
+	r.append = opts.Append
+	r.cache = opts.Cache
+	if len(opts.Regex) > 0 {
+		r.regex = make(map[string]*regexp.Regexp, len(opts.Regex))
+		for key, pattern := range opts.Regex {
+			r.regex[key] = regexp.MustCompile(pattern)
+		}
+	}
+}
+
 // validator 验证器方法
 func (r *Rule) validator(router *Router) bool {
 	request := router.request
