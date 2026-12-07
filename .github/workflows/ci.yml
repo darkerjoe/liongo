@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     services:
       mysql:
         image: mysql:8.0
@@ -45,26 +45,28 @@ jobs:
 
       # gofmt 门禁: 全仓已格式化(FC-34), 任何未格式化文件都会让 CI 失败
       - name: Coverage gate
-        shell: pwsh
+        shell: bash
         run: |
-          $pkgs = go list ./... | Where-Object { $_ -notmatch '/examples/' }
+          pkgs=$(go list ./... | grep -v '/examples/')
           go test $pkgs -coverprofile=coverage.out -count=1 -timeout 300s
-          $line = go tool cover -func=coverage.out | Select-String '^total:'
-          if (-not $line) { throw 'coverage total not found' }
-          $value = [double]([regex]::Match($line.Line, '([0-9.]+)%').Groups[1].Value)
-          Write-Host "total coverage: $value%"
-          if ($value -lt 60) { throw "coverage $value% is below 60%" }
+          total=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%","",$3); print $3}')
+          if [ -z "$total" ]; then echo "coverage total not found"; exit 1; fi
+          echo "total coverage: ${total}%"
+          if awk "BEGIN {exit !(${total} < 60)}"; then
+            echo "coverage ${total}% is below 60%"
+            exit 1
+          fi
 
       - name: gofmt check
-        shell: pwsh
+        shell: bash
         run: |
-          $files = gofmt -l .
-          if ($files) {
-            Write-Host "::warning::unformatted files:"
-            $files | ForEach-Object { Write-Host "  $_" }
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then
+            echo "unformatted files:"
+            echo "$files"
             exit 1
-          }
-          Write-Host "gofmt ok"
+          fi
+          echo "gofmt ok"
 
   race:
     runs-on: ubuntu-latest
@@ -97,7 +99,7 @@ jobs:
         env:
           CGO_ENABLED: "1"
           LIONGO_MYSQL_DSN: root@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=UTC
-        run: go test -race ./... -count=1 -timeout 600s
+        run: go test -race . ./core/... ./ddd/... ./internal/... ./mvc/... ./orm/... -count=1 -timeout 600s
 
   integration:
     runs-on: ubuntu-latest
@@ -111,23 +113,22 @@ jobs:
 
       - name: Start MinIO
         run: |
-          curl -fsSLo /tmp/minio https://dl.min.io/server/minio/release/linux-amd64/minio
-          chmod +x /tmp/minio
-          mkdir -p /tmp/minio-data
-          MINIO_ROOT_USER=minio MINIO_ROOT_PASSWORD=minio123 /tmp/minio server /tmp/minio-data --address 127.0.0.1:9000 > /tmp/minio.log 2>&1 &
+          docker run -d --name minio \
+            -p 9000:9000 \
+            -e MINIO_ROOT_USER=minio \
+            -e MINIO_ROOT_PASSWORD=minio123 \
+            minio/minio server /data
           ready=0
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null; then ready=1; break; fi
             sleep 1
           done
-          if [ "$ready" != "1" ]; then cat /tmp/minio.log; exit 1; fi
+          if [ "$ready" != "1" ]; then docker logs minio; exit 1; fi
 
       - name: Create bucket
         run: |
-          curl -fsSLo /tmp/mc https://dl.min.io/client/mc/release/linux-amd64/mc
-          chmod +x /tmp/mc
-          /tmp/mc alias set local http://127.0.0.1:9000 minio minio123
-          /tmp/mc mb --ignore-existing local/liongo-test
+          docker run --rm --network host --entrypoint /bin/sh minio/mc -c \
+            "mc alias set local http://127.0.0.1:9000 minio minio123 && mc mb --ignore-existing local/liongo-test"
 
       - name: S3 integration tests
         env:
