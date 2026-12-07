@@ -2,6 +2,8 @@ package s3
 
 import (
 	"context"
+	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -210,6 +212,7 @@ func TestChunkedManagerNative(t *testing.T) {
 		Naming:    "{uuid}{ext}",
 		TotalSize: int64(len(data)),
 		ChunkSize: 4,
+		SHA256:    fmt.Sprintf("%x", sha256.Sum256(data)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -235,6 +238,47 @@ func TestChunkedManagerNative(t *testing.T) {
 	got, err := fs.ReadFile(keys[0])
 	if err != nil || string(got) != string(data) {
 		t.Fatalf("data = %q, err = %v", got, err)
+	}
+}
+
+func TestChunkedManagerNativeSHA256Mismatch(t *testing.T) {
+	fs, _, server := newTestS3(t)
+	defer server.Close()
+	manager, err := upload.NewManager(fs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := []byte("actual data")
+	invalidHash := fmt.Sprintf("%x", sha256.Sum256([]byte("different data")))
+	session, err := manager.Init(context.Background(), core.InitUpload{
+		Dir:       "media",
+		Filename:  "bad.txt",
+		Naming:    "{uuid}{ext}",
+		TotalSize: int64(len(data)),
+		ChunkSize: 4,
+		SHA256:    invalidHash,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index := 0; index < session.TotalChunks; index++ {
+		start := index * 4
+		end := start + 4
+		if end > len(data) {
+			end = len(data)
+		}
+		chunk := data[start:end]
+		if err := manager.PutChunk(context.Background(), session.ID, index, strings.NewReader(string(chunk)), int64(len(chunk)), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := manager.Complete(context.Background(), session.ID); !errors.Is(err, core.ErrChunkMismatch) {
+		t.Fatalf("complete err = %v", err)
+	}
+	if entries, err := fs.ReadDir("media"); err != nil {
+		t.Fatal(err)
+	} else if len(entries) != 0 {
+		t.Fatalf("mismatched object was not removed: %v", entries)
 	}
 }
 

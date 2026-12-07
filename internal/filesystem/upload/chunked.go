@@ -354,6 +354,18 @@ func (m *Manager) Complete(ctx context.Context, id string) (*core.FileInfo, erro
 		if err != nil {
 			return nil, err
 		}
+		if meta.SHA256 != "" {
+			actual, err := m.hashObject(ctx, meta.FinalKey)
+			if err != nil {
+				return nil, err
+			}
+			if !strings.EqualFold(meta.SHA256, actual) {
+				if removeErr := m.fs.Remove(meta.FinalKey); removeErr != nil {
+					return nil, fmt.Errorf("%w: remove object: %v", core.ErrChunkMismatch, removeErr)
+				}
+				return nil, core.ErrChunkMismatch
+			}
+		}
 		info.Metadata = map[string]string{"original_name": meta.Filename}
 		for k, v := range meta.Metadata {
 			info.Metadata[k] = v
@@ -493,6 +505,22 @@ func (m *Manager) Cleanup(ctx context.Context) (int, error) {
 		}
 	}
 	return removed, nil
+}
+
+func (m *Manager) hashObject(ctx context.Context, key string) (string, error) {
+	file, err := m.fs.Open(key)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
+		return "", err
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
 func (m *Manager) loadMeta(id string) (sessionMeta, error) {
