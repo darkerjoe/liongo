@@ -15,10 +15,12 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"image/color"
 	"image/gif"
 	"image/jpeg"
 	"image/png"
 	"io"
+	"math"
 	"path"
 	"strings"
 
@@ -32,16 +34,46 @@ type Options struct {
 	Overwrite bool
 }
 
-// Decode 解码图片并返回格式。
-func Decode(r io.Reader) (image.Image, string, error) {
-	img, format, err := image.Decode(r)
-	if err != nil {
-		return nil, "", fmt.Errorf("image: decode: %w", err)
-	}
-	return img, format, nil
+// Codec 可选图片编解码器；用于 WebP/AVIF 等标准库不支持的格式。
+type Codec struct {
+	Decode      func(io.Reader) (image.Image, error)
+	Encode      func(io.Writer, image.Image, Options) error
+	ContentType string
 }
 
-// Resize 最近邻缩放；宽高必须大于 0。
+var codecs = make(map[string]Codec)
+
+// RegisterCodec 注册图片编解码器；format 使用小写扩展名。
+func RegisterCodec(format string, codec Codec) {
+	format = strings.ToLower(strings.TrimPrefix(format, "."))
+	if format == "" || codec.Encode == nil {
+		return
+	}
+	codecs[format] = codec
+}
+
+// Decode 解码图片并返回格式；先使用标准库，再尝试注册的 codec。
+func Decode(r io.Reader) (image.Image, string, error) {
+	data, readErr := io.ReadAll(r)
+	if readErr != nil {
+		return nil, "", fmt.Errorf("image: decode: %w", readErr)
+	}
+	img, format, err := image.Decode(bytes.NewReader(data))
+	if err == nil {
+		return img, format, nil
+	}
+	for name, codec := range codecs {
+		if codec.Decode == nil {
+			continue
+		}
+		if decoded, decodeErr := codec.Decode(bytes.NewReader(data)); decodeErr == nil {
+			return decoded, name, nil
+		}
+	}
+	return nil, "", fmt.Errorf("image: decode: %w", err)
+}
+
+// Resize 高质量缩放：缩小使用区域平均，放大使用双线性插值。
 func Resize(src image.Image, width, height int) (image.Image, error) {
 	if width <= 0 || height <= 0 || width > 20000 || height > 20000 {
 		return nil, fmt.Errorf("image: invalid size %dx%d", width, height)
@@ -53,14 +85,96 @@ func Resize(src image.Image, width, height int) (image.Image, error) {
 		return nil, fmt.Errorf("image: empty source")
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, width, height))
-	for y := 0; y < height; y++ {
-		srcY := bounds.Min.Y + y*srcHeight/height
-		for x := 0; x < width; x++ {
-			srcX := bounds.Min.X + x*srcWidth/width
-			dst.Set(x, y, src.At(srcX, srcY))
-		}
+	if width <= srcWidth || height <= srcHeight {
+		resizeBox(src, dst, bounds, width, height)
+	} else {
+		resizeBilinear(src, dst, bounds, width, height)
 	}
 	return dst, nil
+}
+
+func resizeBox(src image.Image, dst *image.RGBA, bounds image.Rectangle, width, height int) {
+	srcWidth := bounds.Dx()
+	srcHeight := bounds.Dy()
+	for y := 0; y < height; y++ {
+		y0 := bounds.Min.Y + y*srcHeight/height
+		y1 := bounds.Min.Y + (y+1)*srcHeight/height
+		if y1 <= y0 {
+			y1 = y0 + 1
+		}
+		for x := 0; x < width; x++ {
+			x0 := bounds.Min.X + x*srcWidth/width
+			x1 := bounds.Min.X + (x+1)*srcWidth/width
+			if x1 <= x0 {
+				x1 = x0 + 1
+			}
+			var r, g, b, a uint64
+			var count uint64
+			for sy := y0; sy < y1 && sy < bounds.Max.Y; sy++ {
+				for sx := x0; sx < x1 && sx < bounds.Max.X; sx++ {
+					cr, cg, cb, ca := src.At(sx, sy).RGBA()
+					r += uint64(cr)
+					g += uint64(cg)
+					b += uint64(cb)
+					a += uint64(ca)
+					count++
+				}
+			}
+			if count == 0 {
+				continue
+			}
+			dst.Set(x, y, color.RGBA64{
+				R: uint16(r / count), G: uint16(g / count),
+				B: uint16(b / count), A: uint16(a / count),
+			})
+		}
+	}
+}
+
+func resizeBilinear(src image.Image, dst *image.RGBA, bounds image.Rectangle, width, height int) {
+	srcWidth := bounds.Dx()
+	srcHeight := bounds.Dy()
+	for y := 0; y < height; y++ {
+		sy := (float64(y)+0.5)*float64(srcHeight)/float64(height) - 0.5 + float64(bounds.Min.Y)
+		y0 := int(math.Floor(sy))
+		y1 := y0 + 1
+		wy := sy - float64(y0)
+		y0 = clamp(y0, bounds.Min.Y, bounds.Max.Y-1)
+		y1 = clamp(y1, bounds.Min.Y, bounds.Max.Y-1)
+		for x := 0; x < width; x++ {
+			sx := (float64(x)+0.5)*float64(srcWidth)/float64(width) - 0.5 + float64(bounds.Min.X)
+			x0 := int(math.Floor(sx))
+			x1 := x0 + 1
+			wx := sx - float64(x0)
+			x0 = clamp(x0, bounds.Min.X, bounds.Max.X-1)
+			x1 = clamp(x1, bounds.Min.X, bounds.Max.X-1)
+			r00, g00, b00, a00 := src.At(x0, y0).RGBA()
+			r10, g10, b10, a10 := src.At(x1, y0).RGBA()
+			r01, g01, b01, a01 := src.At(x0, y1).RGBA()
+			r11, g11, b11, a11 := src.At(x1, y1).RGBA()
+			lerp := func(v00, v10, v01, v11 uint32) uint16 {
+				top := float64(v00)*(1-wx) + float64(v10)*wx
+				bottom := float64(v01)*(1-wx) + float64(v11)*wx
+				return uint16(top*(1-wy) + bottom*wy)
+			}
+			dst.Set(x, y, color.RGBA64{
+				R: lerp(r00, r10, r01, r11),
+				G: lerp(g00, g10, g01, g11),
+				B: lerp(b00, b10, b01, b11),
+				A: lerp(a00, a10, a01, a11),
+			})
+		}
+	}
+}
+
+func clamp(value, min, max int) int {
+	if value < min {
+		return min
+	}
+	if value > max {
+		return max
+	}
+	return value
 }
 
 // ResizeFile 读取 src，缩放后写入 dst。
@@ -158,7 +272,17 @@ func Save(fs core.FileSystem, dst string, img image.Image, opts Options) (*core.
 		}
 		contentType = "image/gif"
 	default:
-		return nil, fmt.Errorf("image: unsupported format %q", format)
+		codec, ok := codecs[format]
+		if !ok || codec.Encode == nil {
+			return nil, fmt.Errorf("image: unsupported format %q (register a codec first)", format)
+		}
+		if err := codec.Encode(&buffer, img, opts); err != nil {
+			return nil, err
+		}
+		contentType = codec.ContentType
+		if contentType == "" {
+			contentType = "application/octet-stream"
+		}
 	}
 	return fs.Put(dst, &buffer,
 		core.WithOverwriteIf(opts.Overwrite),

@@ -34,6 +34,7 @@ import (
 // Manager 基于 FileSystem 的切片上传管理器。
 type Manager struct {
 	fs       core.FileSystem
+	native   core.MultipartFileSystem
 	cfg      core.ChunkedConfig
 	defaults core.UploadDefaults
 	now      func() time.Time
@@ -50,6 +51,9 @@ type sessionMeta struct {
 	SHA256      string            `json:"sha256,omitempty"`
 	Metadata    map[string]string `json:"metadata,omitempty"`
 	Overwrite   bool              `json:"overwrite"`
+	Native      bool              `json:"native,omitempty"`
+	MultipartID string            `json:"multipart_id,omitempty"`
+	FinalKey    string            `json:"final_key,omitempty"`
 	CreatedAt   time.Time         `json:"created_at"`
 	ExpiresAt   time.Time         `json:"expires_at"`
 }
@@ -104,7 +108,8 @@ func NewManagerWithConfig(fs core.FileSystem, cfg core.ChunkedConfig, defaults c
 	if defaults.Naming == "" {
 		defaults.Naming = "{date:2006/01/02}/{uuid}{ext}"
 	}
-	return &Manager{fs: fs, cfg: cfg, defaults: defaults, now: time.Now}, nil
+	native, _ := fs.(core.MultipartFileSystem)
+	return &Manager{fs: fs, native: native, cfg: cfg, defaults: defaults, now: time.Now}, nil
 }
 
 func (m *Manager) Init(ctx context.Context, req core.InitUpload) (*core.UploadSession, error) {
@@ -141,6 +146,38 @@ func (m *Manager) Init(ctx context.Context, req core.InitUpload) (*core.UploadSe
 	}
 	id := uuid.NewString()
 	now := m.now()
+	native := m.native != nil && !strings.Contains(req.Naming, "{hash")
+	finalKey := ""
+	multipartID := ""
+	if native {
+		ext := strings.TrimPrefix(strings.ToLower(path.Ext(req.Filename)), ".")
+		name, err := renderName(req.Naming, namingData{
+			Filename: req.Filename,
+			Ext:      ext,
+			Timezone: m.defaults.Timezone,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if !isValidPath(name) {
+			return nil, core.ErrInvalidPath
+		}
+		finalKey = path.Join(req.Dir, name)
+		if !isValidPath(finalKey) {
+			return nil, core.ErrInvalidPath
+		}
+		if !req.Overwrite {
+			if exists, err := m.fs.Exists(finalKey); err != nil {
+				return nil, err
+			} else if exists {
+				return nil, core.ErrExist
+			}
+		}
+		multipartID, err = m.native.InitMultipart(ctx, finalKey)
+		if err != nil {
+			return nil, err
+		}
+	}
 	meta := sessionMeta{
 		ID:          id,
 		Dir:         req.Dir,
@@ -152,10 +189,16 @@ func (m *Manager) Init(ctx context.Context, req core.InitUpload) (*core.UploadSe
 		SHA256:      strings.ToLower(req.SHA256),
 		Metadata:    req.Metadata,
 		Overwrite:   req.Overwrite,
+		Native:      native,
+		MultipartID: multipartID,
+		FinalKey:    finalKey,
 		CreatedAt:   now,
 		ExpiresAt:   now.Add(m.cfg.SessionTTL),
 	}
 	if err := m.saveMeta(meta); err != nil {
+		if meta.Native {
+			_ = m.native.AbortMultipart(ctx, meta.MultipartID, meta.FinalKey)
+		}
 		return nil, err
 	}
 	return &core.UploadSession{
@@ -194,6 +237,24 @@ func (m *Manager) PutChunk(ctx context.Context, id string, index int, r io.Reade
 		return core.ErrInvalidPath
 	}
 
+	if meta.Native {
+		data, err := io.ReadAll(io.LimitReader(r, expected+1))
+		if err != nil {
+			return err
+		}
+		if int64(len(data)) != expected {
+			return fmt.Errorf("filesystem upload: chunk %d size %d, want %d", index, len(data), expected)
+		}
+		if checksum != "" {
+			sum := sha256.Sum256(data)
+			if !strings.EqualFold(checksum, hex.EncodeToString(sum[:])) {
+				return core.ErrChunkMismatch
+			}
+		}
+		_, err = m.native.PutPart(ctx, meta.MultipartID, meta.FinalKey, index, bytes.NewReader(data), expected)
+		return err
+	}
+
 	hash := sha256.New()
 	reader := io.TeeReader(io.LimitReader(r, expected+1), hash)
 	partPath := m.partPath(meta.ID, index)
@@ -227,6 +288,19 @@ func (m *Manager) Status(ctx context.Context, id string) (*core.UploadStatus, er
 	}
 	if m.expired(meta) {
 		return nil, core.ErrUploadExpired
+	}
+	if meta.Native {
+		parts, err := m.native.ListParts(ctx, meta.MultipartID, meta.FinalKey)
+		if err != nil {
+			return nil, err
+		}
+		status := &core.UploadStatus{ID: meta.ID, ExpiresAt: meta.ExpiresAt}
+		for _, part := range parts {
+			status.Uploaded = append(status.Uploaded, part.Index)
+			status.Received += part.Size
+		}
+		sort.Ints(status.Uploaded)
+		return status, nil
 	}
 	entries, err := m.fs.ReadDir(m.sessionDir(meta.ID))
 	if err != nil {
@@ -269,6 +343,23 @@ func (m *Manager) Complete(ctx context.Context, id string) (*core.FileInfo, erro
 	}
 	if len(status.Uploaded) != meta.TotalChunks || status.Received != meta.TotalSize {
 		return nil, core.ErrUploadIncomplete
+	}
+
+	if meta.Native {
+		parts, err := m.native.ListParts(ctx, meta.MultipartID, meta.FinalKey)
+		if err != nil {
+			return nil, err
+		}
+		info, err := m.native.CompleteMultipart(ctx, meta.MultipartID, meta.FinalKey, parts)
+		if err != nil {
+			return nil, err
+		}
+		info.Metadata = map[string]string{"original_name": meta.Filename}
+		for k, v := range meta.Metadata {
+			info.Metadata[k] = v
+		}
+		_ = m.fs.RemoveAll(m.sessionDir(meta.ID))
+		return info, nil
 	}
 
 	finalTemp := path.Join(m.sessionDir(meta.ID), "final.part")
@@ -359,6 +450,11 @@ func (m *Manager) Abort(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	if meta.Native {
+		if err := m.native.AbortMultipart(ctx, meta.MultipartID, meta.FinalKey); err != nil {
+			return err
+		}
+	}
 	return m.fs.RemoveAll(m.sessionDir(meta.ID))
 }
 
@@ -384,6 +480,12 @@ func (m *Manager) Cleanup(ctx context.Context) (int, error) {
 			continue
 		}
 		if m.expired(meta) {
+			if meta.Native {
+				if err := m.native.AbortMultipart(ctx, meta.MultipartID, meta.FinalKey); err != nil &&
+					!errorsIsNotExist(err) {
+					return removed, err
+				}
+			}
 			if err := m.fs.RemoveAll(m.sessionDir(meta.ID)); err != nil {
 				return removed, err
 			}

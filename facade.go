@@ -76,6 +76,14 @@ func NewUploadManager(fs core.FileSystem) (UploadManager, error) {
 // ImageOptions 图片处理配置。
 type ImageOptions = imagex.Options
 
+// ImageCodec 可选图片编解码器（WebP/AVIF 等）。
+type ImageCodec = imagex.Codec
+
+// RegisterImageCodec 注册图片编解码器。
+func RegisterImageCodec(format string, codec ImageCodec) {
+	imagex.RegisterCodec(format, codec)
+}
+
 // ResizeImage 缩放图片并写入 FileSystem。
 func ResizeImage(fs core.FileSystem, src, dst string, width, height int, opts ImageOptions) (*core.FileInfo, error) {
 	return imagex.ResizeFile(fs, src, dst, width, height, opts)

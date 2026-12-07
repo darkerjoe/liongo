@@ -1,26 +1,72 @@
 package s3
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/filesystem/upload"
 )
 
 type fakeS3 struct {
 	mu      sync.Mutex
 	objects map[string][]byte
+	uploads map[string]map[int][]byte
 }
 
 func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := strings.TrimPrefix(r.URL.Path, "/bucket/")
+	query := r.URL.Query()
+	if _, ok := query["uploads"]; ok && r.Method == http.MethodPost {
+		id := "upload-1"
+		f.uploads[id] = make(map[int][]byte)
+		_, _ = io.WriteString(w, `<InitiateMultipartUploadResult><UploadId>`+id+`</UploadId></InitiateMultipartUploadResult>`)
+		return
+	}
+	if uploadID := query.Get("uploadId"); uploadID != "" {
+		switch r.Method {
+		case http.MethodPut:
+			index, _ := strconv.Atoi(query.Get("partNumber"))
+			data, _ := io.ReadAll(r.Body)
+			f.uploads[uploadID][index-1] = data
+			w.Header().Set("ETag", fmt.Sprintf(`"etag-%d"`, index))
+			w.WriteHeader(http.StatusOK)
+			return
+		case http.MethodGet:
+			var parts []string
+			for index, data := range f.uploads[uploadID] {
+				parts = append(parts, fmt.Sprintf(`<Part><PartNumber>%d</PartNumber><ETag>"etag-%d"</ETag><Size>%d</Size></Part>`, index+1, index+1, len(data)))
+			}
+			_, _ = io.WriteString(w, `<ListPartsResult>`+strings.Join(parts, "")+`</ListPartsResult>`)
+			return
+		case http.MethodPost:
+			var data []byte
+			for index := 0; ; index++ {
+				part, ok := f.uploads[uploadID][index]
+				if !ok {
+					break
+				}
+				data = append(data, part...)
+			}
+			f.objects[key] = data
+			delete(f.uploads, uploadID)
+			_, _ = io.WriteString(w, `<CompleteMultipartUploadResult/>`)
+			return
+		case http.MethodDelete:
+			delete(f.uploads, uploadID)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	}
 	if r.Method == http.MethodGet && r.URL.Query().Get("list-type") == "2" {
 		prefix := r.URL.Query().Get("prefix")
 		var contents []string
@@ -66,7 +112,7 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func newTestS3(t *testing.T) (core.FileSystem, *fakeS3, *httptest.Server) {
 	t.Helper()
-	fake := &fakeS3{objects: make(map[string][]byte)}
+	fake := &fakeS3{objects: make(map[string][]byte), uploads: make(map[string]map[int][]byte)}
 	server := httptest.NewServer(fake)
 	fs, err := New(map[string]any{
 		"endpoint":         server.URL,
@@ -120,6 +166,85 @@ func TestS3CRUDAndURL(t *testing.T) {
 	if ok, _ := fs.Exists("a.txt"); ok {
 		t.Fatal("removed file still exists")
 	}
+}
+
+func TestS3Multipart(t *testing.T) {
+	fs, _, server := newTestS3(t)
+	defer server.Close()
+	native := fs.(core.MultipartFileSystem)
+
+	id, err := native.InitMultipart(context.Background(), "large.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := native.PutPart(context.Background(), id, "large.bin", 0, strings.NewReader("hello "), 6); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := native.PutPart(context.Background(), id, "large.bin", 1, strings.NewReader("world"), 5); err != nil {
+		t.Fatal(err)
+	}
+	parts, err := native.ListParts(context.Background(), id, "large.bin")
+	if err != nil || len(parts) != 2 {
+		t.Fatalf("parts = %v, err = %v", parts, err)
+	}
+	if _, err := native.CompleteMultipart(context.Background(), id, "large.bin", parts); err != nil {
+		t.Fatal(err)
+	}
+	data, err := fs.ReadFile("large.bin")
+	if err != nil || string(data) != "hello world" {
+		t.Fatalf("data = %q, err = %v", data, err)
+	}
+}
+
+func TestChunkedManagerNative(t *testing.T) {
+	fs, _, server := newTestS3(t)
+	defer server.Close()
+	manager, err := upload.NewManager(fs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := []byte("hello native multipart")
+	session, err := manager.Init(context.Background(), core.InitUpload{
+		Dir:       "media",
+		Filename:  "large.txt",
+		Naming:    "{uuid}{ext}",
+		TotalSize: int64(len(data)),
+		ChunkSize: 4,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index := 0; index < session.TotalChunks; index++ {
+		start := index * 4
+		end := start + 4
+		if end > len(data) {
+			end = len(data)
+		}
+		chunk := data[start:end]
+		if err := manager.PutChunk(context.Background(), session.ID, index, strings.NewReader(string(chunk)), int64(len(chunk)), ""); err != nil {
+			t.Fatalf("chunk %d: %v", index, err)
+		}
+	}
+	if _, err := manager.Complete(context.Background(), session.ID); err != nil {
+		t.Fatal(err)
+	}
+	keys := serverKeys(fs)
+	if len(keys) != 1 {
+		t.Fatalf("keys = %v", keys)
+	}
+	got, err := fs.ReadFile(keys[0])
+	if err != nil || string(got) != string(data) {
+		t.Fatalf("data = %q, err = %v", got, err)
+	}
+}
+
+func serverKeys(fs core.FileSystem) []string {
+	entries, _ := fs.ReadDir("media")
+	var keys []string
+	for _, entry := range entries {
+		keys = append(keys, "media/"+entry.Name())
+	}
+	return keys
 }
 
 func TestS3CreateAndReadDir(t *testing.T) {

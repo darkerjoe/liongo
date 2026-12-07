@@ -101,6 +101,22 @@ type UploadStatus struct {
 	ExpiresAt time.Time
 }
 
+// MultipartPart 对象存储原生分片。
+type MultipartPart struct {
+	Index int
+	ETag  string
+	Size  int64
+}
+
+// MultipartFileSystem 可选：对象存储原生 multipart 能力。
+type MultipartFileSystem interface {
+	InitMultipart(ctx context.Context, key string) (string, error)
+	PutPart(ctx context.Context, uploadID, key string, index int, r io.Reader, size int64) (string, error)
+	ListParts(ctx context.Context, uploadID, key string) ([]MultipartPart, error)
+	CompleteMultipart(ctx context.Context, uploadID, key string, parts []MultipartPart) (*FileInfo, error)
+	AbortMultipart(ctx context.Context, uploadID, key string) error
+}
+
 // UploadManager 切片上传管理器。
 type UploadManager interface {
 	Init(ctx context.Context, req InitUpload) (*UploadSession, error)

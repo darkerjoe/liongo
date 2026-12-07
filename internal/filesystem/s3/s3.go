@@ -240,6 +240,145 @@ func (s *S3) RemoveAll(name string) error {
 	return nil
 }
 
+// InitMultipart 初始化 S3 原生分片上传。
+func (s *S3) InitMultipart(ctx context.Context, key string) (string, error) {
+	objectKey, err := s.key(key)
+	if err != nil {
+		return "", err
+	}
+	response, err := s.request(ctx, http.MethodPost, objectKey, url.Values{"uploads": {""}}, nil, nil)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if err := s.responseError(response); err != nil {
+		return "", err
+	}
+	var result struct {
+		UploadID string `xml:"UploadId"`
+	}
+	if err := xml.NewDecoder(response.Body).Decode(&result); err != nil {
+		return "", err
+	}
+	if result.UploadID == "" {
+		return "", fmt.Errorf("filesystem s3: empty multipart upload id")
+	}
+	return result.UploadID, nil
+}
+
+// PutPart 上传一个 S3 原生分片。
+func (s *S3) PutPart(ctx context.Context, uploadID, key string, index int, reader io.Reader, size int64) (string, error) {
+	objectKey, err := s.key(key)
+	if err != nil {
+		return "", err
+	}
+	body, err := io.ReadAll(reader)
+	if err != nil {
+		return "", err
+	}
+	if size > 0 && int64(len(body)) != size {
+		return "", fmt.Errorf("filesystem s3: part %d size %d, want %d", index, len(body), size)
+	}
+	query := url.Values{
+		"partNumber": {strconv.Itoa(index + 1)},
+		"uploadId":   {uploadID},
+	}
+	response, err := s.request(ctx, http.MethodPut, objectKey, query, nil, body)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if err := s.responseError(response); err != nil {
+		return "", err
+	}
+	return strings.Trim(response.Header.Get("ETag"), `"`), nil
+}
+
+// ListParts 列出已上传的 S3 原生分片。
+func (s *S3) ListParts(ctx context.Context, uploadID, key string) ([]core.MultipartPart, error) {
+	objectKey, err := s.key(key)
+	if err != nil {
+		return nil, err
+	}
+	response, err := s.request(ctx, http.MethodGet, objectKey, url.Values{"uploadId": {uploadID}}, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if err := s.responseError(response); err != nil {
+		return nil, err
+	}
+	var result struct {
+		Parts []struct {
+			PartNumber int    `xml:"PartNumber"`
+			ETag       string `xml:"ETag"`
+			Size       int64  `xml:"Size"`
+		} `xml:"Part"`
+	}
+	if err := xml.NewDecoder(response.Body).Decode(&result); err != nil {
+		return nil, err
+	}
+	parts := make([]core.MultipartPart, 0, len(result.Parts))
+	for _, part := range result.Parts {
+		parts = append(parts, core.MultipartPart{
+			Index: part.PartNumber - 1,
+			ETag:  strings.Trim(part.ETag, `"`),
+			Size:  part.Size,
+		})
+	}
+	return parts, nil
+}
+
+// CompleteMultipart 完成 S3 原生分片上传。
+func (s *S3) CompleteMultipart(ctx context.Context, uploadID, key string, parts []core.MultipartPart) (*core.FileInfo, error) {
+	objectKey, err := s.key(key)
+	if err != nil {
+		return nil, err
+	}
+	if len(parts) == 0 {
+		return nil, core.ErrUploadIncomplete
+	}
+	sort.Slice(parts, func(i, j int) bool { return parts[i].Index < parts[j].Index })
+	type partXML struct {
+		PartNumber int    `xml:"PartNumber"`
+		ETag       string `xml:"ETag"`
+	}
+	payload := struct {
+		XMLName xml.Name  `xml:"CompleteMultipartUpload"`
+		Parts   []partXML `xml:"Part"`
+	}{}
+	for _, part := range parts {
+		payload.Parts = append(payload.Parts, partXML{PartNumber: part.Index + 1, ETag: `"` + part.ETag + `"`})
+	}
+	body, err := xml.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	response, err := s.request(ctx, http.MethodPost, objectKey, url.Values{"uploadId": {uploadID}}, nil, body)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if err := s.responseError(response); err != nil {
+		return nil, err
+	}
+	return s.Stat(key)
+}
+
+// AbortMultipart 取消 S3 原生分片上传。
+func (s *S3) AbortMultipart(ctx context.Context, uploadID, key string) error {
+	objectKey, err := s.key(key)
+	if err != nil {
+		return err
+	}
+	response, err := s.request(ctx, http.MethodDelete, objectKey, url.Values{"uploadId": {uploadID}}, nil, nil)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	return s.responseError(response)
+}
+
 func (s *S3) Rename(oldName, newName string) error {
 	if err := s.Copy(oldName, newName); err != nil {
 		return err
@@ -735,3 +874,4 @@ func errorsIsNotExist(err error) bool {
 
 var _ core.FileSystem = (*S3)(nil)
 var _ core.URLFileSystem = (*S3)(nil)
+var _ core.MultipartFileSystem = (*S3)(nil)
