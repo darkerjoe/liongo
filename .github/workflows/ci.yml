@@ -70,7 +70,7 @@ jobs:
           if (-not $line) { throw 'coverage total not found' }
           $value = [double]([regex]::Match($line.Line, '([0-9.]+)%').Groups[1].Value)
           Write-Host "total coverage: $value%"
-          if ($value -lt 55) { throw "coverage $value% is below 55%" }
+          if ($value -lt 60) { throw "coverage $value% is below 60%" }
 
       - name: gofmt check
         shell: pwsh
