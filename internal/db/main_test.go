@@ -12,6 +12,7 @@
 package db
 
 import (
+	"errors"
 	"os"
 	"testing"
 
@@ -41,6 +42,13 @@ func TestMain(m *testing.M) {
 	ins, err := NewMysqlWithConf(&MysqlConfig)
 	if err == nil {
 		err = ins.ConnTester()
+		if err == nil {
+			if mysql, ok := ins.(*Mysql); ok {
+				err = ensureTaskTable(mysql)
+			} else {
+				err = errors.New("unexpected db implementation")
+			}
+		}
 		_ = ins.Close()
 	}
 	if err != nil {
@@ -50,4 +58,24 @@ func TestMain(m *testing.M) {
 	}
 
 	os.Exit(m.Run())
+}
+
+func ensureTaskTable(ins *Mysql) error {
+	const schema = `
+CREATE TABLE IF NOT EXISTS task (
+	id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+	uid VARCHAR(64) NOT NULL DEFAULT '',
+	title VARCHAR(255) NOT NULL DEFAULT '',
+	descript TEXT NULL,
+	status VARCHAR(32) NOT NULL DEFAULT 'todo',
+	priority VARCHAR(32) NOT NULL DEFAULT 'low',
+	category VARCHAR(64) NOT NULL DEFAULT '',
+	due_date BIGINT NOT NULL DEFAULT 0,
+	created_at DATETIME NULL,
+	updated_at DATETIME NULL,
+	PRIMARY KEY (id),
+	UNIQUE KEY uk_task_uid (uid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+	_, err := ins.conn().Exec(schema)
+	return err
 }

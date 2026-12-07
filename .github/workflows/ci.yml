@@ -117,7 +117,7 @@ jobs:
             -p 9000:9000 \
             -e MINIO_ROOT_USER=minio \
             -e MINIO_ROOT_PASSWORD=minio123 \
-            minio/minio server /data
+            quay.io/minio/minio server /data
           ready=0
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null; then ready=1; break; fi
@@ -127,8 +127,9 @@ jobs:
 
       - name: Create bucket
         run: |
-          docker run --rm --network host --entrypoint /bin/sh minio/mc -c \
-            "mc alias set local http://127.0.0.1:9000 minio minio123 && mc mb --ignore-existing local/liongo-test"
+          mkdir -p /tmp/mc-config
+          docker run --rm --network host -v /tmp/mc-config:/root/.mc quay.io/minio/mc alias set local http://127.0.0.1:9000 minio minio123
+          docker run --rm --network host -v /tmp/mc-config:/root/.mc quay.io/minio/mc mb --ignore-existing local/liongo-test
 
       - name: S3 integration tests
         env:
