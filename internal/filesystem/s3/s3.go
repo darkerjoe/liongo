@@ -746,9 +746,11 @@ func (s *S3) responseError(response *http.Response) error {
 	case http.StatusNotFound:
 		return fs.ErrNotExist
 	case http.StatusForbidden:
-		return fs.ErrPermission
+		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
+		return fmt.Errorf("%w: %s: %s", fs.ErrPermission, response.Status, strings.TrimSpace(string(body)))
 	}
-	return fmt.Errorf("filesystem s3: %s", response.Status)
+	body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
+	return fmt.Errorf("filesystem s3: %s: %s", response.Status, strings.TrimSpace(string(body)))
 }
 
 func (s *S3) info(name string, header http.Header) *core.FileInfo {

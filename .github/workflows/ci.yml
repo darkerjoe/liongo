@@ -117,6 +117,8 @@ jobs:
             -p 9000:9000 \
             -e MINIO_ROOT_USER=minio \
             -e MINIO_ROOT_PASSWORD=minio123 \
+            -e MINIO_ACCESS_KEY=minio \
+            -e MINIO_SECRET_KEY=minio123 \
             -e MINIO_DEFAULT_BUCKETS=liongo-test \
             bitnamilegacy/minio:2025.4.22
           ready=0
