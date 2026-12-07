@@ -291,6 +291,22 @@ func serverKeys(fs core.FileSystem) []string {
 	return keys
 }
 
+func TestS3PutMemoryLimit(t *testing.T) {
+	fs, _, server := newTestS3(t)
+	defer server.Close()
+	fs.(*S3).maxBufferedPut = 4
+	if _, err := fs.Put("large.txt", strings.NewReader("hello")); !errors.Is(err, core.ErrTooLarge) {
+		t.Fatalf("put err = %v", err)
+	}
+	file, err := fs.Create("large2.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write([]byte("hello")); !errors.Is(err, core.ErrTooLarge) {
+		t.Fatalf("create write err = %v", err)
+	}
+}
+
 func TestS3CreateAndReadDir(t *testing.T) {
 	fs, _, server := newTestS3(t)
 	defer server.Close()

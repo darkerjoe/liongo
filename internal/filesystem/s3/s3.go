@@ -50,20 +50,22 @@ type config struct {
 	PublicBaseURL  string `json:"public_base_url"`
 	ForcePathStyle bool   `json:"force_path_style"`
 	Insecure       bool   `json:"insecure"`
+	MaxBufferedPut int64  `json:"max_buffered_put"`
 }
 
 // S3 S3 兼容对象存储。
 type S3 struct {
-	endpoint      *url.URL
-	region        string
-	bucket        string
-	accessKey     string
-	secretKey     string
-	sessionToken  string
-	prefix        string
-	publicBaseURL string
-	pathStyle     bool
-	client        *http.Client
+	endpoint       *url.URL
+	region         string
+	bucket         string
+	accessKey      string
+	secretKey      string
+	sessionToken   string
+	prefix         string
+	publicBaseURL  string
+	pathStyle      bool
+	maxBufferedPut int64
+	client         *http.Client
 }
 
 // New 创建 S3 文件系统。
@@ -90,6 +92,9 @@ func New(raw map[string]any) (core.FileSystem, error) {
 	if cfg.Insecure {
 		endpoint.Scheme = "http"
 	}
+	if cfg.MaxBufferedPut <= 0 {
+		cfg.MaxBufferedPut = 32 << 20
+	}
 	prefix := strings.Trim(cfg.Prefix, "/")
 	if prefix != "" {
 		prefix = path.Clean(prefix)
@@ -98,16 +103,17 @@ func New(raw map[string]any) (core.FileSystem, error) {
 		}
 	}
 	return &S3{
-		endpoint:      endpoint,
-		region:        cfg.Region,
-		bucket:        cfg.Bucket,
-		accessKey:     cfg.AccessKey,
-		secretKey:     cfg.SecretKey,
-		sessionToken:  cfg.SessionToken,
-		prefix:        prefix,
-		publicBaseURL: strings.TrimRight(cfg.PublicBaseURL, "/"),
-		pathStyle:     cfg.ForcePathStyle,
-		client:        &http.Client{Timeout: 5 * time.Minute},
+		endpoint:       endpoint,
+		region:         cfg.Region,
+		bucket:         cfg.Bucket,
+		accessKey:      cfg.AccessKey,
+		secretKey:      cfg.SecretKey,
+		sessionToken:   cfg.SessionToken,
+		prefix:         prefix,
+		publicBaseURL:  strings.TrimRight(cfg.PublicBaseURL, "/"),
+		pathStyle:      cfg.ForcePathStyle,
+		maxBufferedPut: cfg.MaxBufferedPut,
+		client:         &http.Client{Timeout: 5 * time.Minute},
 	}, nil
 }
 
@@ -123,7 +129,7 @@ func (s *S3) Create(name string) (core.File, error) {
 	if _, err := s.key(name); err != nil {
 		return nil, err
 	}
-	return &s3Writer{fs: s, logical: name}, nil
+	return &s3Writer{fs: s, logical: name, maxBuffer: s.maxBufferedPut}, nil
 }
 
 func (s *S3) ReadFile(name string) ([]byte, error) {
@@ -145,7 +151,7 @@ func (s *S3) Put(name string, reader io.Reader, opts ...core.PutOption) (*core.F
 	for _, opt := range opts {
 		opt(options)
 	}
-	body, err := io.ReadAll(reader)
+	body, err := readLimited(reader, s.maxBufferedPut)
 	if err != nil {
 		return nil, err
 	}
@@ -780,14 +786,20 @@ func (r *s3Reader) Stat() (*core.FileInfo, error) { return r.info, nil }
 func (r *s3Reader) Discard() error                { return r.Close() }
 
 type s3Writer struct {
-	fs      *S3
-	logical string
-	buffer  bytes.Buffer
-	closed  bool
+	fs        *S3
+	logical   string
+	buffer    bytes.Buffer
+	maxBuffer int64
+	closed    bool
 }
 
-func (w *s3Writer) Read([]byte) (int, error)    { return 0, core.ErrUnsupported }
-func (w *s3Writer) Write(p []byte) (int, error) { return w.buffer.Write(p) }
+func (w *s3Writer) Read([]byte) (int, error) { return 0, core.ErrUnsupported }
+func (w *s3Writer) Write(p []byte) (int, error) {
+	if w.maxBuffer > 0 && int64(w.buffer.Len()+len(p)) > w.maxBuffer {
+		return 0, core.ErrTooLarge
+	}
+	return w.buffer.Write(p)
+}
 func (w *s3Writer) Seek(int64, int) (int64, error) {
 	return 0, core.ErrUnsupported
 }
@@ -868,8 +880,22 @@ func canonicalQueryString(values url.Values) string {
 	return strings.ReplaceAll(strings.Join(parts, "&"), "+", "%20")
 }
 
+func readLimited(reader io.Reader, limit int64) ([]byte, error) {
+	if limit <= 0 {
+		return io.ReadAll(reader)
+	}
+	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, core.ErrTooLarge
+	}
+	return data, nil
+}
+
 func errorsIsNotExist(err error) bool {
-	return err == fs.ErrNotExist || err == core.ErrNotExist
+	return core.IsNotExist(err)
 }
 
 var _ core.FileSystem = (*S3)(nil)

@@ -20,8 +20,8 @@ type api struct {
 // 架构函数
 func NewApi(w http.ResponseWriter, r *http.Request) *api {
 	// 限制请求体大小, 防止一次性读入超大 body
-	if MaxBodySize > 0 && r.Body != nil {
-		r.Body = http.MaxBytesReader(w, r.Body, MaxBodySize)
+	if limit := maxBodySize(r); limit > 0 && r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 	}
 	ins := &api{}
 	// 初始化父级嵌入

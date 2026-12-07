@@ -19,7 +19,6 @@ import (
 
 	"github.com/darkerjoe/liongo/core"
 	cfgpkg "github.com/darkerjoe/liongo/internal/config"
-	requestdriver "github.com/darkerjoe/liongo/internal/request"
 )
 
 // Runtime 配置 + 组件容器；P0 只懒加载 logger/lang。
@@ -89,9 +88,6 @@ func Bootstrap(opts Options) (*Runtime, error) {
 
 	if err := opts.normalize(); err != nil {
 		return nil, err
-	}
-	if opts.MaxBodySize > 0 {
-		requestdriver.SetMaxBodySize(opts.MaxBodySize)
 	}
 	runtime.opts = opts
 
@@ -322,7 +318,7 @@ func (r *Runtime) FileSystem(name string) (core.FileSystem, error) {
 	if limiter, ok := filesystem.(core.UploadLimiter); ok && limiter.MaxUploadSize() > 0 {
 		bodyMax := r.opts.MaxBodySize
 		if bodyMax == 0 {
-			bodyMax = requestdriver.MaxBodySize
+			bodyMax = 1 << 20
 		}
 		if bodyMax < limiter.MaxUploadSize()+(1<<20) {
 			return nil, fmt.Errorf(

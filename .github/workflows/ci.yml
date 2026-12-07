@@ -21,6 +21,19 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10
+      minio:
+        image: minio/minio
+        env:
+          MINIO_ROOT_USER: minio
+          MINIO_ROOT_PASSWORD: minio123
+          MINIO_DEFAULT_BUCKETS: liongo-test
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd="curl -f http://localhost:9000/minio/health/live"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
 
     steps:
       - uses: actions/checkout@v4
@@ -42,9 +55,23 @@ jobs:
       - name: Test
         env:
           LIONGO_MYSQL_DSN: root@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=UTC
+          LIONGO_S3_ENDPOINT: http://127.0.0.1:9000
+          LIONGO_S3_BUCKET: liongo-test
+          LIONGO_S3_ACCESS_KEY: minio
+          LIONGO_S3_SECRET_KEY: minio123
         run: go test ./... -count=1 -timeout 300s
 
       # gofmt 门禁: 全仓已格式化(FC-34), 任何未格式化文件都会让 CI 失败
+      - name: Coverage gate
+        shell: pwsh
+        run: |
+          go test ./... -coverprofile=coverage.out -count=1 -timeout 300s
+          $line = go tool cover -func=coverage.out | Select-String '^total:'
+          if (-not $line) { throw 'coverage total not found' }
+          $value = [double]([regex]::Match($line.Line, '([0-9.]+)%').Groups[1].Value)
+          Write-Host "total coverage: $value%"
+          if ($value -lt 55) { throw "coverage $value% is below 55%" }
+
       - name: gofmt check
         shell: pwsh
         run: |

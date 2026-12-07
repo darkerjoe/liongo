@@ -28,12 +28,31 @@ import (
 )
 
 // MaxBodySize 请求体大小上限(字节), <=0 表示不限制
-// 由 NewApi 通过 http.MaxBytesReader 生效
+// 作为未注入 App 级限制时的默认值。
 var MaxBodySize int64 = 1 << 20
 
-// SetMaxBodySize 设置请求体大小上限
+// SetMaxBodySize 设置默认请求体大小上限。
 func SetMaxBodySize(size int64) {
 	MaxBodySize = size
+}
+
+type bodyLimitKey struct{}
+
+// WithMaxBodySize 为单个请求注入 App 级请求体上限。
+func WithMaxBodySize(r *http.Request, size int64) *http.Request {
+	if r == nil || size <= 0 {
+		return r
+	}
+	return r.WithContext(context.WithValue(r.Context(), bodyLimitKey{}, size))
+}
+
+func maxBodySize(r *http.Request) int64 {
+	if r != nil {
+		if value, ok := r.Context().Value(bodyLimitKey{}).(int64); ok {
+			return value
+		}
+	}
+	return MaxBodySize
 }
 
 type base struct {
@@ -349,12 +368,16 @@ func (b *base) parseFormParams() error {
 // parseJSONParams 解析JSON Body
 func (b *base) parseJSONParams() error {
 	defer b.hr.Body.Close()
-	body, err := b.MulBody()
-	if err != nil {
+	var jsonParams map[string]any
+	decoder := json.NewDecoder(b.hr.Body)
+	if err := decoder.Decode(&jsonParams); err != nil {
 		return err
 	}
-	var jsonParams map[string]any
-	if err := json.Unmarshal(body, &jsonParams); err != nil {
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		if err == nil {
+			return errors.New("request: multiple JSON values")
+		}
 		return err
 	}
 	values := make(url.Values, len(jsonParams))
@@ -388,7 +411,8 @@ func (b *base) parseMultipleFormParams() error {
 	return nil
 }
 
-// MulBody 多次读取请求体：缓存以多次读取
+// MulBody 多次读取请求体：会完整读入内存。
+// Deprecated: JSON 参数解析已改用流式 decoder；不要在新代码中使用。
 func (b *base) MulBody() ([]byte, error) {
 	if b.hr.GetBody == nil {
 		return io.ReadAll(b.hr.Body) // 创建GetBody函数（仅对某些请求类型可用）

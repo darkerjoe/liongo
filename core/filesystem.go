@@ -20,6 +20,11 @@ import (
 	"time"
 )
 
+// IsNotExist / IsExist / IsPermission 统一判断文件系统错误。
+func IsNotExist(err error) bool   { return errors.Is(err, fs.ErrNotExist) }
+func IsExist(err error) bool      { return errors.Is(err, fs.ErrExist) }
+func IsPermission(err error) bool { return errors.Is(err, fs.ErrPermission) }
+
 var (
 	ErrNotExist    = fs.ErrNotExist
 	ErrExist       = fs.ErrExist

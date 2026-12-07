@@ -2,6 +2,7 @@ package oss
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -161,8 +162,24 @@ func TestOSSCRUDAndURL(t *testing.T) {
 	if value, err := urlFS.URL("a.txt"); err != nil || !strings.Contains(value, "a.txt") {
 		t.Fatalf("url = %q, err = %v", value, err)
 	}
-	if _, err := urlFS.TemporaryURL("a.txt", 60); err != core.ErrUnsupported {
-		t.Fatalf("temporary err = %v", err)
+	if value, err := urlFS.TemporaryURL("a.txt", 60); err != nil || !strings.Contains(value, "Signature=") {
+		t.Fatalf("temporary url = %q, err = %v", value, err)
+	}
+}
+
+func TestOSSPutMemoryLimit(t *testing.T) {
+	fs, _, server := newTestOSS(t)
+	defer server.Close()
+	fs.(*OSS).maxBufferedPut = 4
+	if _, err := fs.Put("large.txt", strings.NewReader("hello")); !errors.Is(err, core.ErrTooLarge) {
+		t.Fatalf("put err = %v", err)
+	}
+	file, err := fs.Create("large2.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write([]byte("hello")); !errors.Is(err, core.ErrTooLarge) {
+		t.Fatalf("create write err = %v", err)
 	}
 }
 

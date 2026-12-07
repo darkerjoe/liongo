@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
+	requestdriver "github.com/darkerjoe/liongo/internal/request"
 	"github.com/darkerjoe/liongo/internal/x/netx"
 )
 
@@ -162,6 +163,7 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 
 // serveFor 按指定 request driver 执行单次请求。
 func (a *App) serveFor(requestName string, w http.ResponseWriter, r *http.Request) {
+	r = requestdriver.WithMaxBodySize(r, a.opts.MaxBodySize)
 	start := time.Now()
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 	// 无论走哪条失败分支, 都记录访问日志与指标

@@ -22,6 +22,7 @@ import (
 	cfgpkg "github.com/darkerjoe/liongo/internal/config"
 	"github.com/darkerjoe/liongo/internal/db"
 	"github.com/darkerjoe/liongo/internal/db/condition"
+	fhttp "github.com/darkerjoe/liongo/internal/filesystem/httpfs"
 	fupload "github.com/darkerjoe/liongo/internal/filesystem/upload"
 	"github.com/darkerjoe/liongo/internal/logger"
 	imagex "github.com/darkerjoe/liongo/internal/media/imagex"
@@ -50,6 +51,11 @@ func InitConfig(dir string, force bool) error {
 // NewFileSystem 选择并实例化文件系统驱动。
 func NewFileSystem(name string, config map[string]any) (core.FileSystem, error) {
 	return core.NewFileSystem(name, config)
+}
+
+// HTTPFileSystem 返回只读 http.FileSystem 适配器。
+func HTTPFileSystem(fs core.FileSystem) http.FileSystem {
+	return fhttp.New(fs)
 }
 
 // UploadOptions 文件上传配置。

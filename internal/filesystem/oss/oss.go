@@ -46,18 +46,20 @@ type config struct {
 	PublicBaseURL   string `json:"public_base_url"`
 	ForcePathStyle  bool   `json:"force_path_style"`
 	Insecure        bool   `json:"insecure"`
+	MaxBufferedPut  int64  `json:"max_buffered_put"`
 }
 
 // OSS 阿里云 OSS 文件系统。
 type OSS struct {
-	endpoint      *url.URL
-	bucket        string
-	accessKeyID   string
-	accessSecret  string
-	prefix        string
-	publicBaseURL string
-	pathStyle     bool
-	client        *http.Client
+	endpoint       *url.URL
+	bucket         string
+	accessKeyID    string
+	accessSecret   string
+	prefix         string
+	publicBaseURL  string
+	pathStyle      bool
+	maxBufferedPut int64
+	client         *http.Client
 }
 
 // New 创建 OSS 文件系统。
@@ -78,6 +80,9 @@ func New(raw map[string]any) (core.FileSystem, error) {
 	if cfg.Insecure {
 		endpoint.Scheme = "http"
 	}
+	if cfg.MaxBufferedPut <= 0 {
+		cfg.MaxBufferedPut = 32 << 20
+	}
 	prefix := strings.Trim(cfg.Prefix, "/")
 	if prefix != "" {
 		prefix = path.Clean(prefix)
@@ -86,14 +91,15 @@ func New(raw map[string]any) (core.FileSystem, error) {
 		}
 	}
 	return &OSS{
-		endpoint:      endpoint,
-		bucket:        cfg.Bucket,
-		accessKeyID:   cfg.AccessKeyID,
-		accessSecret:  cfg.AccessKeySecret,
-		prefix:        prefix,
-		publicBaseURL: strings.TrimRight(cfg.PublicBaseURL, "/"),
-		pathStyle:     cfg.ForcePathStyle,
-		client:        &http.Client{Timeout: 5 * time.Minute},
+		endpoint:       endpoint,
+		bucket:         cfg.Bucket,
+		accessKeyID:    cfg.AccessKeyID,
+		accessSecret:   cfg.AccessKeySecret,
+		prefix:         prefix,
+		publicBaseURL:  strings.TrimRight(cfg.PublicBaseURL, "/"),
+		pathStyle:      cfg.ForcePathStyle,
+		maxBufferedPut: cfg.MaxBufferedPut,
+		client:         &http.Client{Timeout: 5 * time.Minute},
 	}, nil
 }
 
@@ -109,7 +115,7 @@ func (o *OSS) Create(name string) (core.File, error) {
 	if _, err := o.key(name); err != nil {
 		return nil, err
 	}
-	return &ossWriter{fs: o, logical: name}, nil
+	return &ossWriter{fs: o, logical: name, maxBuffer: o.maxBufferedPut}, nil
 }
 
 func (o *OSS) ReadFile(name string) ([]byte, error) {
@@ -131,7 +137,7 @@ func (o *OSS) Put(name string, reader io.Reader, opts ...core.PutOption) (*core.
 	for _, opt := range opts {
 		opt(options)
 	}
-	body, err := io.ReadAll(reader)
+	body, err := readLimited(reader, o.maxBufferedPut)
 	if err != nil {
 		return nil, err
 	}
@@ -332,9 +338,25 @@ func (o *OSS) URL(name string) (string, error) {
 }
 
 func (o *OSS) TemporaryURL(name string, ttl time.Duration) (string, error) {
-	_ = name
-	_ = ttl
-	return "", core.ErrUnsupported
+	key, err := o.key(name)
+	if err != nil {
+		return "", err
+	}
+	if ttl <= 0 {
+		ttl = time.Hour
+	}
+	expires := time.Now().Add(ttl).Unix()
+	stringToSign := "GET\n\n\n" + strconv.FormatInt(expires, 10) + "\n" + o.canonicalResource(key, nil)
+	mac := hmac.New(sha1.New, []byte(o.accessSecret))
+	_, _ = mac.Write([]byte(stringToSign))
+	signature := base64.StdEncoding.EncodeToString(mac.Sum(nil))
+	u := o.objectURL(key)
+	query := u.Query()
+	query.Set("OSSAccessKeyId", o.accessKeyID)
+	query.Set("Expires", strconv.FormatInt(expires, 10))
+	query.Set("Signature", signature)
+	u.RawQuery = query.Encode()
+	return u.String(), nil
 }
 
 func (o *OSS) get(ctx context.Context, name string) (io.ReadCloser, *core.FileInfo, error) {
@@ -728,14 +750,20 @@ func (r *ossReader) Stat() (*core.FileInfo, error) { return r.info, nil }
 func (r *ossReader) Discard() error                { return r.Close() }
 
 type ossWriter struct {
-	fs      *OSS
-	logical string
-	buffer  bytes.Buffer
-	closed  bool
+	fs        *OSS
+	logical   string
+	buffer    bytes.Buffer
+	maxBuffer int64
+	closed    bool
 }
 
-func (w *ossWriter) Read([]byte) (int, error)    { return 0, core.ErrUnsupported }
-func (w *ossWriter) Write(p []byte) (int, error) { return w.buffer.Write(p) }
+func (w *ossWriter) Read([]byte) (int, error) { return 0, core.ErrUnsupported }
+func (w *ossWriter) Write(p []byte) (int, error) {
+	if w.maxBuffer > 0 && int64(w.buffer.Len()+len(p)) > w.maxBuffer {
+		return 0, core.ErrTooLarge
+	}
+	return w.buffer.Write(p)
+}
 func (w *ossWriter) Seek(int64, int) (int64, error) {
 	return 0, core.ErrUnsupported
 }
@@ -804,8 +832,22 @@ func ossEncodePath(value string) string {
 	return strings.Join(parts, "/")
 }
 
+func readLimited(reader io.Reader, limit int64) ([]byte, error) {
+	if limit <= 0 {
+		return io.ReadAll(reader)
+	}
+	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, core.ErrTooLarge
+	}
+	return data, nil
+}
+
 func errorsIsNotExist(err error) bool {
-	return err == fs.ErrNotExist || err == core.ErrNotExist
+	return core.IsNotExist(err)
 }
 
 var _ core.FileSystem = (*OSS)(nil)

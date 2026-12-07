@@ -84,6 +84,22 @@ func TestRequestMimeType(t *testing.T) {
 	}
 }
 
+func TestBodyMaxFromRequestContext(t *testing.T) {
+	old := MaxBodySize
+	SetMaxBodySize(1 << 20)
+	defer SetMaxBodySize(old)
+
+	r := httptest.NewRequest("POST", "/en/todo/create", strings.NewReader(`{"name":"long value"}`))
+	r.Header.Set("Content-Type", "application/json")
+	r = WithMaxBodySize(r, 4)
+	w := httptest.NewRecorder()
+	req := NewApi(w, r)
+	req.InitRawQuery()
+	if !req.BodyTooLarge() {
+		t.Fatal("expected request context body limit")
+	}
+}
+
 func TestRequestBodyTooLarge(t *testing.T) {
 	old := MaxBodySize
 	SetMaxBodySize(16)
