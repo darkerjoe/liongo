@@ -28,16 +28,19 @@ type cli struct {
 	base
 }
 
-// 架构函数
-func NewCli() *cli {
+// NewCli 创建 CLI 请求；参数/URL 错误返回 error，不退出进程。
+func NewCli() (*cli, error) {
 	ins := &cli{}
-	// 解析命令参数
-	ins.commandLine()
-	// 初始化父级嵌入
-	ins.initialize(ins.buildHttpRequest(), ins.buildHttpResponse())
-	// 初始化 Cookie
+	if err := ins.commandLine(); err != nil {
+		return nil, err
+	}
+	request, err := ins.buildHttpRequest()
+	if err != nil {
+		return nil, err
+	}
+	ins.initialize(request, ins.buildHttpResponse())
 	ins.InitCookies()
-	return ins
+	return ins, nil
 }
 
 // 接收命令行参数
@@ -56,8 +59,9 @@ type CliVar struct {
 var cliVar = &CliVar{}
 
 // commandLine 创建命令行: 非HTTP访问类型独有
-func (c *cli) commandLine() {
-	var fs = flag.NewFlagSet("vhttp", flag.ExitOnError)
+func (c *cli) commandLine() error {
+	var fs = flag.NewFlagSet("vhttp", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
 	fs.StringVar(&cliVar.url, "url", "", "完整URL, 将用于创建 *http.Request 对象")
 	fs.StringVar(&cliVar.realIp, "realip", "127.0.0.1", "模拟客户端真实IP地址")
 	fs.StringVar(&cliVar.protocol, "proto", "HTTP/1.0", "模拟请求页面时通信协议的名称和版本")
@@ -75,34 +79,29 @@ func (c *cli) commandLine() {
 	}
 
 	if len(os.Args) < 1 {
-		fmt.Fprintf(
-			os.Stderr,
-			"the command args are incomplete. use [% s help] to show complete commands\n",
-			filepath.Base(os.Args[0]),
-		)
-		fs.Usage()
-		os.Exit(1)
+		return fmt.Errorf("the command args are incomplete; use [%s help] to show complete commands", filepath.Base(os.Args[0]))
 	}
 	// 先检查是否显式请求帮助（包括 help 位置参数）
 	for _, arg := range os.Args[1:] {
 		if arg == "help" || arg == "-h" || arg == "-help" || arg == "--help" {
 			fs.Usage()
-			os.Exit(0)
+			return flag.ErrHelp
 		}
 	}
 	// 解析命令行参数
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		if err == flag.ErrHelp {
 			fs.Usage()
-			os.Exit(0)
 		}
+		return err
 	}
+	return nil
 }
 
 // buildHttpRequest 生成 http.Request 对象
-func (c *cli) buildHttpRequest() *http.Request {
+func (c *cli) buildHttpRequest() (*http.Request, error) {
 	if cliVar.url == "" {
-		panic("driver.Request.Cli error: arg(url) cannot be empty")
+		return nil, fmt.Errorf("cli: arg(url) cannot be empty")
 	}
 	// 请求方法
 	cMethod := strings.ToUpper(cliVar.method)
@@ -111,7 +110,7 @@ func (c *cli) buildHttpRequest() *http.Request {
 	// 创建 http.Request 对象
 	newRequest, err := http.NewRequest(cMethod, cUrl, nil)
 	if err != nil {
-		panic(err)
+		return nil, fmt.Errorf("cli: create request: %w", err)
 	}
 
 	// 请求协议
@@ -131,9 +130,9 @@ func (c *cli) buildHttpRequest() *http.Request {
 		cHeader.WithCustomize(key, val)
 	}
 	if err := cHeader.Set(newRequest); err != nil {
-		panic(err)
+		return nil, fmt.Errorf("cli: set headers: %w", err)
 	}
-	return newRequest
+	return newRequest, nil
 }
 
 // // buildHttpResponse 生成 http.ResponseWriter 对象

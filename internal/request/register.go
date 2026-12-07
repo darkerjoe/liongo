@@ -24,6 +24,6 @@ func init() {
 	})
 	// 注册 CLI 请求处理类型
 	core.RegisterRequest("cli", func(r *http.Request, w http.ResponseWriter) (core.Request, error) {
-		return NewCli(), nil
+		return NewCli()
 	})
 }
