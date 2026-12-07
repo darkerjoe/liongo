@@ -18,15 +18,21 @@ import (
 )
 
 type fakeS3 struct {
-	mu      sync.Mutex
-	objects map[string][]byte
-	uploads map[string]map[int][]byte
+	mu       sync.Mutex
+	objects  map[string][]byte
+	uploads  map[string]map[int][]byte
+	failGETs int
 }
 
 func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := strings.TrimPrefix(r.URL.Path, "/bucket/")
+	if r.Method == http.MethodGet && f.failGETs > 0 {
+		f.failGETs--
+		http.Error(w, "temporary", http.StatusInternalServerError)
+		return
+	}
 	query := r.URL.Query()
 	if _, ok := query["uploads"]; ok && r.Method == http.MethodPost {
 		id := "upload-1"
@@ -289,6 +295,19 @@ func serverKeys(fs core.FileSystem) []string {
 		keys = append(keys, "media/"+entry.Name())
 	}
 	return keys
+}
+
+func TestS3RetryOnTemporaryError(t *testing.T) {
+	fs, fake, server := newTestS3(t)
+	defer server.Close()
+	if err := fs.WriteFile("retry.txt", []byte("retry"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fake.failGETs = 1
+	data, err := fs.ReadFile("retry.txt")
+	if err != nil || string(data) != "retry" {
+		t.Fatalf("data = %q, err = %v", data, err)
+	}
 }
 
 func TestS3PutMemoryLimit(t *testing.T) {

@@ -111,22 +111,27 @@ func (f *File) TagClear(name string) {
 }
 
 func (f *File) Set(key string, value any, ttl int) {
-	f.setWithTags(key, value, ttl, nil)
+	_ = f.TrySet(key, value, ttl)
 }
 
-func (f *File) setWithTags(key string, value any, ttl int, tags []string) {
+// TrySet 写入并返回错误；供需要观测缓存失败的调用方使用。
+func (f *File) TrySet(key string, value any, ttl int) error {
+	return f.setWithTags(key, value, ttl, nil)
+}
+
+func (f *File) setWithTags(key string, value any, ttl int, tags []string) error {
 	if ttl < 0 {
 		ttl = 0
 	}
 	encoded, err := encodeValue(value, ttl)
 	if err != nil {
-		return
+		return err
 	}
 	if _, err := f.fs.Put(f.cachePath(key), bytes.NewReader(encoded),
 		core.WithOverwrite(),
 		core.WithContentType("application/octet-stream"),
 	); err != nil {
-		return
+		return err
 	}
 	f.mu.Lock()
 	f.items[key] = struct{}{}
@@ -137,6 +142,7 @@ func (f *File) setWithTags(key string, value any, ttl int, tags []string) {
 		f.tags[tag][key] = struct{}{}
 	}
 	f.mu.Unlock()
+	return nil
 }
 
 func (f *File) Remember(key string, value any, ttl int) (actual any, new bool) {
@@ -305,7 +311,7 @@ func (t *taggedCache) Tags(names []string) core.Cache {
 
 func (t *taggedCache) Set(key string, value any, ttl int) {
 	if file, ok := t.Cache.(*File); ok {
-		file.setWithTags(key, value, ttl, t.tags)
+		_ = file.setWithTags(key, value, ttl, t.tags)
 		return
 	}
 	t.Cache.Set(key, value, ttl)

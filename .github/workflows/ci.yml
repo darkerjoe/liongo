@@ -21,20 +21,6 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10
-      minio:
-        image: minio/minio
-        env:
-          MINIO_ROOT_USER: minio
-          MINIO_ROOT_PASSWORD: minio123
-          MINIO_DEFAULT_BUCKETS: liongo-test
-        ports:
-          - 9000:9000
-        options: >-
-          --health-cmd="curl -f http://localhost:9000/minio/health/live"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
-
     steps:
       - uses: actions/checkout@v4
 
@@ -55,10 +41,6 @@ jobs:
       - name: Test
         env:
           LIONGO_MYSQL_DSN: root@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=UTC
-          LIONGO_S3_ENDPOINT: http://127.0.0.1:9000
-          LIONGO_S3_BUCKET: liongo-test
-          LIONGO_S3_ACCESS_KEY: minio
-          LIONGO_S3_SECRET_KEY: minio123
         run: go test ./... -count=1 -timeout 300s
 
       # gofmt 门禁: 全仓已格式化(FC-34), 任何未格式化文件都会让 CI 失败
@@ -115,3 +97,41 @@ jobs:
           CGO_ENABLED: "1"
           LIONGO_MYSQL_DSN: root@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=UTC
         run: go test -race ./... -count=1 -timeout 600s
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+
+      - name: Start MinIO
+        run: |
+          curl -fsSLo /tmp/minio https://dl.min.io/server/minio/release/linux-amd64/minio
+          chmod +x /tmp/minio
+          mkdir -p /tmp/minio-data
+          MINIO_ROOT_USER=minio MINIO_ROOT_PASSWORD=minio123 /tmp/minio server /tmp/minio-data --address 127.0.0.1:9000 > /tmp/minio.log 2>&1 &
+          ready=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          if [ "$ready" != "1" ]; then cat /tmp/minio.log; exit 1; fi
+
+      - name: Create bucket
+        run: |
+          curl -fsSLo /tmp/mc https://dl.min.io/client/mc/release/linux-amd64/mc
+          chmod +x /tmp/mc
+          /tmp/mc alias set local http://127.0.0.1:9000 minio minio123
+          /tmp/mc mb --ignore-existing local/liongo-test
+
+      - name: S3 integration tests
+        env:
+          LIONGO_S3_ENDPOINT: http://127.0.0.1:9000
+          LIONGO_S3_BUCKET: liongo-test
+          LIONGO_S3_ACCESS_KEY: minio
+          LIONGO_S3_SECRET_KEY: minio123
+        run: go test ./internal/filesystem/s3 -count=1 -timeout 300s

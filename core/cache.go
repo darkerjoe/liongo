@@ -61,6 +61,11 @@ type Cache interface {
 // CacheFactory 工厂函数类型：接收配置，返回组件实例
 type CacheFactory func(config map[string]any) (Cache, error)
 
+// CacheWithError 可选：可观测写入错误的缓存驱动。
+type CacheWithError interface {
+	TrySet(key string, value any, ttl int) error
+}
+
 // cacheStore 组件注册存储
 var cacheStore = make(map[string]CacheFactory)
 

@@ -51,6 +51,9 @@ type config struct {
 	ForcePathStyle bool   `json:"force_path_style"`
 	Insecure       bool   `json:"insecure"`
 	MaxBufferedPut int64  `json:"max_buffered_put"`
+	Timeout        string `json:"timeout"`
+	MaxRetries     int    `json:"max_retries"`
+	RetryBackoff   string `json:"retry_backoff"`
 }
 
 // S3 S3 兼容对象存储。
@@ -65,6 +68,8 @@ type S3 struct {
 	publicBaseURL  string
 	pathStyle      bool
 	maxBufferedPut int64
+	maxRetries     int
+	retryBackoff   time.Duration
 	client         *http.Client
 }
 
@@ -95,6 +100,26 @@ func New(raw map[string]any) (core.FileSystem, error) {
 	if cfg.MaxBufferedPut <= 0 {
 		cfg.MaxBufferedPut = 32 << 20
 	}
+	if cfg.Timeout == "" {
+		cfg.Timeout = "5m"
+	}
+	timeout, err := time.ParseDuration(cfg.Timeout)
+	if err != nil || timeout <= 0 {
+		return nil, fmt.Errorf("filesystem s3: invalid timeout %q", cfg.Timeout)
+	}
+	if cfg.MaxRetries < 0 {
+		cfg.MaxRetries = 0
+	}
+	if cfg.MaxRetries == 0 {
+		cfg.MaxRetries = 3
+	}
+	if cfg.RetryBackoff == "" {
+		cfg.RetryBackoff = "200ms"
+	}
+	backoff, err := time.ParseDuration(cfg.RetryBackoff)
+	if err != nil || backoff <= 0 {
+		return nil, fmt.Errorf("filesystem s3: invalid retry_backoff %q", cfg.RetryBackoff)
+	}
 	prefix := strings.Trim(cfg.Prefix, "/")
 	if prefix != "" {
 		prefix = path.Clean(prefix)
@@ -113,7 +138,9 @@ func New(raw map[string]any) (core.FileSystem, error) {
 		publicBaseURL:  strings.TrimRight(cfg.PublicBaseURL, "/"),
 		pathStyle:      cfg.ForcePathStyle,
 		maxBufferedPut: cfg.MaxBufferedPut,
-		client:         &http.Client{Timeout: 5 * time.Minute},
+		maxRetries:     cfg.MaxRetries,
+		retryBackoff:   backoff,
+		client:         &http.Client{Timeout: timeout},
 	}, nil
 }
 
@@ -642,7 +669,50 @@ func (s *S3) request(ctx context.Context, method, key string, query url.Values, 
 	signature := s.signature(date, scope, canonicalRequest, request.Header.Get("x-amz-date"))
 	request.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+s.accessKey+"/"+scope+
 		", SignedHeaders="+strings.Join(signed, ";")+", Signature="+signature)
-	return s.client.Do(request)
+	return s.doWithRetry(request, body)
+}
+
+func (s *S3) doWithRetry(request *http.Request, body []byte) (*http.Response, error) {
+	for attempt := 0; ; attempt++ {
+		attemptRequest := request.Clone(request.Context())
+		if body != nil {
+			attemptRequest.Body = io.NopCloser(bytes.NewReader(body))
+			attemptRequest.ContentLength = int64(len(body))
+		}
+		response, err := s.client.Do(attemptRequest)
+		if err == nil && !retryableStatus(response.StatusCode) {
+			return response, nil
+		}
+		if attempt >= s.maxRetries || !retryableMethod(request.Method) || request.Context().Err() != nil {
+			return response, err
+		}
+		if response != nil {
+			response.Body.Close()
+		}
+		wait := s.retryBackoff << attempt
+		if wait > 5*time.Second {
+			wait = 5 * time.Second
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-request.Context().Done():
+			timer.Stop()
+			return nil, request.Context().Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func retryableMethod(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPut, http.MethodDelete:
+		return true
+	}
+	return false
+}
+
+func retryableStatus(status int) bool {
+	return status == http.StatusTooManyRequests || status >= 500
 }
 
 func (s *S3) signature(date, scope, canonicalRequest, amzDate string) string {
