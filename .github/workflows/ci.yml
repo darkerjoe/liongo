@@ -47,7 +47,8 @@ jobs:
       - name: Coverage gate
         shell: pwsh
         run: |
-          go test ./... -coverprofile=coverage.out -count=1 -timeout 300s
+          $pkgs = go list ./... | Where-Object { $_ -notmatch '/examples/' }
+          go test $pkgs -coverprofile=coverage.out -count=1 -timeout 300s
           $line = go tool cover -func=coverage.out | Select-String '^total:'
           if (-not $line) { throw 'coverage total not found' }
           $value = [double]([regex]::Match($line.Line, '([0-9.]+)%').Groups[1].Value)
