@@ -2,11 +2,13 @@ package imagex_test
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
 	"testing"
 
+	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/internal/filesystem/local"
 	"github.com/darkerjoe/liongo/internal/media/imagex"
 )
@@ -83,5 +85,24 @@ func TestThumbnailFile(t *testing.T) {
 func TestInvalidOptions(t *testing.T) {
 	if _, err := imagex.Resize(image.NewRGBA(image.Rect(0, 0, 1, 1)), 0, 1); err == nil {
 		t.Fatal("expected invalid size")
+	}
+}
+
+func TestDecodePixelLimit(t *testing.T) {
+	if _, _, err := imagex.DecodeWithLimit(bytes.NewReader(testImage(t)), 1); !errors.Is(err, core.ErrTooLarge) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, _, err := imagex.DecodeWithLimit(bytes.NewReader(testImage(t)), 8); err != nil {
+		t.Fatalf("8 pixels should pass: %v", err)
+	}
+	fs, err := local.New(map[string]any{"root": t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fs.WriteFile("src.png", testImage(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := imagex.ResizeFile(fs, "src.png", "out.png", 2, 1, imagex.Options{MaxPixels: 1, Overwrite: true}); !errors.Is(err, core.ErrTooLarge) {
+		t.Fatalf("resize limit err = %v", err)
 	}
 }

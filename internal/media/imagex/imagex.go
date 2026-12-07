@@ -27,18 +27,24 @@ import (
 	"github.com/darkerjoe/liongo/core"
 )
 
+// DefaultMaxPixels 默认图片像素上限（50MP）。
+const DefaultMaxPixels int64 = 50_000_000
+
 // Options 图片输出配置。
 type Options struct {
 	Format    string
 	Quality   int
 	Overwrite bool
+	// MaxPixels 解码像素上限；0 使用 DefaultMaxPixels。
+	MaxPixels int64
 }
 
 // Codec 可选图片编解码器；用于 WebP/AVIF 等标准库不支持的格式。
 type Codec struct {
-	Decode      func(io.Reader) (image.Image, error)
-	Encode      func(io.Writer, image.Image, Options) error
-	ContentType string
+	Decode       func(io.Reader) (image.Image, error)
+	DecodeConfig func(io.Reader) (image.Config, error)
+	Encode       func(io.Writer, image.Image, Options) error
+	ContentType  string
 }
 
 var codecs = make(map[string]Codec)
@@ -52,25 +58,66 @@ func RegisterCodec(format string, codec Codec) {
 	codecs[format] = codec
 }
 
-// Decode 解码图片并返回格式；先使用标准库，再尝试注册的 codec。
+// Decode 解码图片并返回格式；默认限制 50MP。
 func Decode(r io.Reader) (image.Image, string, error) {
+	return DecodeWithLimit(r, DefaultMaxPixels)
+}
+
+// DecodeWithLimit 解码图片并限制总像素数。
+func DecodeWithLimit(r io.Reader, maxPixels int64) (image.Image, string, error) {
+	if maxPixels <= 0 {
+		maxPixels = DefaultMaxPixels
+	}
 	data, readErr := io.ReadAll(r)
 	if readErr != nil {
 		return nil, "", fmt.Errorf("image: decode: %w", readErr)
 	}
-	img, format, err := image.Decode(bytes.NewReader(data))
-	if err == nil {
+	config, format, configErr := image.DecodeConfig(bytes.NewReader(data))
+	if configErr == nil {
+		if err := checkPixels(config.Width, config.Height, maxPixels); err != nil {
+			return nil, "", err
+		}
+		img, decodedFormat, err := image.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil, "", fmt.Errorf("image: decode: %w", err)
+		}
+		if decodedFormat != "" {
+			format = decodedFormat
+		}
 		return img, format, nil
 	}
 	for name, codec := range codecs {
 		if codec.Decode == nil {
 			continue
 		}
-		if decoded, decodeErr := codec.Decode(bytes.NewReader(data)); decodeErr == nil {
-			return decoded, name, nil
+		if codec.DecodeConfig != nil {
+			config, configErr := codec.DecodeConfig(bytes.NewReader(data))
+			if configErr == nil {
+				if err := checkPixels(config.Width, config.Height, maxPixels); err != nil {
+					return nil, "", err
+				}
+			}
 		}
+		decoded, decodeErr := codec.Decode(bytes.NewReader(data))
+		if decodeErr != nil {
+			continue
+		}
+		if err := checkPixels(decoded.Bounds().Dx(), decoded.Bounds().Dy(), maxPixels); err != nil {
+			return nil, "", err
+		}
+		return decoded, name, nil
 	}
-	return nil, "", fmt.Errorf("image: decode: %w", err)
+	return nil, "", fmt.Errorf("image: decode: %w", configErr)
+}
+
+func checkPixels(width, height int, maxPixels int64) error {
+	if width <= 0 || height <= 0 {
+		return fmt.Errorf("image: invalid dimensions %dx%d", width, height)
+	}
+	if int64(width)*int64(height) > maxPixels {
+		return fmt.Errorf("%w: image %dx%d exceeds %d pixels", core.ErrTooLarge, width, height, maxPixels)
+	}
+	return nil
 }
 
 // Resize 高质量缩放：缩小使用区域平均，放大使用双线性插值。
@@ -184,7 +231,7 @@ func ResizeFile(fs core.FileSystem, src, dst string, width, height int, opts Opt
 		return nil, err
 	}
 	defer file.Close()
-	img, _, err := Decode(file)
+	img, _, err := DecodeWithLimit(file, opts.MaxPixels)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +276,7 @@ func ThumbnailFile(fs core.FileSystem, src, dst string, maxWidth, maxHeight int,
 		return nil, err
 	}
 	defer file.Close()
-	img, _, err := Decode(file)
+	img, _, err := DecodeWithLimit(file, opts.MaxPixels)
 	if err != nil {
 		return nil, err
 	}
