@@ -43,6 +43,9 @@ func envOr(key, fallback string) string {
 
 func TestS3IntegrationCRUDAndMultipart(t *testing.T) {
 	fs := integrationFS(t)
+	if err := fs.(*S3).EnsureBucket(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	key := fmt.Sprintf("run-%d.txt", time.Now().UnixNano())
 	if err := fs.WriteFile(key, []byte("integration"), 0o644); err != nil {
 		t.Fatal(err)
@@ -96,6 +99,9 @@ func TestS3IntegrationCRUDAndMultipart(t *testing.T) {
 
 func TestS3IntegrationPresignedURL(t *testing.T) {
 	fs := integrationFS(t)
+	if err := fs.(*S3).EnsureBucket(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	key := fmt.Sprintf("presign-%d.txt", time.Now().UnixNano())
 	if err := fs.WriteFile(key, []byte("presigned"), 0o644); err != nil {
 		t.Fatal(err)

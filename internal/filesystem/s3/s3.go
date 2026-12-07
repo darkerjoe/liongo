@@ -144,6 +144,19 @@ func New(raw map[string]any) (core.FileSystem, error) {
 	}, nil
 }
 
+// EnsureBucket 创建当前配置的 bucket；已存在视为成功。
+func (s *S3) EnsureBucket(ctx context.Context) error {
+	response, err := s.request(ctx, http.MethodPut, "", nil, nil, nil)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode == http.StatusOK || response.StatusCode == http.StatusNoContent || response.StatusCode == http.StatusConflict {
+		return nil
+	}
+	return s.responseError(response)
+}
+
 func (s *S3) Open(name string) (core.File, error) {
 	body, info, err := s.get(context.Background(), name)
 	if err != nil {
