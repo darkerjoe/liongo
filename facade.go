@@ -58,6 +58,19 @@ func HTTPFileSystem(fs core.FileSystem) http.FileSystem {
 	return fhttp.New(fs)
 }
 
+// FileHandler 返回只读文件下载 handler。
+func FileHandler(fs core.FileSystem) http.Handler {
+	return http.FileServer(HTTPFileSystem(fs))
+}
+
+// HTTPUploadOptions 上传 handler 配置。
+type HTTPUploadOptions = fhttp.UploadOptions
+
+// UploadHandler 返回 multipart 上传 handler；不包含鉴权。
+func UploadHandler(fs core.FileSystem, opts HTTPUploadOptions) http.Handler {
+	return fhttp.UploadHandler(fs, opts)
+}
+
 // UploadOptions 文件上传配置。
 type UploadOptions = core.UploadOptions
 

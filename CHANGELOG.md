@@ -5,7 +5,9 @@
 ### Added
 
 - `cache.file` 新增 `max_items`，按 LRU 淘汰；
-- 文件缓存 `TrySet` 已可观测写入错误。
+- 文件缓存 `TrySet` 已可观测写入错误；
+- `liongo.UploadHandler` multipart 上传 handler；
+- `liongo.FileHandler` 只读下载 handler。
 
 ## v0.5.1 (2026-12-08)
 
