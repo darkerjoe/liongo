@@ -17,15 +17,21 @@ import (
 )
 
 type fakeOSS struct {
-	mu      sync.Mutex
-	objects map[string][]byte
-	uploads map[string]map[int][]byte
+	mu       sync.Mutex
+	objects  map[string][]byte
+	uploads  map[string]map[int][]byte
+	failGETs int
 }
 
 func (f *fakeOSS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := strings.TrimPrefix(r.URL.Path, "/bucket/")
+	if r.Method == http.MethodGet && f.failGETs > 0 {
+		f.failGETs--
+		http.Error(w, "temporary", http.StatusInternalServerError)
+		return
+	}
 	query := r.URL.Query()
 	if _, ok := query["uploads"]; ok && r.Method == http.MethodPost {
 		id := "upload-1"
@@ -164,6 +170,18 @@ func TestOSSCRUDAndURL(t *testing.T) {
 	}
 	if value, err := urlFS.TemporaryURL("a.txt", 60); err != nil || !strings.Contains(value, "Signature=") {
 		t.Fatalf("temporary url = %q, err = %v", value, err)
+	}
+}
+
+func TestOSSRetryExhausted(t *testing.T) {
+	fs, fake, server := newTestOSS(t)
+	defer server.Close()
+	if err := fs.WriteFile("retry-fail.txt", []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fake.failGETs = 10
+	if _, err := fs.ReadFile("retry-fail.txt"); err == nil {
+		t.Fatal("expected retry exhaustion error")
 	}
 }
 

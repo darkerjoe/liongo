@@ -297,6 +297,18 @@ func serverKeys(fs core.FileSystem) []string {
 	return keys
 }
 
+func TestS3RetryExhausted(t *testing.T) {
+	fs, fake, server := newTestS3(t)
+	defer server.Close()
+	if err := fs.WriteFile("retry-fail.txt", []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fake.failGETs = 10
+	if _, err := fs.ReadFile("retry-fail.txt"); err == nil {
+		t.Fatal("expected retry exhaustion error")
+	}
+}
+
 func TestS3FileSystemStats(t *testing.T) {
 	fs, _, server := newTestS3(t)
 	defer server.Close()
