@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
@@ -74,6 +75,29 @@ type Local struct {
 	followSymlinks bool
 	upload         core.UploadDefaults
 	chunked        core.ChunkedConfig
+	stats          localStats
+}
+
+type localStats struct {
+	opens        atomic.Uint64
+	reads        atomic.Uint64
+	writes       atomic.Uint64
+	removes      atomic.Uint64
+	lists        atomic.Uint64
+	stats        atomic.Uint64
+	errors       atomic.Uint64
+	bytesRead    atomic.Int64
+	bytesWritten atomic.Int64
+}
+
+func (l *Local) FileSystemStats() core.FileSystemStats {
+	return core.FileSystemStats{
+		Opens: l.stats.opens.Load(), Reads: l.stats.reads.Load(),
+		Writes: l.stats.writes.Load(), Removes: l.stats.removes.Load(),
+		Lists: l.stats.lists.Load(), Stats: l.stats.stats.Load(),
+		Errors: l.stats.errors.Load(), BytesRead: l.stats.bytesRead.Load(),
+		BytesWritten: l.stats.bytesWritten.Load(),
+	}
 }
 
 // New 创建本地文件系统。
@@ -220,12 +244,15 @@ func withinRoot(root, target string) bool {
 }
 
 func (l *Local) Open(name string) (core.File, error) {
+	l.stats.opens.Add(1)
 	full, err := l.resolve(name)
 	if err != nil {
+		l.stats.errors.Add(1)
 		return nil, err
 	}
 	file, err := os.Open(full)
 	if err != nil {
+		l.stats.errors.Add(1)
 		return nil, err
 	}
 	return &localFile{file: file, logical: name, fs: l}, nil
@@ -247,28 +274,54 @@ func (l *Local) Create(name string) (core.File, error) {
 }
 
 func (l *Local) ReadFile(name string) ([]byte, error) {
+	l.stats.reads.Add(1)
 	full, err := l.resolve(name)
 	if err != nil {
+		l.stats.errors.Add(1)
 		return nil, err
 	}
-	return os.ReadFile(full)
+	data, err := os.ReadFile(full)
+	if err != nil {
+		l.stats.errors.Add(1)
+		return nil, err
+	}
+	l.stats.bytesRead.Add(int64(len(data)))
+	return data, nil
 }
 
 func (l *Local) WriteFile(name string, data []byte, perm fs.FileMode) error {
+	l.stats.writes.Add(1)
 	full, err := l.resolve(name)
 	if err != nil {
+		l.stats.errors.Add(1)
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(full), l.perm); err != nil {
+		l.stats.errors.Add(1)
 		return err
 	}
 	if perm == 0 {
 		perm = 0o644
 	}
-	return os.WriteFile(full, data, perm)
+	if err := os.WriteFile(full, data, perm); err != nil {
+		l.stats.errors.Add(1)
+		return err
+	}
+	l.stats.bytesWritten.Add(int64(len(data)))
+	return nil
 }
 
-func (l *Local) Put(name string, reader io.Reader, opts ...core.PutOption) (*core.FileInfo, error) {
+func (l *Local) Put(name string, reader io.Reader, opts ...core.PutOption) (info *core.FileInfo, err error) {
+	l.stats.writes.Add(1)
+	defer func() {
+		if err != nil {
+			l.stats.errors.Add(1)
+			return
+		}
+		if info != nil {
+			l.stats.bytesWritten.Add(info.Size)
+		}
+	}()
 	options := &core.PutOptions{Perm: 0o644}
 	for _, opt := range opts {
 		opt(options)
@@ -320,12 +373,15 @@ func (l *Local) Put(name string, reader io.Reader, opts ...core.PutOption) (*cor
 }
 
 func (l *Local) Stat(name string) (*core.FileInfo, error) {
+	l.stats.stats.Add(1)
 	full, err := l.resolve(name)
 	if err != nil {
+		l.stats.errors.Add(1)
 		return nil, err
 	}
 	info, err := os.Stat(full)
 	if err != nil {
+		l.stats.errors.Add(1)
 		return nil, err
 	}
 	return l.info(name, info), nil
@@ -343,25 +399,39 @@ func (l *Local) Exists(name string) (bool, error) {
 }
 
 func (l *Local) Remove(name string) error {
+	l.stats.removes.Add(1)
 	if name == "." {
+		l.stats.errors.Add(1)
 		return core.ErrInvalidPath
 	}
 	full, err := l.resolve(name)
 	if err != nil {
+		l.stats.errors.Add(1)
 		return err
 	}
-	return os.Remove(full)
+	if err := os.Remove(full); err != nil {
+		l.stats.errors.Add(1)
+		return err
+	}
+	return nil
 }
 
 func (l *Local) RemoveAll(name string) error {
+	l.stats.removes.Add(1)
 	if name == "." {
+		l.stats.errors.Add(1)
 		return core.ErrInvalidPath
 	}
 	full, err := l.resolve(name)
 	if err != nil {
+		l.stats.errors.Add(1)
 		return err
 	}
-	return os.RemoveAll(full)
+	if err := os.RemoveAll(full); err != nil {
+		l.stats.errors.Add(1)
+		return err
+	}
+	return nil
 }
 
 func (l *Local) Rename(oldName, newName string) error {
@@ -401,11 +471,18 @@ func (l *Local) MkdirAll(name string, perm fs.FileMode) error {
 }
 
 func (l *Local) ReadDir(name string) ([]fs.DirEntry, error) {
+	l.stats.lists.Add(1)
 	full, err := l.resolve(name)
 	if err != nil {
+		l.stats.errors.Add(1)
 		return nil, err
 	}
-	return os.ReadDir(full)
+	entries, err := os.ReadDir(full)
+	if err != nil {
+		l.stats.errors.Add(1)
+		return nil, err
+	}
+	return entries, nil
 }
 
 func (l *Local) Walk(root string, fn fs.WalkDirFunc) error {

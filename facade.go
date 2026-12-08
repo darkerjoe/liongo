@@ -53,6 +53,12 @@ func NewFileSystem(name string, config map[string]any) (core.FileSystem, error) 
 	return core.NewFileSystem(name, config)
 }
 
+// FileSystemStats / FileSystemStatsProvider 文件系统累计统计。
+type (
+	FileSystemStats         = core.FileSystemStats
+	FileSystemStatsProvider = core.FileSystemStatsProvider
+)
+
 // HTTPFileSystem 返回只读 http.FileSystem 适配器。
 func HTTPFileSystem(fs core.FileSystem) http.FileSystem {
 	return fhttp.New(fs)

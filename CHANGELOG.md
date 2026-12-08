@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.7.0 (unreleased)
+
+### Added
+
+- `core.FileSystemStatsProvider` 可选接口；
+- local 文件系统累计统计（操作、错误、读写字节）。
+
 ## v0.6.0 (2026-12-08)
 
 ### Added
