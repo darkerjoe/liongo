@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/filesystem/fsstats"
 	"github.com/darkerjoe/liongo/internal/x/maps"
 )
 
@@ -71,7 +72,10 @@ type S3 struct {
 	maxRetries     int
 	retryBackoff   time.Duration
 	client         *http.Client
+	stats          fsstats.Counters
 }
+
+func (s *S3) FileSystemStats() core.FileSystemStats { return s.stats.Snapshot() }
 
 // New 创建 S3 文件系统。
 func New(raw map[string]any) (core.FileSystem, error) {
@@ -159,6 +163,7 @@ func (s *S3) EnsureBucket(ctx context.Context) error {
 
 func (s *S3) Open(name string) (core.File, error) {
 	body, info, err := s.get(context.Background(), name)
+	s.stats.Open(err)
 	if err != nil {
 		return nil, err
 	}
@@ -172,13 +177,16 @@ func (s *S3) Create(name string) (core.File, error) {
 	return &s3Writer{fs: s, logical: name, maxBuffer: s.maxBufferedPut}, nil
 }
 
-func (s *S3) ReadFile(name string) ([]byte, error) {
+func (s *S3) ReadFile(name string) (data []byte, err error) {
 	body, _, err := s.get(context.Background(), name)
 	if err != nil {
+		s.stats.Read(0, err)
 		return nil, err
 	}
 	defer body.Close()
-	return io.ReadAll(body)
+	data, err = io.ReadAll(body)
+	s.stats.Read(len(data), err)
+	return data, err
 }
 
 func (s *S3) WriteFile(name string, data []byte, perm fs.FileMode) error {
@@ -186,7 +194,14 @@ func (s *S3) WriteFile(name string, data []byte, perm fs.FileMode) error {
 	return err
 }
 
-func (s *S3) Put(name string, reader io.Reader, opts ...core.PutOption) (*core.FileInfo, error) {
+func (s *S3) Put(name string, reader io.Reader, opts ...core.PutOption) (info *core.FileInfo, err error) {
+	defer func() {
+		size := int64(0)
+		if info != nil {
+			size = info.Size
+		}
+		s.stats.Write(size, err)
+	}()
 	options := &core.PutOptions{Perm: 0o644}
 	for _, opt := range opts {
 		opt(options)
@@ -225,6 +240,12 @@ func (s *S3) Put(name string, reader io.Reader, opts ...core.PutOption) (*core.F
 }
 
 func (s *S3) Stat(name string) (*core.FileInfo, error) {
+	info, err := s.stat(name)
+	s.stats.Stat(err)
+	return info, err
+}
+
+func (s *S3) stat(name string) (*core.FileInfo, error) {
 	key, err := s.key(name)
 	if err != nil {
 		return nil, err
@@ -251,7 +272,8 @@ func (s *S3) Exists(name string) (bool, error) {
 	return false, err
 }
 
-func (s *S3) Remove(name string) error {
+func (s *S3) Remove(name string) (err error) {
+	defer func() { s.stats.Remove(err) }()
 	key, err := s.key(name)
 	if err != nil {
 		return err
@@ -451,7 +473,8 @@ func (s *S3) MkdirAll(name string, perm fs.FileMode) error {
 	return err
 }
 
-func (s *S3) ReadDir(name string) ([]fs.DirEntry, error) {
+func (s *S3) ReadDir(name string) (entries []fs.DirEntry, err error) {
+	defer func() { s.stats.List(err) }()
 	key, err := s.key(name)
 	if err != nil {
 		return nil, err
@@ -464,7 +487,7 @@ func (s *S3) ReadDir(name string) ([]fs.DirEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries := make([]fs.DirEntry, 0, len(result.Contents)+len(result.CommonPrefixes))
+	entries = make([]fs.DirEntry, 0, len(result.Contents)+len(result.CommonPrefixes))
 	for _, item := range result.Contents {
 		if item.Key == prefix {
 			continue

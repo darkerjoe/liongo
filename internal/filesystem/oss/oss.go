@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/filesystem/fsstats"
 	"github.com/darkerjoe/liongo/internal/x/maps"
 )
 
@@ -65,7 +66,10 @@ type OSS struct {
 	maxRetries     int
 	retryBackoff   time.Duration
 	client         *http.Client
+	stats          fsstats.Counters
 }
+
+func (o *OSS) FileSystemStats() core.FileSystemStats { return o.stats.Snapshot() }
 
 // New 创建 OSS 文件系统。
 func New(raw map[string]any) (core.FileSystem, error) {
@@ -129,6 +133,7 @@ func New(raw map[string]any) (core.FileSystem, error) {
 
 func (o *OSS) Open(name string) (core.File, error) {
 	body, info, err := o.get(context.Background(), name)
+	o.stats.Open(err)
 	if err != nil {
 		return nil, err
 	}
@@ -142,13 +147,16 @@ func (o *OSS) Create(name string) (core.File, error) {
 	return &ossWriter{fs: o, logical: name, maxBuffer: o.maxBufferedPut}, nil
 }
 
-func (o *OSS) ReadFile(name string) ([]byte, error) {
+func (o *OSS) ReadFile(name string) (data []byte, err error) {
 	body, _, err := o.get(context.Background(), name)
 	if err != nil {
+		o.stats.Read(0, err)
 		return nil, err
 	}
 	defer body.Close()
-	return io.ReadAll(body)
+	data, err = io.ReadAll(body)
+	o.stats.Read(len(data), err)
+	return data, err
 }
 
 func (o *OSS) WriteFile(name string, data []byte, perm fs.FileMode) error {
@@ -156,7 +164,14 @@ func (o *OSS) WriteFile(name string, data []byte, perm fs.FileMode) error {
 	return err
 }
 
-func (o *OSS) Put(name string, reader io.Reader, opts ...core.PutOption) (*core.FileInfo, error) {
+func (o *OSS) Put(name string, reader io.Reader, opts ...core.PutOption) (info *core.FileInfo, err error) {
+	defer func() {
+		size := int64(0)
+		if info != nil {
+			size = info.Size
+		}
+		o.stats.Write(size, err)
+	}()
 	options := &core.PutOptions{Perm: 0o644}
 	for _, opt := range opts {
 		opt(options)
@@ -188,6 +203,12 @@ func (o *OSS) Put(name string, reader io.Reader, opts ...core.PutOption) (*core.
 }
 
 func (o *OSS) Stat(name string) (*core.FileInfo, error) {
+	info, err := o.stat(name)
+	o.stats.Stat(err)
+	return info, err
+}
+
+func (o *OSS) stat(name string) (*core.FileInfo, error) {
 	key, err := o.key(name)
 	if err != nil {
 		return nil, err
@@ -214,7 +235,8 @@ func (o *OSS) Exists(name string) (bool, error) {
 	return false, err
 }
 
-func (o *OSS) Remove(name string) error {
+func (o *OSS) Remove(name string) (err error) {
+	defer func() { o.stats.Remove(err) }()
 	key, err := o.key(name)
 	if err != nil {
 		return err
@@ -275,7 +297,8 @@ func (o *OSS) MkdirAll(name string, perm fs.FileMode) error {
 	return err
 }
 
-func (o *OSS) ReadDir(name string) ([]fs.DirEntry, error) {
+func (o *OSS) ReadDir(name string) (entries []fs.DirEntry, err error) {
+	defer func() { o.stats.List(err) }()
 	key, err := o.key(name)
 	if err != nil {
 		return nil, err
@@ -288,7 +311,7 @@ func (o *OSS) ReadDir(name string) ([]fs.DirEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries := make([]fs.DirEntry, 0, len(result.Contents)+len(result.CommonPrefixes))
+	entries = make([]fs.DirEntry, 0, len(result.Contents)+len(result.CommonPrefixes))
 	for _, item := range result.Contents {
 		if item.Key == prefix {
 			continue

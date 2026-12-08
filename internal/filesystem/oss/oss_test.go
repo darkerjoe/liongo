@@ -167,6 +167,21 @@ func TestOSSCRUDAndURL(t *testing.T) {
 	}
 }
 
+func TestOSSFileSystemStats(t *testing.T) {
+	fs, _, server := newTestOSS(t)
+	defer server.Close()
+	if err := fs.WriteFile("stats.txt", []byte("stats"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fs.ReadFile("stats.txt"); err != nil {
+		t.Fatal(err)
+	}
+	stats := fs.(*OSS).FileSystemStats()
+	if stats.Writes == 0 || stats.Reads == 0 || stats.BytesWritten < 5 || stats.BytesRead < 5 {
+		t.Fatalf("stats = %+v", stats)
+	}
+}
+
 func TestOSSPutMemoryLimit(t *testing.T) {
 	fs, _, server := newTestOSS(t)
 	defer server.Close()
