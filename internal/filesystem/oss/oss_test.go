@@ -173,6 +173,35 @@ func TestOSSCRUDAndURL(t *testing.T) {
 	}
 }
 
+func TestOSSConcurrentReads(t *testing.T) {
+	fs, _, server := newTestOSS(t)
+	defer server.Close()
+	if err := fs.WriteFile("concurrent.txt", []byte("concurrent"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	errs := make(chan error, 16)
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			data, err := fs.ReadFile("concurrent.txt")
+			if err != nil {
+				errs <- err
+				return
+			}
+			if string(data) != "concurrent" {
+				errs <- fmt.Errorf("unexpected data %q", data)
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+}
+
 func TestOSSRetryExhausted(t *testing.T) {
 	fs, fake, server := newTestOSS(t)
 	defer server.Close()

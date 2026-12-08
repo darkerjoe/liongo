@@ -297,6 +297,35 @@ func serverKeys(fs core.FileSystem) []string {
 	return keys
 }
 
+func TestS3ConcurrentReads(t *testing.T) {
+	fs, _, server := newTestS3(t)
+	defer server.Close()
+	if err := fs.WriteFile("concurrent.txt", []byte("concurrent"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	errs := make(chan error, 16)
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			data, err := fs.ReadFile("concurrent.txt")
+			if err != nil {
+				errs <- err
+				return
+			}
+			if string(data) != "concurrent" {
+				errs <- fmt.Errorf("unexpected data %q", data)
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+}
+
 func TestS3RetryExhausted(t *testing.T) {
 	fs, fake, server := newTestS3(t)
 	defer server.Close()
