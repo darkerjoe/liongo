@@ -617,6 +617,9 @@ func (s *S3) objectURL(key string) *url.URL {
 		u.Host = s.bucket + "." + u.Host
 		u.Path = path.Join(u.Path, key)
 	}
+	if !strings.HasPrefix(u.Path, "/") {
+		u.Path = "/" + u.Path
+	}
 	return &u
 }
 
