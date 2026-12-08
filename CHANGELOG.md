@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.0 (unreleased)
+
+### Added
+
+- `cache.file` 新增 `max_items`，按 LRU 淘汰；
+- 文件缓存 `TrySet` 已可观测写入错误。
+
 ## v0.5.1 (2026-12-08)
 
 ### Changed

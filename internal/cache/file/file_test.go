@@ -102,6 +102,30 @@ func TestFileCacheRememberPullTagClear(t *testing.T) {
 	}
 }
 
+func TestFileCacheMaxItems(t *testing.T) {
+	fs, err := local.New(map[string]any{"root": t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache, err := file.New(map[string]any{"__filesystem": fs, "prefix": "cache", "max_items": 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache.Set("a", "1", 0)
+	cache.Set("b", "2", 0)
+	cache.Set("c", "3", 0)
+	if _, ok := cache.Get("a", nil); ok {
+		t.Fatal("oldest item should be evicted")
+	}
+	if _, ok := cache.Get("b", nil); !ok {
+		t.Fatal("b should remain")
+	}
+	cache.Set("d", "4", 0)
+	if _, ok := cache.Get("c", nil); ok {
+		t.Fatal("least recently used item should be evicted")
+	}
+}
+
 func TestFileCacheClearAndStats(t *testing.T) {
 	cache := newCache(t)
 	cache.Set("a", "1", 0)

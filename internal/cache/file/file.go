@@ -54,10 +54,12 @@ type File struct {
 	fs     core.FileSystem
 	prefix string
 
-	mu    sync.Mutex
-	items map[string]struct{}
-	tags  map[string]map[string]struct{}
-	stats core.CacheStats
+	mu       sync.Mutex
+	items    map[string]struct{}
+	order    []string
+	maxItems int
+	tags     map[string]map[string]struct{}
+	stats    core.CacheStats
 }
 
 // New 创建文件缓存；filesystem 由 Runtime 注入。
@@ -74,11 +76,16 @@ func New(config map[string]any) (core.Cache, error) {
 	if prefix == "." || prefix == ".." || strings.HasPrefix(prefix, "../") || strings.Contains(prefix, "\\") {
 		return nil, fmt.Errorf("cache file: invalid prefix %q", prefix)
 	}
+	maxItems := 0
+	if value, ok := toInt(config["max_items"]); ok && value > 0 {
+		maxItems = value
+	}
 	return &File{
-		fs:     fs,
-		prefix: prefix,
-		items:  make(map[string]struct{}),
-		tags:   make(map[string]map[string]struct{}),
+		fs:       fs,
+		prefix:   prefix,
+		maxItems: maxItems,
+		items:    make(map[string]struct{}),
+		tags:     make(map[string]map[string]struct{}),
 	}, nil
 }
 
@@ -135,14 +142,44 @@ func (f *File) setWithTags(key string, value any, ttl int, tags []string) error 
 	}
 	f.mu.Lock()
 	f.items[key] = struct{}{}
+	f.touchLocked(key)
 	for _, tag := range tags {
 		if f.tags[tag] == nil {
 			f.tags[tag] = make(map[string]struct{})
 		}
 		f.tags[tag][key] = struct{}{}
 	}
+	var evicted []string
+	if f.maxItems > 0 {
+		for len(f.items) > f.maxItems && len(f.order) > 0 {
+			victim := f.order[0]
+			f.order = f.order[1:]
+			delete(f.items, victim)
+			for tag, values := range f.tags {
+				delete(values, victim)
+				if len(values) == 0 {
+					delete(f.tags, tag)
+				}
+			}
+			evicted = append(evicted, victim)
+		}
+	}
+	f.stats.Evictions += len(evicted)
 	f.mu.Unlock()
+	for _, victim := range evicted {
+		_ = f.fs.Remove(f.cachePath(victim))
+	}
 	return nil
+}
+
+func (f *File) touchLocked(key string) {
+	for i, item := range f.order {
+		if item == key {
+			f.order = append(f.order[:i], f.order[i+1:]...)
+			break
+		}
+	}
+	f.order = append(f.order, key)
 }
 
 func (f *File) Remember(key string, value any, ttl int) (actual any, new bool) {
@@ -187,6 +224,9 @@ func (f *File) getRaw(key string) (store, bool) {
 		f.mu.Unlock()
 		return store{}, false
 	}
+	f.mu.Lock()
+	f.touchLocked(key)
+	f.mu.Unlock()
 	return store{value: value, ttl: ttl, expire: expire}, true
 }
 
@@ -263,6 +303,7 @@ func (f *File) Clear() {
 	_ = f.fs.RemoveAll(f.prefix)
 	f.mu.Lock()
 	f.items = make(map[string]struct{})
+	f.order = nil
 	f.tags = make(map[string]map[string]struct{})
 	f.stats.Items = 0
 	f.mu.Unlock()
@@ -279,6 +320,12 @@ func (f *File) Stats() core.CacheStats {
 func (f *File) removeItem(key string) {
 	f.mu.Lock()
 	delete(f.items, key)
+	for i, item := range f.order {
+		if item == key {
+			f.order = append(f.order[:i], f.order[i+1:]...)
+			break
+		}
+	}
 	for tag, values := range f.tags {
 		delete(values, key)
 		if len(values) == 0 {
