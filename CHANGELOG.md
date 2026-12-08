@@ -7,7 +7,9 @@
 - `cache.file` 新增 `max_items`，按 LRU 淘汰；
 - 文件缓存 `TrySet` 已可观测写入错误；
 - `liongo.UploadHandler` multipart 上传 handler；
-- `liongo.FileHandler` 只读下载 handler。
+- `liongo.FileHandler` 只读下载 handler；
+- JPEG EXIF Orientation 自动旋转/镜像；
+- 新增 image/file cache benchmark。
 
 ## v0.5.1 (2026-12-08)
 

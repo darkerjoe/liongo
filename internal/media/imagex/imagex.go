@@ -84,6 +84,9 @@ func DecodeWithLimit(r io.Reader, maxPixels int64) (image.Image, string, error) 
 		if decodedFormat != "" {
 			format = decodedFormat
 		}
+		if format == "jpeg" {
+			img = applyEXIFOrientation(data, img)
+		}
 		return img, format, nil
 	}
 	for name, codec := range codecs {
