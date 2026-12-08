@@ -5,7 +5,8 @@
 ### Added
 
 - `core.FileSystemStatsProvider` 可选接口；
-- local / S3 / OSS 文件系统累计统计（操作、错误、读写字节）。
+- local / S3 / OSS 文件系统累计统计（操作、错误、读写字节）；
+- S3/OSS 重试耗尽故障测试。
 
 ## v0.6.0 (2026-12-08)
 
