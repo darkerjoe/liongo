@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.1 (unreleased)
+
+### Tests
+
+- 增加 public API 编译期签名冻结测试。
+
 ## v0.7.0 (2026-12-08)
 
 ### Added
