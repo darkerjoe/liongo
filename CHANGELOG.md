@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.5.1 (2026-12-08)
+
+### Changed
+
+- 提升条件/文件系统/上传测试覆盖；
+- local 文件系统增加基准；
+- 覆盖率门禁恢复到 60%；
+- OSS 真实端到端本轮跳过（无测试账号）。
+
+### Fixed
+
+- MinIO 集成测试分片大小符合 S3 5MB 限制；
+- S3 canonical path、multipart、预签名 URL 已在真实 MinIO 验证；
+- MySQL 测试夹具自动创建 `task` 表。
+
 ## v0.5.0 (2026-12-08)
 
 ### Added

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -164,6 +165,47 @@ func TestChunkedUploadErrors(t *testing.T) {
 	}
 	if _, err := manager.Complete(context.Background(), session.ID); !errors.Is(err, core.ErrUploadIncomplete) {
 		t.Fatalf("complete err = %v", err)
+	}
+}
+
+func TestChunkedConcurrentParts(t *testing.T) {
+	manager, fs := newManager(t)
+	data := []byte("abcdefghijklmnop")
+	session, err := manager.Init(context.Background(), core.InitUpload{
+		Dir: "media", Filename: "concurrent.bin", Naming: "{uuid}{ext}",
+		TotalSize: int64(len(data)), ChunkSize: 4,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	errCh := make(chan error, session.TotalChunks)
+	var wg sync.WaitGroup
+	for index := 0; index < session.TotalChunks; index++ {
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			start := index * 4
+			end := start + 4
+			if end > len(data) {
+				end = len(data)
+			}
+			errCh <- manager.PutChunk(context.Background(), session.ID, index, strings.NewReader(string(data[start:end])), int64(end-start), "")
+		}(index)
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	info, err := manager.Complete(context.Background(), session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := fs.ReadFile(info.Path)
+	if err != nil || string(got) != string(data) {
+		t.Fatalf("data = %q, err = %v", got, err)
 	}
 }
 
