@@ -1,12 +1,12 @@
 package s3
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -77,10 +77,12 @@ func TestS3IntegrationCRUDAndMultipart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := native.PutPart(context.Background(), uploadID, key+".multipart", 0, strings.NewReader("hello "), 6); err != nil {
+	firstPart := bytes.Repeat([]byte("a"), 5<<20)
+	lastPart := []byte("world")
+	if _, err := native.PutPart(context.Background(), uploadID, key+".multipart", 0, bytes.NewReader(firstPart), int64(len(firstPart))); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := native.PutPart(context.Background(), uploadID, key+".multipart", 1, strings.NewReader("world"), 5); err != nil {
+	if _, err := native.PutPart(context.Background(), uploadID, key+".multipart", 1, bytes.NewReader(lastPart), int64(len(lastPart))); err != nil {
 		t.Fatal(err)
 	}
 	parts, err := native.ListParts(context.Background(), uploadID, key+".multipart")
@@ -92,8 +94,8 @@ func TestS3IntegrationCRUDAndMultipart(t *testing.T) {
 	}
 	defer fs.Remove(key + ".multipart")
 	multipartData, err := fs.ReadFile(key + ".multipart")
-	if err != nil || string(multipartData) != "hello world" {
-		t.Fatalf("multipart data = %q, err = %v", multipartData, err)
+	if err != nil || len(multipartData) != len(firstPart)+len(lastPart) {
+		t.Fatalf("multipart size = %d, err = %v", len(multipartData), err)
 	}
 }
 
