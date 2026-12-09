@@ -472,6 +472,36 @@ func (r *Runner) exec(ctx context.Context, script string) error {
 	return nil
 }
 
+func dollarTagAt(runes []rune, start int) (string, int) {
+	if start >= len(runes) || runes[start] != '$' {
+		return "", 0
+	}
+	i := start + 1
+	if i < len(runes) && runes[i] == '$' {
+		return "$$", 2
+	}
+	if i >= len(runes) {
+		return "", 0
+	}
+	first := runes[i]
+	if !((first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z') || first == '_') {
+		return "", 0
+	}
+	for i < len(runes) {
+		ch := runes[i]
+		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+			(ch >= '0' && ch <= '9') || ch == '_' {
+			i++
+			continue
+		}
+		break
+	}
+	if i < len(runes) && runes[i] == '$' {
+		return string(runes[start : i+1]), i + 1 - start
+	}
+	return "", 0
+}
+
 func checksum(sql string) string {
 	sum := sha256.Sum256([]byte(sql))
 	return hex.EncodeToString(sum[:])
@@ -490,6 +520,7 @@ func splitStatements(script string) []string {
 	var builder strings.Builder
 	runes := []rune(script)
 	var quote rune
+	dollarTag := ""
 	lineComment := false
 	blockComment := false
 
@@ -501,6 +532,15 @@ func splitStatements(script string) []string {
 		}
 
 		switch {
+		case dollarTag != "":
+			if strings.HasPrefix(string(runes[i:]), dollarTag) {
+				builder.WriteString(dollarTag)
+				i += len(dollarTag) - 1
+				dollarTag = ""
+				continue
+			}
+			builder.WriteRune(ch)
+			continue
 		case lineComment:
 			if ch == '\n' {
 				lineComment = false
@@ -539,6 +579,15 @@ func splitStatements(script string) []string {
 			continue
 		case ch == '/' && next == '*':
 			blockComment = true
+			continue
+		case ch == '$':
+			if tag, length := dollarTagAt(runes, i); tag != "" {
+				dollarTag = tag
+				builder.WriteString(tag)
+				i += length - 1
+				continue
+			}
+			builder.WriteRune(ch)
 			continue
 		case ch == '\'' || ch == '"' || ch == '`':
 			quote = ch

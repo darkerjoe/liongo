@@ -1,6 +1,9 @@
 package migrate
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSplitStatements(t *testing.T) {
 	script := `
@@ -23,5 +26,26 @@ ALTER TABLE demo ADD COLUMN ` + "`status`" + ` VARCHAR(8);
 	}
 	if statements[2] != "ALTER TABLE demo ADD COLUMN `status` VARCHAR(8)" {
 		t.Fatalf("stmt2 = %q", statements[2])
+	}
+}
+
+func TestSplitStatementsDollarQuote(t *testing.T) {
+	script := `
+CREATE FUNCTION demo() RETURNS void AS $$
+BEGIN
+    PERFORM 1;
+END;
+$$ LANGUAGE plpgsql;
+SELECT $tag$hello;world$tag$;
+`
+	statements := splitStatements(script)
+	if len(statements) != 2 {
+		t.Fatalf("len = %d: %#v", len(statements), statements)
+	}
+	if !strings.Contains(statements[0], "PERFORM 1;") {
+		t.Fatalf("function body lost: %q", statements[0])
+	}
+	if statements[1] != "SELECT $tag$hello;world$tag$" {
+		t.Fatalf("stmt1 = %q", statements[1])
 	}
 }

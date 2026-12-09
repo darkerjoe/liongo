@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.11.1 (unreleased)
+
+### Fixed
+
+- migrate `splitStatements` 支持 PostgreSQL dollar-quoted 函数体。
+
 ## v0.11.0 (2026-12-10)
 
 ### Added
