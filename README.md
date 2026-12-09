@@ -2,7 +2,7 @@
 
 Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`liongo` 为统一门面的 Go 应用框架。
 
-> 当前状态：**权限系统补丁版，v0.10.1**。权限系统已通过 MySQL 8 集成与失败关闭验收；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`、权限验收报告与发布记录。
+> 当前状态：**v0.11.0 多数据库开发中**。已接入 MySQL、PostgreSQL、SQLite、SQL Server 驱动；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
 
 ## 能力
 
@@ -18,7 +18,7 @@ Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`li
 ## 环境
 
 - Go 1.26+
-- MySQL 8.0.30+（启用 DB 时）
+- MySQL 8.0.30+ / PostgreSQL 16+ / SQLite 3.35+ / SQL Server 2019+（启用 DB 时）
 - Redis（启用 Redis Session/队列时）
 
 ## 快速开始
