@@ -90,6 +90,24 @@ func (a *Authorizer) CreatePermission(ctx context.Context, permission admin.Perm
 	return result.LastInsertId()
 }
 
+func (a *Authorizer) UpdatePermission(ctx context.Context, permission admin.Permission) error {
+	if permission.Effect == "" {
+		permission.Effect = "allow"
+	}
+	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+		`UPDATE %spermissions SET resource_type=?,action=?,effect=?,condition_json=?,fields_json=?,version=version+1
+		WHERE tenant_id=? AND id=?`, a.prefix),
+		permission.ResourceType, permission.Action, permission.Effect,
+		permission.Condition, permission.Fields, permission.TenantID, permission.ID)
+	return err
+}
+
+func (a *Authorizer) DeletePermission(ctx context.Context, tenantID string, id int64) error {
+	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+		`DELETE FROM %spermissions WHERE tenant_id=? AND id=?`, a.prefix), tenantID, id)
+	return err
+}
+
 func (a *Authorizer) ListPermissions(ctx context.Context, tenantID string) ([]admin.Permission, error) {
 	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
 		`SELECT id,tenant_id,resource_type,action,effect,COALESCE(condition_json,''),COALESCE(fields_json,''),version

@@ -40,6 +40,12 @@ func (s *fakeStore) CreatePermission(ctx context.Context, permission Permission)
 	s.permissions = append(s.permissions, permission)
 	return int64(len(s.permissions)), nil
 }
+func (s *fakeStore) UpdatePermission(ctx context.Context, permission Permission) error {
+	return nil
+}
+func (s *fakeStore) DeletePermission(ctx context.Context, tenantID string, id int64) error {
+	return nil
+}
 func (s *fakeStore) ListPermissions(ctx context.Context, tenantID string) ([]Permission, error) {
 	return s.permissions, nil
 }
@@ -85,6 +91,19 @@ func TestAdminHandler(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body)
+	}
+
+	recorder = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodPut, "/permissions", bytes.NewBufferString(`{"id":1,"tenant_id":"t1","resource_type":"task","action":"read","effect":"allow"}`))
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("update permission status=%d body=%s", recorder.Code, recorder.Body)
+	}
+
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodDelete, "/permissions?tenant_id=t1&id=1", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("delete permission status=%d", recorder.Code)
 	}
 }
 

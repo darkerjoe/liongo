@@ -53,6 +53,27 @@ GET /admin/authz/roles
 
 `Principal` 必须来自 Session/身份层；示例中的 `X-Tenant-ID` 只是已授权租户集合内的选择器。
 
+管理 API 权限：
+
+- PlatformAdmin：`Principal.PlatformAdmin=true`，仍经过 Authorizer 并写审计；
+- TenantAdmin：给角色授予 `authz:admin` 权限，只能管理当前租户。
+
+权限更新/删除：
+
+```text
+PUT    /admin/authz/permissions
+DELETE /admin/authz/permissions?tenant_id=t1&id=1
+```
+
+审计保留：
+
+```go
+pruner, ok := authorizer.(liongo.AuditPruner)
+if ok {
+    _, _ = pruner.PruneAudit(ctx, time.Now().AddDate(0, -6, 0), 1000)
+}
+```
+
 ## 关键约束
 
 - Repository 必须接收 `AccessScope`；

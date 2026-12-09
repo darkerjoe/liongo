@@ -15,7 +15,8 @@
 - 角色分配 API、MySQL `AuditSink`、授权 metrics（decisions/duration/errors）；
 - 角色更新/删除、审计查询 API、MySQL CI 集成覆盖；
 - `examples/authz-task/httpapi` HTTP 端到端示例；
-- 权限失败关闭/安全验收测试与 benchmark。
+- 权限失败关闭/安全验收测试与 benchmark；
+- 权限更新/删除 API、审计保留 `PruneAudit`、TenantAdmin 示例、扩展路线图。
 
 ## v0.9.0 (2026-12-09)
 

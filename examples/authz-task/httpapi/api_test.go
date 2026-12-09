@@ -26,7 +26,8 @@ func (fakeRepo) Find(ctx context.Context, scope core.AccessScope, id string) (*d
 type fakeAuthorizer struct{}
 
 func (fakeAuthorizer) Authorize(ctx context.Context, req core.AuthzRequest) (core.Decision, error) {
-	if req.Subject.PlatformAdmin || req.Action == "task:read" {
+	tenantAdmin, _ := req.Subject.Attributes["tenant_admin"].(bool)
+	if req.Subject.PlatformAdmin || req.Action == "task:read" || (req.Action == "authz:admin" && tenantAdmin) {
 		return core.Decision{
 			Allow: true, Scope: core.AccessScope{TenantID: req.Subject.TenantID},
 			Fields: core.FieldSet{Read: []string{"title"}},
@@ -96,6 +97,27 @@ func TestHTTPAdminRequiresPlatformAdmin(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("status=%d", recorder.Code)
+	}
+}
+
+func TestHTTPTenantAdmin(t *testing.T) {
+	handler := httpapi.New(httpapi.Options{
+		Authorizer: fakeAuthorizer{},
+		Resolver:   authztenant.Resolver{},
+		Admin: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}),
+		Principal: func(*http.Request) (core.Principal, error) {
+			return core.Principal{
+				SubjectID: "u2", SubjectType: "user", HomeTenantID: "t1", TenantIDs: []string{"t1"},
+				Attributes: map[string]any{"tenant_admin": true},
+			}, nil
+		},
+	})
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/admin/authz/roles", nil))
+	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("status=%d", recorder.Code)
 	}
 }

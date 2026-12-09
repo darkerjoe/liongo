@@ -60,7 +60,7 @@ func New(opts Options) http.Handler {
 		Loader:     opts.Principal,
 		Resolver:   opts.Resolver,
 		Selector:   opts.Selector,
-		Action:     func(*http.Request) (string, error) { return "platform:admin", nil },
+		Action:     func(*http.Request) (string, error) { return "authz:admin", nil },
 		Resource:   func(r *http.Request) (core.Resource, error) { return core.Resource{Type: "http", ID: r.URL.Path}, nil },
 	}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if opts.Admin == nil {

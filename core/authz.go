@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 )
 
 var (
@@ -118,6 +119,11 @@ type DecisionRecord struct {
 // AuditSink 接收授权审计。
 type AuditSink interface {
 	Record(ctx context.Context, record DecisionRecord) error
+}
+
+// AuditPruner 可选：清理早于 before 的审计记录。
+type AuditPruner interface {
+	PruneAudit(ctx context.Context, before time.Time, limit int) (int64, error)
 }
 
 // AuthorizerFactory 工厂函数。

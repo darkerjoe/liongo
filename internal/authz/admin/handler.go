@@ -70,6 +70,8 @@ type Store interface {
 	DeleteRole(ctx context.Context, tenantID, code string) error
 	ListAudit(ctx context.Context, tenantID string, limit int) ([]AuditRecord, error)
 	CreatePermission(ctx context.Context, permission Permission) (int64, error)
+	UpdatePermission(ctx context.Context, permission Permission) error
+	DeletePermission(ctx context.Context, tenantID string, id int64) error
 	ListPermissions(ctx context.Context, tenantID string) ([]Permission, error)
 	CreateGrant(ctx context.Context, grant GrantRecord) error
 	ListGrants(ctx context.Context, tenantID string) ([]GrantRecord, error)
@@ -247,8 +249,38 @@ func (h *Handler) permissions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{"id": id})
+	case http.MethodPut:
+		var input Permission
+		if !decode(w, r, &input) {
+			return
+		}
+		if input.ID <= 0 || input.TenantID == "" || input.ResourceType == "" || input.Action == "" {
+			http.Error(w, "id, tenant_id, resource_type and action are required", http.StatusBadRequest)
+			return
+		}
+		if err := h.store.UpdatePermission(r.Context(), input); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	case http.MethodDelete:
+		tenantID, err := tenantFromQuery(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+		if err != nil || id <= 0 {
+			http.Error(w, "id is required", http.StatusBadRequest)
+			return
+		}
+		if err := h.store.DeletePermission(r.Context(), tenantID, id); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	default:
-		w.Header().Set("Allow", "GET, POST")
+		w.Header().Set("Allow", "GET, POST, PUT, DELETE")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
 }

@@ -142,6 +142,7 @@ type (
 	PolicyAdmin    = core.PolicyAdmin
 	ResourceLister = core.ResourceLister
 	AuditSink      = core.AuditSink
+	AuditPruner    = core.AuditPruner
 	DecisionRecord = core.DecisionRecord
 	Grant          = core.Grant
 	TenantResolver = authztenant.Resolver
