@@ -23,8 +23,8 @@ func TestSQLServerCRUDAndORM(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer database.Close()
-	_, _ = database.DB().Exec("DROP TABLE IF EXISTS dbo.app_tasks")
-	if _, err := database.DB().Exec(`CREATE TABLE dbo.app_tasks (
+	_, _ = database.DB().Exec("DROP TABLE IF EXISTS app_tasks")
+	if _, err := database.DB().Exec(`CREATE TABLE app_tasks (
 		id BIGINT IDENTITY(1,1) PRIMARY KEY,
 		title VARCHAR(128) NOT NULL DEFAULT '',
 		created_at DATETIME2 NULL,
@@ -32,9 +32,9 @@ func TestSQLServerCRUDAndORM(t *testing.T) {
 	)`); err != nil {
 		t.Fatal(err)
 	}
-	defer database.DB().Exec("DROP TABLE IF EXISTS dbo.app_tasks")
+	defer database.DB().Exec("DROP TABLE IF EXISTS app_tasks")
 
-	result, err := database.Table("dbo.app_tasks").Insert(map[string]any{"title": "hello"})
+	result, err := database.Table("app_tasks").Insert(map[string]any{"title": "hello"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestSQLServerCRUDAndORM(t *testing.T) {
 	if err != nil || id == 0 {
 		t.Fatalf("id=%d err=%v", id, err)
 	}
-	row, err := database.Table("dbo.app_tasks").Field("id,title").Where(map[string]any{"id": id}).Find()
+	row, err := database.Table("app_tasks").Field("id,title").Where(map[string]any{"id": id}).Find()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestSQLServerCRUDAndORM(t *testing.T) {
 		t.Fatalf("id=%d title=%q", gotID, title)
 	}
 
-	repository, err := orm.New[sqlserverTask](database, "dbo.app_tasks")
+	repository, err := orm.New[sqlserverTask](database, "app_tasks")
 	if err != nil {
 		t.Fatal(err)
 	}
