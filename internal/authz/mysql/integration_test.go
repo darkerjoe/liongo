@@ -29,7 +29,10 @@ func (m *testMetrics) Gauge(string, float64, map[string]string)     {}
 func TestAuthorizerMySQLIntegration(t *testing.T) {
 	dsn := os.Getenv("LIONGO_AUTHZ_MYSQL_DSN")
 	if dsn == "" {
-		t.Skip("LIONGO_AUTHZ_MYSQL_DSN is not set")
+		dsn = os.Getenv("LIONGO_MYSQL_DSN")
+	}
+	if dsn == "" {
+		t.Skip("LIONGO_AUTHZ_MYSQL_DSN / LIONGO_MYSQL_DSN is not set")
 	}
 	database, err := db.NewMysql(map[string]any{"dsn": dsn})
 	if err != nil {
