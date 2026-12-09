@@ -34,6 +34,13 @@ func TestFieldFiltering(t *testing.T) {
 	}
 }
 
+func TestWildcardFields(t *testing.T) {
+	fields := core.FieldSet{Read: []string{"*"}, Write: []string{"*"}}
+	if !ReadAllowed(fields, "anything") || !WriteAllowed(fields, "anything") {
+		t.Fatal("wildcard should allow all")
+	}
+}
+
 func TestEmptyFieldsDenyAll(t *testing.T) {
 	ctx := core.WithDecision(context.Background(), core.Decision{Allow: true})
 	fields, _ := FromContext(ctx)

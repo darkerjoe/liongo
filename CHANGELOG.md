@@ -14,7 +14,8 @@
 - 权限管理 API 骨架与 `migrations/authz/001_authz_init`；
 - 角色分配 API、MySQL `AuditSink`、授权 metrics（decisions/duration/errors）；
 - 角色更新/删除、审计查询 API、MySQL CI 集成覆盖；
-- `examples/authz-task/httpapi` HTTP 端到端示例。
+- `examples/authz-task/httpapi` HTTP 端到端示例；
+- 权限失败关闭/安全验收测试与 benchmark。
 
 ## v0.9.0 (2026-12-09)
 

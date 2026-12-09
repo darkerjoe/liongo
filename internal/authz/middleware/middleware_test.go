@@ -45,6 +45,43 @@ func TestHandlerInjectsContext(t *testing.T) {
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/articles/1", nil))
 }
 
+type denyAuthorizer struct{ err error }
+
+func (a denyAuthorizer) Authorize(context.Context, core.AuthzRequest) (core.Decision, error) {
+	return core.Decision{Allow: false}, a.err
+}
+func (a denyAuthorizer) BatchAuthorize(context.Context, []core.AuthzRequest) ([]core.Decision, error) {
+	return nil, nil
+}
+
+func principalLoader(*http.Request) (core.Principal, error) {
+	return core.Principal{SubjectID: "u1", HomeTenantID: "t1", TenantIDs: []string{"t1"}}, nil
+}
+
+func TestHandlerFailClosed(t *testing.T) {
+	action := func(*http.Request) (string, error) { return "task:read", nil }
+	cases := []struct {
+		name string
+		opts Options
+		want int
+	}{
+		{"not configured", Options{}, http.StatusServiceUnavailable},
+		{"loader error", Options{Authorizer: allowAuthorizer{}, Loader: func(*http.Request) (core.Principal, error) { return core.Principal{}, context.Canceled }, Action: action}, http.StatusUnauthorized},
+		{"missing action", Options{Authorizer: allowAuthorizer{}, Loader: principalLoader}, http.StatusInternalServerError},
+		{"denied", Options{Authorizer: denyAuthorizer{}, Loader: principalLoader, Action: action}, http.StatusForbidden},
+		{"engine error", Options{Authorizer: denyAuthorizer{err: context.DeadlineExceeded}, Loader: principalLoader, Action: action}, http.StatusServiceUnavailable},
+	}
+	for _, test := range cases {
+		recorder := httptest.NewRecorder()
+		Handler(test.opts, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			t.Fatal("handler must not run")
+		})).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+		if recorder.Code != test.want {
+			t.Errorf("%s: status=%d want=%d", test.name, recorder.Code, test.want)
+		}
+	}
+}
+
 func TestHandlerDeniesCrossTenant(t *testing.T) {
 	handler := Handler(Options{
 		Authorizer: allowAuthorizer{},

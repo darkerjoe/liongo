@@ -25,6 +25,19 @@ func TestApplyWhereRejectsConflict(t *testing.T) {
 	}
 }
 
+func TestRequireResource(t *testing.T) {
+	scope := core.AccessScope{TenantID: "t1", ResourceIDs: []string{"a1"}}
+	if err := RequireResource(scope, "a1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RequireResource(scope, "a2"); err == nil {
+		t.Fatal("expected resource rejection")
+	}
+	if err := RequireResource(core.AccessScope{TenantID: "t1"}, "anything"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFromContextRequiresAllow(t *testing.T) {
 	if _, err := FromContext(context.Background()); !errors.Is(err, core.ErrAuthorizationDenied) {
 		t.Fatalf("err = %v", err)

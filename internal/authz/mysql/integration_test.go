@@ -2,12 +2,19 @@ package mysql
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/internal/db"
 )
+
+type failingAudit struct{}
+
+func (failingAudit) Record(context.Context, core.DecisionRecord) error {
+	return errors.New("audit unavailable")
+}
 
 type testMetrics struct {
 	decisions int
@@ -25,6 +32,39 @@ func (m *testMetrics) Counter(name string, delta int64, tags map[string]string) 
 }
 func (m *testMetrics) Histogram(string, float64, map[string]string) { m.durations++ }
 func (m *testMetrics) Gauge(string, float64, map[string]string)     {}
+
+func TestAuthorizerAuditFailureIsClosed(t *testing.T) {
+	dsn := os.Getenv("LIONGO_AUTHZ_MYSQL_DSN")
+	if dsn == "" {
+		dsn = os.Getenv("LIONGO_MYSQL_DSN")
+	}
+	if dsn == "" {
+		t.Skip("LIONGO_AUTHZ_MYSQL_DSN / LIONGO_MYSQL_DSN is not set")
+	}
+	database, err := db.NewMysql(map[string]any{"dsn": dsn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	authorizer, err := New(map[string]any{"__db": database, "table_prefix": "authz_auditfail_", "__audit": failingAudit{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := authorizer.(*Authorizer).EnsureSchema(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	decision, err := authorizer.Authorize(context.Background(), core.AuthzRequest{
+		Subject:  core.Subject{ID: "admin", TenantID: "t1", PlatformAdmin: true},
+		Resource: core.Resource{Type: "task", ID: "t1", TenantID: "t1"},
+		Action:   "task:read",
+	})
+	if err == nil || decision.Allow {
+		t.Fatalf("decision=%+v err=%v", decision, err)
+	}
+	if !errors.Is(err, core.ErrAuthorizationUnavailable) {
+		t.Fatalf("err=%v", err)
+	}
+}
 
 func TestAuthorizerMySQLIntegration(t *testing.T) {
 	dsn := os.Getenv("LIONGO_AUTHZ_MYSQL_DSN")
