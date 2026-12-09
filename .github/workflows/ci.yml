@@ -21,6 +21,18 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - uses: actions/checkout@v4
 
@@ -41,6 +53,7 @@ jobs:
       - name: Test
         env:
           LIONGO_MYSQL_DSN: root@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=UTC
+          LIONGO_POSTGRES_DSN: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
         run: go test ./... -count=1 -timeout 300s
 
       # gofmt 门禁: 全仓已格式化(FC-34), 任何未格式化文件都会让 CI 失败
@@ -48,6 +61,7 @@ jobs:
         shell: bash
         env:
           LIONGO_MYSQL_DSN: root@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=UTC
+          LIONGO_POSTGRES_DSN: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
         run: |
           pkgs=$(go list ./... | grep -v '/examples/')
           go test $pkgs -coverprofile=coverage.out -count=1 -timeout 300s
@@ -85,6 +99,18 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
 
     steps:
       - uses: actions/checkout@v4
@@ -101,6 +127,7 @@ jobs:
         env:
           CGO_ENABLED: "1"
           LIONGO_MYSQL_DSN: root@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=UTC
+          LIONGO_POSTGRES_DSN: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
         run: go test -race . ./core/... ./ddd/... ./internal/... ./mvc/... ./orm/... -count=1 -timeout 600s
 
   integration:
