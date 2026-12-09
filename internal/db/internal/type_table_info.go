@@ -13,7 +13,10 @@ package internal
 
 import (
 	"database/sql"
+	"fmt"
 	"strings"
+
+	"github.com/darkerjoe/liongo/dbkit"
 )
 
 // 库表字段信息结构体
@@ -34,12 +37,15 @@ type TableInfo struct {
 }
 
 // Initialize 初始化, 执行 SQL 取得结构体需要的信息
-func (ti *TableInfo) Initialize(db *sql.DB, schema, tableName string) (*TableInfo, error) {
-	// 6 个占位符：主键子查询(2) + 索引子查询(2) + 主查询过滤(2)
-	rows, err := db.Query(
-		query,
-		schema, tableName, schema, tableName, schema, tableName,
-	)
+func (ti *TableInfo) Initialize(db *sql.DB, schema, tableName string, dialect dbkit.Dialect) (*TableInfo, error) {
+	if dialect == nil {
+		return nil, fmt.Errorf("db: metadata dialect is nil")
+	}
+	query, args := dialect.MetadataQuery(schema, tableName)
+	if query == "" {
+		return nil, fmt.Errorf("db: metadata query is not implemented for %s", dialect.Name())
+	}
+	rows, err := db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}

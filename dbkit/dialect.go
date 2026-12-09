@@ -9,6 +9,23 @@ import (
 	"strings"
 )
 
+// MetadataColumn is the portable column metadata used by DB drivers.
+type MetadataColumn struct {
+	Name       string
+	DataType   string
+	Length     int
+	PrimaryKey bool
+	Indexed    bool
+}
+
+// TableMetadata is the portable table metadata used by DB drivers.
+type TableMetadata struct {
+	Name       string
+	PrimaryKey string
+	UID        string
+	Columns    []MetadataColumn
+}
+
 // Capabilities describes optional SQL features supported by a dialect.
 type Capabilities struct {
 	Returning    bool
@@ -23,6 +40,7 @@ type Dialect interface {
 	Name() string
 	Placeholder(index int) string
 	Quote(identifier string) string
+	MetadataQuery(schema, table string) (string, []any)
 	Capabilities() Capabilities
 }
 
@@ -36,6 +54,28 @@ func (MySQLDialect) Quote(identifier string) string {
 }
 func (MySQLDialect) Capabilities() Capabilities {
 	return Capabilities{Returning: false, Upsert: true, LimitOffset: true, DeleteLimit: true, AdvisoryLock: true}
+}
+
+func (MySQLDialect) MetadataQuery(schema, table string) (string, []any) {
+	const query = `
+SELECT
+    cols.COLUMN_NAME,
+    cols.DATA_TYPE,
+    CASE WHEN pk.COLUMN_NAME IS NOT NULL THEN 1 ELSE 0 END AS IsPk,
+    CASE WHEN idx.COLUMN_NAME IS NOT NULL THEN 1 ELSE 0 END AS IsId,
+    COALESCE(cols.CHARACTER_MAXIMUM_LENGTH, cols.NUMERIC_PRECISION, cols.DATETIME_PRECISION, 0) AS COLUMN_LENGTH
+FROM INFORMATION_SCHEMA.COLUMNS cols
+LEFT JOIN (
+    SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+    WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND CONSTRAINT_NAME = 'PRIMARY'
+) pk ON cols.COLUMN_NAME = pk.COLUMN_NAME
+LEFT JOIN (
+    SELECT DISTINCT COLUMN_NAME FROM INFORMATION_SCHEMA.STATISTICS
+    WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME != 'PRIMARY'
+) idx ON cols.COLUMN_NAME = idx.COLUMN_NAME
+WHERE cols.TABLE_SCHEMA = ? AND cols.TABLE_NAME = ?
+ORDER BY cols.ORDINAL_POSITION`
+	return query, []any{schema, table, schema, table, schema, table}
 }
 
 // PostgresDialect implements Dialect for PostgreSQL.
@@ -52,6 +92,11 @@ func (PostgresDialect) Capabilities() Capabilities {
 	return Capabilities{Returning: true, Upsert: true, LimitOffset: true, DeleteLimit: false, AdvisoryLock: true}
 }
 
+func (PostgresDialect) MetadataQuery(schema, table string) (string, []any) {
+	// Full pg_catalog/index query lands in Phase 2.
+	return "", nil
+}
+
 // SQLiteDialect implements Dialect for SQLite.
 type SQLiteDialect struct{}
 
@@ -62,6 +107,11 @@ func (SQLiteDialect) Quote(identifier string) string {
 }
 func (SQLiteDialect) Capabilities() Capabilities {
 	return Capabilities{Returning: true, Upsert: true, LimitOffset: true, DeleteLimit: false, AdvisoryLock: false}
+}
+
+func (SQLiteDialect) MetadataQuery(schema, table string) (string, []any) {
+	// PRAGMA-based metadata lands in Phase 3.
+	return "", nil
 }
 
 // SQLServerDialect implements Dialect for Microsoft SQL Server.
@@ -76,6 +126,11 @@ func (SQLServerDialect) Quote(identifier string) string {
 }
 func (SQLServerDialect) Capabilities() Capabilities {
 	return Capabilities{Returning: false, Upsert: true, LimitOffset: true, DeleteLimit: false, AdvisoryLock: true}
+}
+
+func (SQLServerDialect) MetadataQuery(schema, table string) (string, []any) {
+	// sys/information_schema metadata query lands in Phase 4.
+	return "", nil
 }
 
 // Rebind converts '?' placeholders to dialect placeholders.

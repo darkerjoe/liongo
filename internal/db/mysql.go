@@ -164,7 +164,7 @@ func (m *Mysql) Name(name string) core.Db {
 
 // loadTableInfo 读取表元数据并实例化构建器(带进程级缓存)
 func (m *Mysql) loadTableInfo(name string) {
-	info, err := loadCachedTableInfo(m.DB(), m.opts.Database, name)
+	info, err := loadCachedTableInfo(m.DB(), m.opts.Database, name, m.dialect)
 	if err != nil {
 		panic(fmt.Errorf("db: load table %q meta: %w", name, err))
 	}

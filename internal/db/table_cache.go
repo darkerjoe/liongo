@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/darkerjoe/liongo/dbkit"
 	"github.com/darkerjoe/liongo/internal/db/internal"
 )
 
@@ -36,7 +37,7 @@ func tableCacheKey(schema, table string) string {
 }
 
 // loadCachedTableInfo 读取表元数据, 命中缓存则直接返回
-func loadCachedTableInfo(db *sql.DB, schema, table string) (*internal.TableInfo, error) {
+func loadCachedTableInfo(db *sql.DB, schema, table string, dialect dbkit.Dialect) (*internal.TableInfo, error) {
 	key := tableCacheKey(schema, table)
 
 	tableCacheMu.RLock()
@@ -48,7 +49,7 @@ func loadCachedTableInfo(db *sql.DB, schema, table string) (*internal.TableInfo,
 	}
 
 	info := internal.TableInfo{}
-	if _, err := info.Initialize(db, schema, table); err != nil {
+	if _, err := info.Initialize(db, schema, table, dialect); err != nil {
 		return nil, err
 	}
 
