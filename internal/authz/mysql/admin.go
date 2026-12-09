@@ -19,7 +19,11 @@ func (a *Authorizer) insertID(ctx context.Context, query string, args ...any) (i
 		return id, nil
 	}
 	if a.dialect == "sqlserver" {
-		query = strings.Replace(query, " VALUES ", " OUTPUT INSERTED.id VALUES ", 1)
+		index := strings.Index(strings.ToUpper(query), "VALUES")
+		if index < 0 {
+			return 0, fmt.Errorf("authz sqlserver: INSERT without VALUES")
+		}
+		query = query[:index] + "OUTPUT INSERTED.id " + query[index:]
 		var id int64
 		if err := a.queryRowContext(ctx, query, args...).Scan(&id); err != nil {
 			return 0, err

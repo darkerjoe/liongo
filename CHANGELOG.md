@@ -16,7 +16,7 @@
 - authz 支持 PostgreSQL 方言，含 schema/upsert/审计/保留；
 - migrate 支持 PostgreSQL advisory lock、TIMESTAMPTZ 与占位符；
 - 新增 SQLite `sqlite` 驱动（modernc.org/sqlite）与 CRUD/ORM/迁移/授权集成测试；
-- 新增 SQL Server `sqlserver` 驱动、authz/migrate 方言（集成测试待 SQL Server 环境）。
+- 新增 SQL Server `sqlserver` 驱动、authz/migrate 方言与 CI container 集成测试。
 
 ## v0.10.1 (2026-12-10)
 

@@ -320,8 +320,11 @@ func (m *Mysql) insertReturningQuery(query, column string) (string, bool) {
 	case "postgres", "sqlite":
 		return query + " RETURNING " + m.dialect.Quote(column), true
 	case "sqlserver":
-		updated := strings.Replace(query, " VALUES ", " OUTPUT INSERTED."+m.dialect.Quote(column)+" VALUES ", 1)
-		return updated, updated != query
+		index := strings.Index(strings.ToUpper(query), "VALUES")
+		if index < 0 {
+			return query, false
+		}
+		return query[:index] + "OUTPUT INSERTED." + m.dialect.Quote(column) + " " + query[index:], true
 	default:
 		return query, false
 	}
