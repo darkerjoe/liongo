@@ -7,7 +7,8 @@
 - 公开 `dbkit` 方言 SDK：MySQL / PostgreSQL / SQLite / SQL Server；
 - 占位符 rebind、标识符引用、能力矩阵；
 - MySQL builder 接入 `dbkit.Dialect`，支持自定义方言引用；
-- 元数据查询改为方言契约，MySQL/PostgreSQL/SQLite/SQL Server 查询已定义。
+- 元数据查询改为方言契约，MySQL/PostgreSQL/SQLite/SQL Server 查询已定义；
+- 通用 `database/sql` 构造器 `NewSQL` 与驱动名/方言继承。
 
 ## v0.10.1 (2026-12-10)
 

@@ -29,11 +29,12 @@ import (
 
 type Mysql struct {
 	internal.DriverParent
-	opts      *internal.MysqlOpts // 驱动配置信息
-	builder   core.DbBuilder
-	dialect   dbkit.Dialect      // SQL 构建器
-	TableInfo internal.TableInfo // 库表信息
-	tx        *sql.Tx            // 非 nil 时表示当前处于事务中
+	opts       *internal.MysqlOpts // 驱动配置信息
+	builder    core.DbBuilder
+	dialect    dbkit.Dialect
+	driverName string             // SQL 构建器
+	TableInfo  internal.TableInfo // 库表信息
+	tx         *sql.Tx            // 非 nil 时表示当前处于事务中
 }
 
 // execer 统一数据库执行器: *sql.DB 或 *sql.Tx
@@ -61,7 +62,7 @@ func (m *Mysql) conn() execer {
 //  1. argus = {"optpath": "conf/db.json"}  从 JSON 文件加载
 //  2. argus = {"hostname":..., "database":..., ...}  直接传配置
 func NewMysql(argus map[string]any) (*Mysql, error) {
-	ins := &Mysql{opts: &internal.MysqlOpts{}, dialect: dbkit.MySQLDialect{}}
+	ins := &Mysql{opts: &internal.MysqlOpts{}, dialect: dbkit.MySQLDialect{}, driverName: "mysql"}
 
 	// 1. 提取 optpath
 	optpath := ""
@@ -96,7 +97,10 @@ func NewMysql(argus map[string]any) (*Mysql, error) {
 // open 构建 DSN 并打开连接(惰性, 首次查询才真正建连)
 func (m *Mysql) open() (*Mysql, error) {
 	dsn := m.buildDSN()
-	db, err := sql.Open("mysql", dsn)
+	if m.driverName == "" {
+		m.driverName = "mysql"
+	}
+	db, err := sql.Open(m.driverName, dsn)
 	if err != nil {
 		return nil, err
 	}
@@ -105,11 +109,28 @@ func (m *Mysql) open() (*Mysql, error) {
 }
 
 // 测试架构函数 - 1
+func NewSQL(driverName, dsn, schema string, dialect dbkit.Dialect) (*Mysql, error) {
+	if driverName == "" || dsn == "" || dialect == nil {
+		return nil, errors.New("db: driverName, dsn and dialect are required")
+	}
+	db, err := sql.Open(driverName, dsn)
+	if err != nil {
+		return nil, err
+	}
+	ins := &Mysql{
+		opts:       &internal.MysqlOpts{DSN: dsn, Database: schema},
+		dialect:    dialect,
+		driverName: driverName,
+	}
+	ins.Db = db
+	return ins, nil
+}
+
 func NewMysqlWithConf(opts *internal.MysqlOpts) (core.Db, error) {
 	if opts == nil {
 		return nil, fmt.Errorf("db: options is nil")
 	}
-	ins := &Mysql{opts: opts, dialect: dbkit.MySQLDialect{}}
+	ins := &Mysql{opts: opts, dialect: dbkit.MySQLDialect{}, driverName: "mysql"}
 	return ins.open()
 }
 
@@ -118,7 +139,7 @@ func NewMysqlWithFile(optpath string) (core.Db, error) {
 	if optpath == "" {
 		return nil, fmt.Errorf("db: optpath cannot be empty")
 	}
-	ins := &Mysql{opts: &internal.MysqlOpts{}, dialect: dbkit.MySQLDialect{}}
+	ins := &Mysql{opts: &internal.MysqlOpts{}, dialect: dbkit.MySQLDialect{}, driverName: "mysql"}
 	if err := ins.LoadOpt(optpath, ins.opts); err != nil {
 		return nil, fmt.Errorf("db: load option %q: %w", optpath, err)
 	}
@@ -138,6 +159,7 @@ func (m *Mysql) Clone() core.Db {
 		DriverParent: internal.DriverParent{Db: m.Db, Ctx: m.Ctx},
 		opts:         m.opts,
 		dialect:      m.dialect,
+		driverName:   m.driverName,
 		tx:           m.tx,
 	}
 }
@@ -412,7 +434,7 @@ func (m *Mysql) Transaction(fn func(tx core.Db) error) error {
 		}
 	}()
 
-	child := &Mysql{opts: m.opts, TableInfo: m.TableInfo, dialect: m.dialect, tx: tx}
+	child := &Mysql{opts: m.opts, TableInfo: m.TableInfo, dialect: m.dialect, driverName: m.driverName, tx: tx}
 	child.Db = m.Db
 	child.Ctx = m.Ctx
 	if m.TableInfo.Name != "" {
