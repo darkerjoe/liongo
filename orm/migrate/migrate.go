@@ -309,6 +309,9 @@ func (r *Runner) acquire(ctx context.Context) (func(), error) {
 		// SQLite 使用文件级写锁；多进程迁移由调用方串行化。
 		return func() {}, nil
 	}
+	if r.dialect == "sqlserver" {
+		return r.acquireSQLServer(ctx)
+	}
 	seconds := int(r.lockTimeout / time.Second)
 	if seconds < 1 {
 		seconds = 1
@@ -354,6 +357,27 @@ func (r *Runner) acquirePostgres(ctx context.Context) (func(), error) {
 	}
 }
 
+func (r *Runner) acquireSQLServer(ctx context.Context) (func(), error) {
+	timeout := int(r.lockTimeout / time.Millisecond)
+	if timeout < 1 {
+		timeout = 1
+	}
+	var result int
+	query := `DECLARE @result INT;
+		EXEC @result = sp_getapplock @Resource=?, @LockMode='Exclusive', @LockOwner='Session', @LockTimeout=?;
+		SELECT @result`
+	if err := r.db.QueryRowContext(contextOrBackground(ctx), query, r.lockName, timeout).Scan(&result); err != nil {
+		return nil, fmt.Errorf("migrate: acquire lock: %w", err)
+	}
+	if result < 0 {
+		return nil, fmt.Errorf("migrate: acquire lock %q timed out after %s", r.lockName, r.lockTimeout)
+	}
+	return func() {
+		_, _ = r.db.ExecContext(context.Background(),
+			`EXEC sp_releaseapplock @Resource=?, @LockOwner='Session'`, r.lockName)
+	}, nil
+}
+
 func (r *Runner) ensureTable(ctx context.Context) error {
 	query := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 		version VARCHAR(128) NOT NULL,
@@ -377,6 +401,14 @@ func (r *Runner) ensureTable(ctx context.Context) error {
 			checksum TEXT NOT NULL,
 			applied_at DATETIME NOT NULL
 		)`, r.table)
+	}
+	if r.dialect == "sqlserver" {
+		query = fmt.Sprintf(`IF OBJECT_ID('%s','U') IS NULL CREATE TABLE %s (
+			version VARCHAR(128) NOT NULL PRIMARY KEY,
+			name VARCHAR(255) NOT NULL DEFAULT '',
+			checksum VARCHAR(64) NOT NULL,
+			applied_at DATETIME2 NOT NULL
+		)`, r.table, r.table)
 	}
 	_, err := r.db.ExecContext(contextOrBackground(ctx), query)
 	return err
@@ -405,6 +437,12 @@ func (r *Runner) loadApplied(ctx context.Context) (map[string]appliedRecord, err
 func (r *Runner) bind(query string) string {
 	if r.dialect == "postgres" {
 		rebound, err := dbkit.Rebind(query, dbkit.PostgresDialect{})
+		if err == nil {
+			return rebound
+		}
+	}
+	if r.dialect == "sqlserver" {
+		rebound, err := dbkit.Rebind(query, dbkit.SQLServerDialect{})
 		if err == nil {
 			return rebound
 		}

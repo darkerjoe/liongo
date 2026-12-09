@@ -1,0 +1,69 @@
+package sqlserver
+
+import (
+	"context"
+	"os"
+	"testing"
+
+	"github.com/darkerjoe/liongo/orm"
+)
+
+type sqlserverTask struct {
+	orm.Model
+	Title string `db:"title"`
+}
+
+func TestSQLServerCRUDAndORM(t *testing.T) {
+	dsn := os.Getenv("LIONGO_SQLSERVER_DSN")
+	if dsn == "" {
+		t.Skip("LIONGO_SQLSERVER_DSN is not set")
+	}
+	database, err := New(map[string]any{"dsn": dsn, "schema": "dbo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	_, _ = database.DB().Exec("DROP TABLE IF EXISTS dbo.app_tasks")
+	if _, err := database.DB().Exec(`CREATE TABLE dbo.app_tasks (
+		id BIGINT IDENTITY(1,1) PRIMARY KEY,
+		title VARCHAR(128) NOT NULL DEFAULT '',
+		created_at DATETIME2 NULL,
+		updated_at DATETIME2 NULL
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	defer database.DB().Exec("DROP TABLE IF EXISTS dbo.app_tasks")
+
+	result, err := database.Table("dbo.app_tasks").Insert(map[string]any{"title": "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil || id == 0 {
+		t.Fatalf("id=%d err=%v", id, err)
+	}
+	row, err := database.Table("dbo.app_tasks").Field("id,title").Where(map[string]any{"id": id}).Find()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotID int64
+	var title string
+	if err := row.Scan(&gotID, &title); err != nil {
+		t.Fatal(err)
+	}
+	if gotID != id || title != "hello" {
+		t.Fatalf("id=%d title=%q", gotID, title)
+	}
+
+	repository, err := orm.New[sqlserverTask](database, "dbo.app_tasks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := &sqlserverTask{Title: "orm"}
+	if err := repository.Create(context.Background(), task); err != nil {
+		t.Fatal(err)
+	}
+	if task.Id == 0 {
+		t.Fatal("orm id was not written back")
+	}
+}

@@ -85,7 +85,12 @@ func (a *Authorizer) PruneAudit(ctx context.Context, before time.Time, limit int
 				SELECT id FROM %saudit_log WHERE created_at < ? ORDER BY id LIMIT ?
 			)`, a.prefix, a.prefix)
 	}
-	result, err := a.execContext(ctx, query, before, limit)
+	args := []any{before, limit}
+	if a.dialect == "sqlserver" {
+		query = fmt.Sprintf(`DELETE TOP (?) FROM %saudit_log WHERE created_at < ?`, a.prefix)
+		args = []any{limit, before}
+	}
+	result, err := a.execContext(ctx, query, args...)
 	if err != nil {
 		return 0, fmt.Errorf("authz mysql: prune audit: %w", err)
 	}

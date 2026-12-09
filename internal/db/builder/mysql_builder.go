@@ -529,7 +529,14 @@ func (b *MysqlBuilder) Count() core.DbBuilder {
 // appendLimit 追加 LIMIT/OFFSET
 // force 为 true 且无显式 limit 时追加 LIMIT 1(Find 语义)
 func (b *MysqlBuilder) appendLimit(force bool) {
-	plan, err := b.dialect.Paginate(b.limit, b.offset, b.Recorder.Order != "", force)
+	ordered := b.Recorder.Order != ""
+	if b.dialect.Name() == "sqlserver" && force && !ordered {
+		// Find 语义只需要单条记录；补一个合法但无业务排序的 ORDER BY。
+		b.Recorder.Const.Condis = append(b.Recorder.Const.Condis, "ORDER BY (SELECT NULL)")
+		b.Recorder.Const.Statem = append(b.Recorder.Const.Statem, "ORDER BY (SELECT NULL)")
+		ordered = true
+	}
+	plan, err := b.dialect.Paginate(b.limit, b.offset, ordered, force)
 	if err != nil {
 		b.Recorder.Error = append(b.Recorder.Error, err)
 		return

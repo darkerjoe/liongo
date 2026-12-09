@@ -3,6 +3,7 @@ package mysql
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/darkerjoe/liongo/internal/authz/admin"
 )
@@ -13,6 +14,14 @@ func (a *Authorizer) insertID(ctx context.Context, query string, args ...any) (i
 	if a.dialect == "postgres" {
 		var id int64
 		if err := a.queryRowContext(ctx, query+" RETURNING id", args...).Scan(&id); err != nil {
+			return 0, err
+		}
+		return id, nil
+	}
+	if a.dialect == "sqlserver" {
+		query = strings.Replace(query, " VALUES ", " OUTPUT INSERTED.id VALUES ", 1)
+		var id int64
+		if err := a.queryRowContext(ctx, query, args...).Scan(&id); err != nil {
 			return 0, err
 		}
 		return id, nil
@@ -71,6 +80,9 @@ func (a *Authorizer) ListAudit(ctx context.Context, tenantID string, limit int) 
 	}
 	if a.dialect == "sqlite" {
 		dateExpr = `strftime('%%Y-%%m-%%dT%%H:%%M:%%SZ', created_at)`
+	}
+	if a.dialect == "sqlserver" {
+		dateExpr = `CONVERT(VARCHAR(19), created_at, 126) + 'Z'`
 	}
 	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT id,decision_id,tenant_id,subject_id,resource_type,resource_id,action,allow_flag,reason,policy_version,
@@ -164,6 +176,16 @@ func (a *Authorizer) CreateAssignment(ctx context.Context, assignment admin.Assi
 			`INSERT INTO %ssubject_roles (tenant_id,subject_type,subject_id,role_id) VALUES (?,?,?,?)
 			ON CONFLICT DO NOTHING`, a.prefix)
 	}
+	if a.dialect == "sqlserver" {
+		query = fmt.Sprintf(
+			`IF NOT EXISTS (SELECT 1 FROM %ssubject_roles WHERE tenant_id=? AND subject_type=? AND subject_id=? AND role_id=?)
+			INSERT INTO %ssubject_roles (tenant_id,subject_type,subject_id,role_id) VALUES (?,?,?,?)`,
+			a.prefix, a.prefix)
+		args := []any{assignment.TenantID, assignment.SubjectType, assignment.SubjectID, assignment.RoleID}
+		args = append(args, args...)
+		_, err := a.execContext(ctx, query, args...)
+		return err
+	}
 	_, err := a.execContext(ctx, query,
 		assignment.TenantID, assignment.SubjectType, assignment.SubjectID, assignment.RoleID)
 	return err
@@ -201,6 +223,24 @@ func (a *Authorizer) CreateInheritance(ctx context.Context, tenantID string, par
 			SELECT p.id,c.id FROM %sroles p JOIN %sroles c ON c.tenant_id=p.tenant_id
 			WHERE p.tenant_id=? AND p.id=? AND c.id=? ON CONFLICT DO NOTHING`, a.prefix, a.prefix, a.prefix)
 	}
+	if a.dialect == "sqlserver" {
+		query = fmt.Sprintf(
+			`IF NOT EXISTS (SELECT 1 FROM %srole_inheritance WHERE parent_role_id=? AND child_role_id=?)
+			INSERT INTO %srole_inheritance (parent_role_id,child_role_id)
+			SELECT p.id,c.id FROM %sroles p JOIN %sroles c ON c.tenant_id=p.tenant_id
+			WHERE p.tenant_id=? AND p.id=? AND c.id=?`,
+			a.prefix, a.prefix, a.prefix, a.prefix)
+		args := []any{parentRoleID, childRoleID, tenantID, parentRoleID, childRoleID}
+		result, err := a.execContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		affected, _ := result.RowsAffected()
+		if affected == 0 {
+			return fmt.Errorf("authz sqlserver: inheritance parent/child not found in tenant")
+		}
+		return nil
+	}
 	result, err := a.execContext(ctx, query, tenantID, parentRoleID, childRoleID)
 	if err != nil {
 		return err
@@ -236,6 +276,14 @@ func (a *Authorizer) DeleteInheritance(ctx context.Context, tenantID string, par
 			AND EXISTS (SELECT 1 FROM %sroles c WHERE c.id=? AND c.tenant_id=?)`,
 			a.prefix, a.prefix, a.prefix)
 		args = []any{parentRoleID, childRoleID, parentRoleID, tenantID, childRoleID, tenantID}
+	}
+	if a.dialect == "sqlserver" {
+		query = fmt.Sprintf(
+			`DELETE ri FROM %srole_inheritance ri
+			JOIN %sroles p ON p.id=ri.parent_role_id
+			JOIN %sroles c ON c.id=ri.child_role_id
+			WHERE p.tenant_id=? AND c.tenant_id=? AND ri.parent_role_id=? AND ri.child_role_id=?`,
+			a.prefix, a.prefix, a.prefix)
 	}
 	_, err := a.execContext(ctx, query, args...)
 	return err

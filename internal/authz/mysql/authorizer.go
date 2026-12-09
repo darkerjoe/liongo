@@ -20,6 +20,7 @@ func init() {
 	core.RegisterAuthorizer("mysql", New)
 	core.RegisterAuthorizer("postgres", NewPostgres)
 	core.RegisterAuthorizer("sqlite", NewSQLite)
+	core.RegisterAuthorizer("sqlserver", NewSQLServer)
 }
 
 var (
@@ -53,6 +54,11 @@ func NewPostgres(raw map[string]any) (core.Authorizer, error) {
 // NewSQLite 创建 SQLite 方言授权驱动。
 func NewSQLite(raw map[string]any) (core.Authorizer, error) {
 	return newAuthorizer(raw, "sqlite")
+}
+
+// NewSQLServer 创建 SQL Server 方言授权驱动。
+func NewSQLServer(raw map[string]any) (core.Authorizer, error) {
+	return newAuthorizer(raw, "sqlserver")
 }
 
 func newAuthorizer(raw map[string]any, dialect string) (core.Authorizer, error) {
@@ -127,6 +133,9 @@ func (a *Authorizer) EnsureSchema(ctx context.Context) error {
 	}
 	if a.dialect == "sqlite" {
 		return a.ensureSQLiteSchema(ctx)
+	}
+	if a.dialect == "sqlserver" {
+		return a.ensureSQLServerSchema(ctx)
 	}
 	statements := []string{
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %sroles (
@@ -348,6 +357,84 @@ func (a *Authorizer) ensureSQLiteSchema(ctx context.Context) error {
 	for _, statement := range statements {
 		if _, err := a.db.DB().ExecContext(ctx, statement); err != nil {
 			return fmt.Errorf("authz sqlite: ensure schema: %w", err)
+		}
+	}
+	return nil
+}
+
+func (a *Authorizer) ensureSQLServerSchema(ctx context.Context) error {
+	statements := []string{
+		fmt.Sprintf(`IF OBJECT_ID('%sroles','U') IS NULL CREATE TABLE %sroles (
+			id BIGINT IDENTITY(1,1) PRIMARY KEY,
+			tenant_id VARCHAR(64) NOT NULL,
+			code VARCHAR(128) NOT NULL,
+			name VARCHAR(255) NOT NULL DEFAULT '',
+			CONSTRAINT uk_%sroles UNIQUE (tenant_id, code)
+		)`, a.prefix, a.prefix, a.prefix),
+		fmt.Sprintf(`IF OBJECT_ID('%spermissions','U') IS NULL CREATE TABLE %spermissions (
+			id BIGINT IDENTITY(1,1) PRIMARY KEY,
+			tenant_id VARCHAR(64) NOT NULL,
+			resource_type VARCHAR(128) NOT NULL,
+			action VARCHAR(128) NOT NULL,
+			effect VARCHAR(8) NOT NULL DEFAULT 'allow',
+			condition_json NVARCHAR(MAX) NULL,
+			fields_json NVARCHAR(MAX) NULL,
+			version BIGINT NOT NULL DEFAULT 1
+		)`, a.prefix, a.prefix),
+		fmt.Sprintf(`IF OBJECT_ID('%srole_permissions','U') IS NULL CREATE TABLE %srole_permissions (
+			role_id BIGINT NOT NULL,
+			permission_id BIGINT NOT NULL,
+			PRIMARY KEY (role_id, permission_id)
+		)`, a.prefix, a.prefix),
+		fmt.Sprintf(`IF OBJECT_ID('%ssubject_roles','U') IS NULL CREATE TABLE %ssubject_roles (
+			tenant_id VARCHAR(64) NOT NULL,
+			subject_type VARCHAR(32) NOT NULL,
+			subject_id VARCHAR(128) NOT NULL,
+			role_id BIGINT NOT NULL,
+			PRIMARY KEY (tenant_id, subject_type, subject_id, role_id)
+		)`, a.prefix, a.prefix),
+		fmt.Sprintf(`IF OBJECT_ID('%srole_inheritance','U') IS NULL CREATE TABLE %srole_inheritance (
+			parent_role_id BIGINT NOT NULL,
+			child_role_id BIGINT NOT NULL,
+			PRIMARY KEY (parent_role_id, child_role_id)
+		)`, a.prefix, a.prefix),
+		fmt.Sprintf(`IF OBJECT_ID('%saudit_log','U') IS NULL CREATE TABLE %saudit_log (
+			id BIGINT IDENTITY(1,1) PRIMARY KEY,
+			decision_id VARCHAR(64) NOT NULL,
+			request_id VARCHAR(64) NOT NULL DEFAULT '',
+			tenant_id VARCHAR(64) NOT NULL,
+			subject_id VARCHAR(128) NOT NULL,
+			resource_type VARCHAR(128) NOT NULL,
+			resource_id VARCHAR(128) NOT NULL,
+			action VARCHAR(128) NOT NULL,
+			allow_flag BIT NOT NULL,
+			reason VARCHAR(512) NOT NULL DEFAULT '',
+			policy_version VARCHAR(64) NOT NULL DEFAULT '',
+			created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+		)`, a.prefix, a.prefix),
+		fmt.Sprintf(`IF OBJECT_ID('%sresource_grants','U') IS NULL CREATE TABLE %sresource_grants (
+			id BIGINT IDENTITY(1,1) PRIMARY KEY,
+			tenant_id VARCHAR(64) NOT NULL,
+			subject_type VARCHAR(32) NOT NULL,
+			subject_id VARCHAR(128) NOT NULL,
+			resource_type VARCHAR(128) NOT NULL,
+			resource_id VARCHAR(128) NOT NULL,
+			action VARCHAR(128) NOT NULL,
+			CONSTRAINT uk_%sgrants UNIQUE (tenant_id, subject_type, subject_id, resource_type, resource_id, action)
+		)`, a.prefix, a.prefix, a.prefix),
+		fmt.Sprintf(`IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='%sidx_permission' AND object_id=OBJECT_ID('%spermissions'))
+			CREATE INDEX %sidx_permission ON %spermissions (tenant_id, resource_type, action)`,
+			a.prefix, a.prefix, a.prefix, a.prefix),
+		fmt.Sprintf(`IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='%sidx_audit_tenant' AND object_id=OBJECT_ID('%saudit_log'))
+			CREATE INDEX %sidx_audit_tenant ON %saudit_log (tenant_id, created_at)`,
+			a.prefix, a.prefix, a.prefix, a.prefix),
+		fmt.Sprintf(`IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='%sidx_grant_resource' AND object_id=OBJECT_ID('%sresource_grants'))
+			CREATE INDEX %sidx_grant_resource ON %sresource_grants (tenant_id, resource_type, resource_id, action)`,
+			a.prefix, a.prefix, a.prefix, a.prefix),
+	}
+	for _, statement := range statements {
+		if _, err := a.db.DB().ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("authz sqlserver: ensure schema: %w", err)
 		}
 	}
 	return nil
@@ -722,6 +809,18 @@ func (a *Authorizer) Grant(ctx context.Context, tenantID, subjectType, subjectID
 			VALUES (?,?,?,?,?,?)
 			ON CONFLICT DO NOTHING`, a.prefix)
 	}
+	if a.dialect == "sqlserver" {
+		query = fmt.Sprintf(
+			`IF NOT EXISTS (SELECT 1 FROM %sresource_grants
+			WHERE tenant_id=? AND subject_type=? AND subject_id=? AND resource_type=? AND resource_id=? AND action=?)
+			INSERT INTO %sresource_grants
+			(tenant_id,subject_type,subject_id,resource_type,resource_id,action)
+			VALUES (?,?,?,?,?,?)`, a.prefix, a.prefix)
+		args := []any{tenantID, subjectType, subjectID, resourceType, resourceID, action}
+		args = append(args, args...)
+		_, err := a.execContext(ctx, query, args...)
+		return err
+	}
 	_, err := a.execContext(ctx, query,
 		tenantID, subjectType, subjectID, resourceType, resourceID, action)
 	return err
@@ -764,6 +863,9 @@ func (a *Authorizer) ListResources(ctx context.Context, subject core.Subject, ac
 	}
 	if a.dialect == "sqlite" {
 		cast = "CAST(role_id AS TEXT)"
+	}
+	if a.dialect == "sqlserver" {
+		cast = "CAST(role_id AS VARCHAR(20))"
 	}
 	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT DISTINCT resource_id FROM %sresource_grants
