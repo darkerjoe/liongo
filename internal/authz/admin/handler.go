@@ -29,6 +29,14 @@ type Permission struct {
 }
 
 // GrantRecord 是资源授权记录。
+// Assignment 是主体与角色的绑定。
+type Assignment struct {
+	TenantID    string `json:"tenant_id"`
+	SubjectType string `json:"subject_type"`
+	SubjectID   string `json:"subject_id"`
+	RoleID      int64  `json:"role_id"`
+}
+
 type GrantRecord struct {
 	TenantID     string `json:"tenant_id"`
 	SubjectType  string `json:"subject_type"`
@@ -46,6 +54,8 @@ type Store interface {
 	ListPermissions(ctx context.Context, tenantID string) ([]Permission, error)
 	CreateGrant(ctx context.Context, grant GrantRecord) error
 	ListGrants(ctx context.Context, tenantID string) ([]GrantRecord, error)
+	CreateAssignment(ctx context.Context, assignment Assignment) error
+	ListAssignments(ctx context.Context, tenantID string) ([]Assignment, error)
 }
 
 // Handler 提供权限管理 API；调用方必须先做 PlatformAdmin/TenantAdmin 授权。
@@ -70,6 +80,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.permissions(w, r)
 	case path == "/grants" || strings.HasSuffix(path, "/grants"):
 		h.grants(w, r)
+	case path == "/assignments" || strings.HasSuffix(path, "/assignments"):
+		h.assignments(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -179,6 +191,43 @@ func (h *Handler) grants(w http.ResponseWriter, r *http.Request) {
 			input.SubjectType = "user"
 		}
 		if err := h.store.CreateGrant(r.Context(), input); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"ok": true})
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func (h *Handler) assignments(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		tenantID, err := tenantFromQuery(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		items, err := h.store.ListAssignments(r.Context(), tenantID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, items)
+	case http.MethodPost:
+		var input Assignment
+		if !decode(w, r, &input) {
+			return
+		}
+		if input.TenantID == "" || input.SubjectID == "" || input.RoleID <= 0 {
+			http.Error(w, "tenant_id, subject_id and role_id are required", http.StatusBadRequest)
+			return
+		}
+		if input.SubjectType == "" {
+			input.SubjectType = "user"
+		}
+		if err := h.store.CreateAssignment(r.Context(), input); err != nil {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}

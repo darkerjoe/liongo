@@ -9,6 +9,23 @@ import (
 	"github.com/darkerjoe/liongo/internal/db"
 )
 
+type testMetrics struct {
+	decisions int
+	durations int
+	errors    int
+}
+
+func (m *testMetrics) Counter(name string, delta int64, tags map[string]string) {
+	if name == "liongo_authz_decisions_total" {
+		m.decisions += int(delta)
+	}
+	if name == "liongo_authz_errors_total" {
+		m.errors += int(delta)
+	}
+}
+func (m *testMetrics) Histogram(string, float64, map[string]string) { m.durations++ }
+func (m *testMetrics) Gauge(string, float64, map[string]string)     {}
+
 func TestAuthorizerMySQLIntegration(t *testing.T) {
 	dsn := os.Getenv("LIONGO_AUTHZ_MYSQL_DSN")
 	if dsn == "" {
@@ -19,7 +36,8 @@ func TestAuthorizerMySQLIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer database.Close()
-	authorizer, err := New(map[string]any{"__db": database, "table_prefix": "authz_it_"})
+	metrics := &testMetrics{}
+	authorizer, err := New(map[string]any{"__db": database, "table_prefix": "authz_it_", "audit": true, "__metrics": metrics})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,6 +72,16 @@ func TestAuthorizerMySQLIntegration(t *testing.T) {
 	}
 	if !decision.Allow || len(decision.Fields.Read) != 1 || decision.Fields.Read[0] != "title" {
 		t.Fatalf("decision = %+v", decision)
+	}
+	if metrics.decisions == 0 || metrics.durations == 0 {
+		t.Fatalf("metrics = %+v", metrics)
+	}
+	var auditCount int
+	if err := database.DB().QueryRow("SELECT COUNT(*) FROM authz_it_audit_log WHERE tenant_id='t1'").Scan(&auditCount); err != nil {
+		t.Fatal(err)
+	}
+	if auditCount == 0 {
+		t.Fatal("audit record missing")
 	}
 
 	denied, err := mysql.Authorize(context.Background(), core.AuthzRequest{

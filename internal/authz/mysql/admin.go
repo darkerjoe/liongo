@@ -81,6 +81,32 @@ func (a *Authorizer) CreateGrant(ctx context.Context, grant admin.GrantRecord) e
 		grant.ResourceType, grant.ResourceID, grant.Action)
 }
 
+func (a *Authorizer) CreateAssignment(ctx context.Context, assignment admin.Assignment) error {
+	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+		`INSERT INTO %ssubject_roles (tenant_id,subject_type,subject_id,role_id) VALUES (?,?,?,?)
+		ON DUPLICATE KEY UPDATE role_id=VALUES(role_id)`, a.prefix),
+		assignment.TenantID, assignment.SubjectType, assignment.SubjectID, assignment.RoleID)
+	return err
+}
+
+func (a *Authorizer) ListAssignments(ctx context.Context, tenantID string) ([]admin.Assignment, error) {
+	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+		`SELECT tenant_id,subject_type,subject_id,role_id FROM %ssubject_roles WHERE tenant_id=?`, a.prefix), tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []admin.Assignment
+	for rows.Next() {
+		var item admin.Assignment
+		if err := rows.Scan(&item.TenantID, &item.SubjectType, &item.SubjectID, &item.RoleID); err != nil {
+			return nil, err
+		}
+		result = append(result, item)
+	}
+	return result, rows.Err()
+}
+
 func (a *Authorizer) ListGrants(ctx context.Context, tenantID string) ([]admin.GrantRecord, error) {
 	grants, err := a.List(ctx, tenantID)
 	if err != nil {

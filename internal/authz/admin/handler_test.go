@@ -36,6 +36,12 @@ func (s *fakeStore) CreateGrant(ctx context.Context, grant GrantRecord) error {
 func (s *fakeStore) ListGrants(ctx context.Context, tenantID string) ([]GrantRecord, error) {
 	return s.grants, nil
 }
+func (s *fakeStore) CreateAssignment(ctx context.Context, assignment Assignment) error {
+	return nil
+}
+func (s *fakeStore) ListAssignments(ctx context.Context, tenantID string) ([]Assignment, error) {
+	return nil, nil
+}
 
 func TestAdminHandler(t *testing.T) {
 	store := &fakeStore{}

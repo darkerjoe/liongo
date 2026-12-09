@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,9 +30,10 @@ type config struct {
 }
 
 type Authorizer struct {
-	db     core.Db
-	prefix string
-	audit  core.AuditSink
+	db      core.Db
+	prefix  string
+	audit   core.AuditSink
+	metrics core.Metrics
 }
 
 // New 创建原生 MySQL 权限驱动；db 通过 config["__db"] 注入。
@@ -50,6 +52,16 @@ func New(raw map[string]any) (core.Authorizer, error) {
 	authorizer := &Authorizer{db: db, prefix: prefix}
 	if audit, ok := raw["__audit"].(core.AuditSink); ok {
 		authorizer.audit = audit
+	}
+	if enabled, _ := raw["audit"].(bool); enabled && authorizer.audit == nil {
+		audit, err := NewAuditSink(db, prefix)
+		if err != nil {
+			return nil, err
+		}
+		authorizer.audit = audit
+	}
+	if metrics, ok := raw["__metrics"].(core.Metrics); ok {
+		authorizer.metrics = metrics
 	}
 	return authorizer, nil
 }
@@ -108,6 +120,22 @@ func (a *Authorizer) EnsureSchema(ctx context.Context) error {
 			child_role_id BIGINT UNSIGNED NOT NULL,
 			PRIMARY KEY (parent_role_id, child_role_id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %saudit_log (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			decision_id VARCHAR(64) NOT NULL,
+			request_id VARCHAR(64) NOT NULL DEFAULT '',
+			tenant_id VARCHAR(64) NOT NULL,
+			subject_id VARCHAR(128) NOT NULL,
+			resource_type VARCHAR(128) NOT NULL,
+			resource_id VARCHAR(128) NOT NULL,
+			action VARCHAR(128) NOT NULL,
+			allow_flag TINYINT(1) NOT NULL,
+			reason VARCHAR(512) NOT NULL DEFAULT '',
+			policy_version VARCHAR(64) NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (id),
+			KEY idx_authz_audit_tenant (tenant_id, created_at)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`, a.prefix),
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %sresource_grants (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			tenant_id VARCHAR(64) NOT NULL,
@@ -147,8 +175,20 @@ func (a *Authorizer) BatchAuthorize(ctx context.Context, requests []core.AuthzRe
 	return decisions, nil
 }
 
-func (a *Authorizer) Authorize(ctx context.Context, req core.AuthzRequest) (core.Decision, error) {
-	decision, err := a.authorize(ctx, req)
+func (a *Authorizer) Authorize(ctx context.Context, req core.AuthzRequest) (decision core.Decision, err error) {
+	start := time.Now()
+	defer func() {
+		if a.metrics == nil {
+			return
+		}
+		tags := map[string]string{"driver": "mysql", "allow": strconv.FormatBool(decision.Allow)}
+		a.metrics.Counter("liongo_authz_decisions_total", 1, tags)
+		a.metrics.Histogram("liongo_authz_duration_seconds", time.Since(start).Seconds(), map[string]string{"driver": "mysql"})
+		if err != nil {
+			a.metrics.Counter("liongo_authz_errors_total", 1, map[string]string{"driver": "mysql"})
+		}
+	}()
+	decision, err = a.authorize(ctx, req)
 	if err != nil {
 		return core.Decision{Allow: false, Reason: err.Error()}, err
 	}
