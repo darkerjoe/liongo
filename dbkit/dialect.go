@@ -93,8 +93,35 @@ func (PostgresDialect) Capabilities() Capabilities {
 }
 
 func (PostgresDialect) MetadataQuery(schema, table string) (string, []any) {
-	// Full pg_catalog/index query lands in Phase 2.
-	return "", nil
+	const query = `
+SELECT
+    c.column_name,
+    c.data_type,
+    CASE WHEN pk.column_name IS NOT NULL THEN 1 ELSE 0 END AS is_pk,
+    CASE WHEN idx.column_name IS NOT NULL THEN 1 ELSE 0 END AS is_id,
+    COALESCE(c.character_maximum_length, c.numeric_precision, c.datetime_precision, 0) AS column_length
+FROM information_schema.columns c
+LEFT JOIN (
+    SELECT kcu.column_name
+    FROM information_schema.table_constraints tc
+    JOIN information_schema.key_column_usage kcu
+      ON kcu.constraint_name = tc.constraint_name
+     AND kcu.table_schema = tc.table_schema
+     AND kcu.table_name = tc.table_name
+    WHERE tc.constraint_type = 'PRIMARY KEY'
+      AND tc.table_schema = $1 AND tc.table_name = $2
+) pk ON c.column_name = pk.column_name
+LEFT JOIN (
+    SELECT DISTINCT a.attname AS column_name
+    FROM pg_index i
+    JOIN pg_class t ON t.oid = i.indrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(i.indkey)
+    WHERE n.nspname = $1 AND t.relname = $2 AND NOT i.indisprimary
+) idx ON c.column_name = idx.column_name
+WHERE c.table_schema = $1 AND c.table_name = $2
+ORDER BY c.ordinal_position`
+	return query, []any{schema, table}
 }
 
 // SQLiteDialect implements Dialect for SQLite.
@@ -110,8 +137,21 @@ func (SQLiteDialect) Capabilities() Capabilities {
 }
 
 func (SQLiteDialect) MetadataQuery(schema, table string) (string, []any) {
-	// PRAGMA-based metadata lands in Phase 3.
-	return "", nil
+	const query = `
+SELECT
+    m.name,
+    m.type,
+    CASE WHEN m.pk > 0 THEN 1 ELSE 0 END AS is_pk,
+    CASE WHEN EXISTS (
+        SELECT 1
+        FROM pragma_index_list(?) il
+        JOIN pragma_index_info(il.name) ii
+        WHERE ii.name = m.name
+    ) THEN 1 ELSE 0 END AS is_id,
+    0 AS column_length
+FROM pragma_table_info(?) m
+ORDER BY m.cid`
+	return query, []any{table, table}
 }
 
 // SQLServerDialect implements Dialect for Microsoft SQL Server.
@@ -129,8 +169,36 @@ func (SQLServerDialect) Capabilities() Capabilities {
 }
 
 func (SQLServerDialect) MetadataQuery(schema, table string) (string, []any) {
-	// sys/information_schema metadata query lands in Phase 4.
-	return "", nil
+	const query = `
+SELECT
+    c.COLUMN_NAME,
+    c.DATA_TYPE,
+    CASE WHEN pk.COLUMN_NAME IS NOT NULL THEN 1 ELSE 0 END AS is_pk,
+    CASE WHEN idx.column_name IS NOT NULL THEN 1 ELSE 0 END AS is_id,
+    COALESCE(c.CHARACTER_MAXIMUM_LENGTH, c.NUMERIC_PRECISION, c.DATETIME_PRECISION, 0) AS column_length
+FROM INFORMATION_SCHEMA.COLUMNS c
+LEFT JOIN (
+    SELECT kcu.COLUMN_NAME
+    FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc
+    JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE kcu
+      ON kcu.CONSTRAINT_NAME = tc.CONSTRAINT_NAME
+     AND kcu.TABLE_SCHEMA = tc.TABLE_SCHEMA
+     AND kcu.TABLE_NAME = tc.TABLE_NAME
+    WHERE tc.CONSTRAINT_TYPE = 'PRIMARY KEY'
+      AND tc.TABLE_SCHEMA = @p1 AND tc.TABLE_NAME = @p2
+) pk ON c.COLUMN_NAME = pk.COLUMN_NAME
+LEFT JOIN (
+    SELECT DISTINCT c2.name AS column_name
+    FROM sys.indexes i
+    JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+    JOIN sys.columns c2 ON c2.object_id = ic.object_id AND c2.column_id = ic.column_id
+    JOIN sys.tables t ON t.object_id = i.object_id
+    JOIN sys.schemas s ON s.schema_id = t.schema_id
+    WHERE s.name = @p1 AND t.name = @p2 AND i.is_primary_key = 0
+) idx ON c.COLUMN_NAME = idx.column_name
+WHERE c.TABLE_SCHEMA = @p1 AND c.TABLE_NAME = @p2
+ORDER BY c.ORDINAL_POSITION`
+	return query, []any{schema, table}
 }
 
 // Rebind converts '?' placeholders to dialect placeholders.

@@ -41,6 +41,24 @@ func TestRebind(t *testing.T) {
 	}
 }
 
+func TestMetadataQueries(t *testing.T) {
+	cases := []struct {
+		dialect Dialect
+		args    int
+	}{
+		{MySQLDialect{}, 6},
+		{PostgresDialect{}, 2},
+		{SQLiteDialect{}, 2},
+		{SQLServerDialect{}, 2},
+	}
+	for _, test := range cases {
+		query, args := test.dialect.MetadataQuery("public", "tasks")
+		if query == "" || len(args) != test.args {
+			t.Errorf("%s metadata query/args invalid: %d", test.dialect.Name(), len(args))
+		}
+	}
+}
+
 func TestCapabilities(t *testing.T) {
 	if !(PostgresDialect{}).Capabilities().Returning {
 		t.Fatal("postgres should support returning")
