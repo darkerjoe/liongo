@@ -1,0 +1,215 @@
+package admin
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+)
+
+// Role 是角色管理记录。
+type Role struct {
+	ID       int64  `json:"id"`
+	TenantID string `json:"tenant_id"`
+	Code     string `json:"code"`
+	Name     string `json:"name"`
+}
+
+// Permission 是权限管理记录。
+type Permission struct {
+	ID           int64  `json:"id"`
+	TenantID     string `json:"tenant_id"`
+	ResourceType string `json:"resource_type"`
+	Action       string `json:"action"`
+	Effect       string `json:"effect"`
+	Condition    string `json:"condition_json,omitempty"`
+	Fields       string `json:"fields_json,omitempty"`
+	Version      int64  `json:"version"`
+}
+
+// GrantRecord 是资源授权记录。
+type GrantRecord struct {
+	TenantID     string `json:"tenant_id"`
+	SubjectType  string `json:"subject_type"`
+	SubjectID    string `json:"subject_id"`
+	ResourceType string `json:"resource_type"`
+	ResourceID   string `json:"resource_id"`
+	Action       string `json:"action"`
+}
+
+// Store 是管理 API 需要的最小存储能力。
+type Store interface {
+	CreateRole(ctx context.Context, tenantID, code, name string) (int64, error)
+	ListRoles(ctx context.Context, tenantID string) ([]Role, error)
+	CreatePermission(ctx context.Context, permission Permission) (int64, error)
+	ListPermissions(ctx context.Context, tenantID string) ([]Permission, error)
+	CreateGrant(ctx context.Context, grant GrantRecord) error
+	ListGrants(ctx context.Context, tenantID string) ([]GrantRecord, error)
+}
+
+// Handler 提供权限管理 API；调用方必须先做 PlatformAdmin/TenantAdmin 授权。
+type Handler struct {
+	store Store
+}
+
+func New(store Store) *Handler {
+	return &Handler{store: store}
+}
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h == nil || h.store == nil {
+		http.Error(w, "authz admin: not configured", http.StatusServiceUnavailable)
+		return
+	}
+	path := strings.TrimSuffix(r.URL.Path, "/")
+	switch {
+	case path == "/roles" || strings.HasSuffix(path, "/roles"):
+		h.roles(w, r)
+	case path == "/permissions" || strings.HasSuffix(path, "/permissions"):
+		h.permissions(w, r)
+	case path == "/grants" || strings.HasSuffix(path, "/grants"):
+		h.grants(w, r)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (h *Handler) roles(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		tenantID, err := tenantFromQuery(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		items, err := h.store.ListRoles(r.Context(), tenantID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, items)
+	case http.MethodPost:
+		var input struct {
+			TenantID string `json:"tenant_id"`
+			Code     string `json:"code"`
+			Name     string `json:"name"`
+		}
+		if !decode(w, r, &input) {
+			return
+		}
+		if input.TenantID == "" || input.Code == "" {
+			http.Error(w, "tenant_id and code are required", http.StatusBadRequest)
+			return
+		}
+		id, err := h.store.CreateRole(r.Context(), input.TenantID, input.Code, input.Name)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"id": id})
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func (h *Handler) permissions(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		tenantID, err := tenantFromQuery(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		items, err := h.store.ListPermissions(r.Context(), tenantID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, items)
+	case http.MethodPost:
+		var input Permission
+		if !decode(w, r, &input) {
+			return
+		}
+		if input.TenantID == "" || input.ResourceType == "" || input.Action == "" {
+			http.Error(w, "tenant_id, resource_type and action are required", http.StatusBadRequest)
+			return
+		}
+		if input.Effect == "" {
+			input.Effect = "allow"
+		}
+		id, err := h.store.CreatePermission(r.Context(), input)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"id": id})
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func (h *Handler) grants(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		tenantID, err := tenantFromQuery(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		items, err := h.store.ListGrants(r.Context(), tenantID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, items)
+	case http.MethodPost:
+		var input GrantRecord
+		if !decode(w, r, &input) {
+			return
+		}
+		if input.TenantID == "" || input.SubjectID == "" || input.ResourceID == "" || input.Action == "" {
+			http.Error(w, "missing required grant fields", http.StatusBadRequest)
+			return
+		}
+		if input.SubjectType == "" {
+			input.SubjectType = "user"
+		}
+		if err := h.store.CreateGrant(r.Context(), input); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"ok": true})
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func decode(w http.ResponseWriter, r *http.Request, target any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		http.Error(w, "invalid json: "+err.Error(), http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+func tenantFromQuery(r *http.Request) (string, error) {
+	tenantID := strings.TrimSpace(r.URL.Query().Get("tenant_id"))
+	if tenantID == "" {
+		return "", errors.New("tenant_id is required")
+	}
+	return tenantID, nil
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}

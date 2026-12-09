@@ -10,7 +10,8 @@
 - `liongo.NewAuthorizer` / `liongo.NewTenantResolver` 门面；
 - Session Principal 加载、HTTP 授权中间件、AccessScope/FieldSet 上下文与过滤助手；
 - 字段策略 `fields_json` 与真实 MySQL 集成测试；
-- `examples/authz-task` DDD Service → Authorizer → AccessScope → Repository → FieldSet 示例。
+- `examples/authz-task` DDD Service → Authorizer → AccessScope → Repository → FieldSet 示例；
+- 权限管理 API 骨架与 `migrations/authz/001_authz_init`。
 
 ## v0.9.0 (2026-12-09)
 

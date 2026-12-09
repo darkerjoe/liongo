@@ -29,4 +29,5 @@ var (
 	_ func(core.Session, liongo.AuthzSessionConfig) (core.Principal, error)                    = liongo.LoadPrincipal
 	_ func(liongo.AuthzMiddlewareOptions, http.Handler) http.Handler                           = liongo.AuthzMiddleware
 	_ func(context.Context) (core.AccessScope, error)                                          = liongo.ScopeFromContext
+	_ func(liongo.AuthzAdminStore) http.Handler                                                = liongo.NewAuthzAdminHandler
 )

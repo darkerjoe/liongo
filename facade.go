@@ -19,6 +19,7 @@ import (
 	"net/http"
 
 	"github.com/darkerjoe/liongo/core"
+	authzadmin "github.com/darkerjoe/liongo/internal/authz/admin"
 	authzfield "github.com/darkerjoe/liongo/internal/authz/field"
 	authzmiddleware "github.com/darkerjoe/liongo/internal/authz/middleware"
 	_ "github.com/darkerjoe/liongo/internal/authz/mysql"
@@ -70,12 +71,20 @@ func NewTenantResolver(allowDomain bool) *TenantResolver {
 	return &TenantResolver{AllowDomain: allowDomain}
 }
 
+// AuthzAdminStore 权限管理 API 存储契约。
+type AuthzAdminStore = authzadmin.Store
+
 // AuthzSessionConfig Session Principal 字段名。
 type AuthzSessionConfig = authzsess.Config
 
 // LoadPrincipal 从服务端 Session 读取 Principal。
 func LoadPrincipal(session core.Session, config AuthzSessionConfig) (core.Principal, error) {
 	return authzsess.Load(session, config)
+}
+
+// NewAuthzAdminHandler 创建权限管理 API；必须由管理员授权中间件保护。
+func NewAuthzAdminHandler(store AuthzAdminStore) http.Handler {
+	return authzadmin.New(store)
 }
 
 // AuthzMiddlewareOptions 授权中间件配置。

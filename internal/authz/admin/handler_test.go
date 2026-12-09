@@ -1,0 +1,78 @@
+package admin
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+type fakeStore struct {
+	roles       []Role
+	permissions []Permission
+	grants      []GrantRecord
+}
+
+func (s *fakeStore) CreateRole(ctx context.Context, tenantID, code, name string) (int64, error) {
+	s.roles = append(s.roles, Role{ID: int64(len(s.roles) + 1), TenantID: tenantID, Code: code, Name: name})
+	return int64(len(s.roles)), nil
+}
+func (s *fakeStore) ListRoles(ctx context.Context, tenantID string) ([]Role, error) {
+	return s.roles, nil
+}
+func (s *fakeStore) CreatePermission(ctx context.Context, permission Permission) (int64, error) {
+	s.permissions = append(s.permissions, permission)
+	return int64(len(s.permissions)), nil
+}
+func (s *fakeStore) ListPermissions(ctx context.Context, tenantID string) ([]Permission, error) {
+	return s.permissions, nil
+}
+func (s *fakeStore) CreateGrant(ctx context.Context, grant GrantRecord) error {
+	s.grants = append(s.grants, grant)
+	return nil
+}
+func (s *fakeStore) ListGrants(ctx context.Context, tenantID string) ([]GrantRecord, error) {
+	return s.grants, nil
+}
+
+func TestAdminHandler(t *testing.T) {
+	store := &fakeStore{}
+	handler := New(store)
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/roles", bytes.NewBufferString(`{"tenant_id":"t1","code":"admin","name":"Admin"}`))
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body)
+	}
+	var created map[string]any
+	if err := json.Unmarshal(recorder.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created["id"] == nil {
+		t.Fatalf("response=%v", created)
+	}
+
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/roles?tenant_id=t1", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status=%d", recorder.Code)
+	}
+
+	recorder = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodPost, "/grants", bytes.NewBufferString(`{"tenant_id":"t1","subject_id":"u1","resource_id":"a1","action":"read"}`))
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body)
+	}
+}
+
+func TestAdminHandlerRejectsInvalidJSON(t *testing.T) {
+	handler := New(&fakeStore{})
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/roles", bytes.NewBufferString(`{`)))
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d", recorder.Code)
+	}
+}
