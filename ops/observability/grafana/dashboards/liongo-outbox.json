@@ -1,0 +1,28 @@
+{
+  "title": "Liongo Outbox",
+  "uid": "liongo-outbox",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Pending",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [{"expr": "liongo_outbox_pending", "legendFormat": "pending", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Oldest Age",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [{"expr": "liongo_outbox_oldest_age_seconds", "legendFormat": "oldest age", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Dead Letters",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "targets": [{"expr": "liongo_outbox_dead", "legendFormat": "dead", "refId": "A"}]
+    }
+  ]
+}

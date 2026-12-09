@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"runtime/debug"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
@@ -116,9 +117,10 @@ func requestLocale(r *http.Request) string {
 
 // App 装配后的应用
 type App struct {
-	opts    Options
-	handler http.Handler
-	runtime *Runtime
+	opts     Options
+	handler  http.Handler
+	runtime  *Runtime
+	inFlight atomic.Int64
 }
 
 // New 创建应用；配置加载/根目录解析见 Bootstrap。
@@ -165,11 +167,14 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 func (a *App) serveFor(requestName string, w http.ResponseWriter, r *http.Request) {
 	r = requestdriver.WithMaxBodySize(r, a.opts.MaxBodySize)
 	start := time.Now()
+	route := ""
+	a.inFlight.Add(1)
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 	// 无论走哪条失败分支, 都记录访问日志与指标
 	defer func() {
 		a.accessLog(r, rec.status, start)
-		a.observe(r, rec.status, start)
+		a.inFlight.Add(-1)
+		a.observe(r, rec.status, start, route)
 	}()
 
 	// 链路追踪(可选)
@@ -211,6 +216,9 @@ func (a *App) serveFor(requestName string, w http.ResponseWriter, r *http.Reques
 		return
 	}
 	handler, _, ok := rt.Dispatch()
+	if patternProvider, supported := rt.(interface{ MatchedPattern() string }); supported {
+		route = patternProvider.MatchedPattern()
+	}
 	if !ok || handler == nil {
 		if a.opts.Fallback != nil {
 			res, err := NewResponse(a.opts.ResponseName, req, nil)
@@ -245,16 +253,21 @@ func (a *App) serveFor(requestName string, w http.ResponseWriter, r *http.Reques
 }
 
 // observe 上报请求指标(可选)
-func (a *App) observe(r *http.Request, status int, start time.Time) {
+func (a *App) observe(r *http.Request, status int, start time.Time, route string) {
 	if a.opts.Metrics == nil {
 		return
 	}
+	if route == "" {
+		route = "unmatched"
+	}
 	tags := map[string]string{
 		"method": r.Method,
+		"route":  route,
 		"status": strconv.Itoa(status),
 	}
 	a.opts.Metrics.Counter("liongo_http_requests_total", 1, tags)
-	a.opts.Metrics.Histogram("liongo_http_request_duration_ms", float64(time.Since(start).Milliseconds()), tags)
+	a.opts.Metrics.Histogram("liongo_http_request_duration_seconds", time.Since(start).Seconds(), tags)
+	a.opts.Metrics.Gauge("liongo_http_in_flight", float64(a.inFlight.Load()), nil)
 }
 
 // recover 捕获 panic 并返回 500

@@ -25,7 +25,11 @@ type Router struct {
 	request      core.Request
 	matchHandler core.Handler
 	matchParams  map[string]string
+	matchPattern string
 }
+
+// MatchedPattern 返回本次命中路由的模板；未命中返回空串。
+func (r *Router) MatchedPattern() string { return r.matchPattern }
 
 // 三段前缀正则: 进程级编译一次
 var prefixRegex = func() *regexp.Regexp {
@@ -72,6 +76,7 @@ func (r *Router) Dispatch() (core.Handler, map[string]string, bool) {
 		params := cloneParams(cache.params)
 		r.matchHandler = cache.handler
 		r.matchParams = params
+		r.matchPattern = cache.pattern
 		r.request.SetParams(params)
 		return cache.handler, params, true
 	}
@@ -100,6 +105,7 @@ func (r *Router) Dispatch() (core.Handler, map[string]string, bool) {
 	if matched && matchHandler != nil {
 		r.matchParams = params
 		r.matchHandler = matchHandler
+		r.matchPattern = matchRule.pattern
 		// 检查路由扩展规则
 		if matchRule.validator(r) {
 			// 路由参数回填到 Request, 供 handler 直接读取

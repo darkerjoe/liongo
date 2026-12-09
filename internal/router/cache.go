@@ -26,6 +26,7 @@ type cacheItem struct {
 	expire  time.Time
 	handler core.Handler
 	params  map[string]string
+	pattern string
 }
 
 // 架构函数
@@ -58,6 +59,7 @@ func (c *cache) Set(key string, expire int64, router *Router) {
 		expire:  expireTime,
 		params:  router.matchParams,
 		handler: router.matchHandler,
+		pattern: router.matchPattern,
 	}
 	c.store[key] = newCache
 }

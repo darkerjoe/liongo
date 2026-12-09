@@ -24,6 +24,11 @@ type Metrics interface {
 	Gauge(name string, value float64, tags map[string]string)
 }
 
+// MetricsCollector 可选：指标抓取前把运行时统计写入 Metrics。
+type MetricsCollector interface {
+	CollectMetrics(m Metrics)
+}
+
 // Tracer 链路追踪接口
 type Tracer interface {
 	// Start 开始一个 span, 返回新的 context 与结束函数

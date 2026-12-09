@@ -1,0 +1,34 @@
+{
+  "title": "Liongo FileSystem",
+  "uid": "liongo-filesystem",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Operations by Driver / Operation",
+      "gridPos": {"h": 9, "w": 12, "x": 0, "y": 0},
+      "targets": [{"expr": "sum(rate(liongo_filesystem_operations_total[5m])) by (driver, operation)", "legendFormat": "{{driver}}/{{operation}}", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Errors",
+      "gridPos": {"h": 9, "w": 12, "x": 12, "y": 0},
+      "targets": [{"expr": "sum(rate(liongo_filesystem_errors_total[5m])) by (driver)", "legendFormat": "{{driver}}", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Bytes",
+      "gridPos": {"h": 9, "w": 12, "x": 0, "y": 9},
+      "targets": [{"expr": "sum(rate(liongo_filesystem_bytes_total[5m])) by (driver, direction)", "legendFormat": "{{driver}}/{{direction}}", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Error Ratio",
+      "gridPos": {"h": 9, "w": 12, "x": 12, "y": 9},
+      "targets": [{"expr": "sum(rate(liongo_filesystem_errors_total[5m])) / clamp_min(sum(rate(liongo_filesystem_operations_total[5m])), 0.001)", "legendFormat": "error ratio", "refId": "A"}]
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "title": "Liongo Cache",
+  "uid": "liongo-cache",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Hit Ratio",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [{"expr": "sum(rate(liongo_cache_hits_total[5m])) / clamp_min(sum(rate(liongo_cache_hits_total[5m])) + sum(rate(liongo_cache_misses_total[5m])), 0.001)", "legendFormat": "hit ratio", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Hits / Misses",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [
+        {"expr": "sum(rate(liongo_cache_hits_total[5m]))", "legendFormat": "hits", "refId": "A"},
+        {"expr": "sum(rate(liongo_cache_misses_total[5m]))", "legendFormat": "misses", "refId": "B"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Items",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "targets": [{"expr": "liongo_cache_items", "legendFormat": "{{driver}}", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Evictions",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "targets": [{"expr": "sum(rate(liongo_cache_evictions_total[5m])) by (driver)", "legendFormat": "{{driver}}", "refId": "A"}]
+    }
+  ]
+}

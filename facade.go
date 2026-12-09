@@ -28,6 +28,7 @@ import (
 	imagex "github.com/darkerjoe/liongo/internal/media/imagex"
 	notifierAlert "github.com/darkerjoe/liongo/internal/notifier/alert"
 	notifierQueue "github.com/darkerjoe/liongo/internal/notifier/queue"
+	"github.com/darkerjoe/liongo/internal/observability/collector"
 	obsOtel "github.com/darkerjoe/liongo/internal/observability/otel"
 	obsPrometheus "github.com/darkerjoe/liongo/internal/observability/prometheus"
 	"github.com/darkerjoe/liongo/internal/router"
@@ -51,6 +52,16 @@ func InitConfig(dir string, force bool) error {
 // NewFileSystem 选择并实例化文件系统驱动。
 func NewFileSystem(name string, config map[string]any) (core.FileSystem, error) {
 	return core.NewFileSystem(name, config)
+}
+
+// NewFileSystemCollector 创建 FileSystem 指标采集器。
+func NewFileSystemCollector(driver string, fs core.FileSystem) core.MetricsCollector {
+	return collector.NewFileSystem(driver, fs)
+}
+
+// NewCacheCollector 创建 Cache 指标采集器。
+func NewCacheCollector(driver string, cache core.Cache) core.MetricsCollector {
+	return collector.NewCache(driver, cache)
 }
 
 // FileSystemStats / FileSystemStatsProvider 文件系统累计统计。

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.8.0 (unreleased)
+
+### Added
+
+- HTTP 指标改为 `liongo_http_request_duration_seconds`；
+- HTTP 指标增加 `route` 模板标签与 `liongo_http_in_flight`；
+- Prometheus 支持自定义直方图桶与抓取前 Collector；
+- FileSystem / Cache 指标采集器；
+- `ops/observability` Prometheus + Grafana 面板与告警。
+
 ## v0.7.1 (unreleased)
 
 ### Tests

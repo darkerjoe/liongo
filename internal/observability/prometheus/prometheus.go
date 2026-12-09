@@ -38,13 +38,35 @@ type sample struct {
 
 // Registry 指标注册表, 实现 core.Metrics
 type Registry struct {
-	mu      sync.Mutex
-	samples map[string]*sample
+	mu         sync.Mutex
+	samples    map[string]*sample
+	buckets    []float64
+	collectors []core.MetricsCollector
 }
 
 // New 创建注册表
 func New() *Registry {
-	return &Registry{samples: make(map[string]*sample)}
+	return NewWithBuckets(defaultBuckets)
+}
+
+// NewWithBuckets 创建使用自定义直方图桶的注册表
+func NewWithBuckets(buckets []float64) *Registry {
+	if len(buckets) == 0 {
+		buckets = defaultBuckets
+	}
+	copied := append([]float64(nil), buckets...)
+	sort.Float64s(copied)
+	return &Registry{samples: make(map[string]*sample), buckets: copied}
+}
+
+// RegisterCollector 注册抓取前收集器
+func (r *Registry) RegisterCollector(collector core.MetricsCollector) {
+	if collector == nil {
+		return
+	}
+	r.mu.Lock()
+	r.collectors = append(r.collectors, collector)
+	r.mu.Unlock()
 }
 
 // Counter 计数器累加
@@ -69,9 +91,9 @@ func (r *Registry) Histogram(name string, value float64, tags map[string]string)
 	defer r.mu.Unlock()
 	item := r.get("histogram", name, tags)
 	if item.counts == nil {
-		item.counts = make([]uint64, len(defaultBuckets))
+		item.counts = make([]uint64, len(r.buckets))
 	}
-	for i, upper := range defaultBuckets {
+	for i, upper := range r.buckets {
 		if value <= upper {
 			item.counts[i]++
 			break
@@ -107,6 +129,7 @@ func (r *Registry) Handler() http.Handler {
 
 // Render 生成 Prometheus 文本格式
 func (r *Registry) Render() string {
+	r.collect()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -135,11 +158,20 @@ func (r *Registry) Render() string {
 	return builder.String()
 }
 
+func (r *Registry) collect() {
+	r.mu.Lock()
+	collectors := append([]core.MetricsCollector(nil), r.collectors...)
+	r.mu.Unlock()
+	for _, collector := range collectors {
+		collector.CollectMetrics(r)
+	}
+}
+
 // renderHistogram 输出直方图(累计桶 + sum + count)
 func (r *Registry) renderHistogram(builder *strings.Builder, item *sample) {
 	fmt.Fprintf(builder, "# TYPE %s histogram\n", item.name)
 	var cumulative uint64
-	for i, upper := range defaultBuckets {
+	for i, upper := range r.buckets {
 		cumulative += item.counts[i]
 		labels := mergeLabels(item.labels, "le", formatFloat(upper))
 		fmt.Fprintf(builder, "%s_bucket%s %d\n", item.name, renderLabels(labels), cumulative)

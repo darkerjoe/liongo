@@ -1,0 +1,61 @@
+{
+  "title": "Liongo Overview",
+  "uid": "liongo-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "type": "stat",
+      "title": "QPS",
+      "gridPos": {"h": 5, "w": 6, "x": 0, "y": 0},
+      "targets": [{"expr": "sum(rate(liongo_http_requests_total[5m]))", "legendFormat": "QPS", "refId": "A"}]
+    },
+    {
+      "type": "stat",
+      "title": "5xx Ratio",
+      "gridPos": {"h": 5, "w": 6, "x": 6, "y": 0},
+      "targets": [{"expr": "sum(rate(liongo_http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(liongo_http_requests_total[5m])), 0.001)", "legendFormat": "5xx", "refId": "A"}]
+    },
+    {
+      "type": "stat",
+      "title": "P95 Latency",
+      "gridPos": {"h": 5, "w": 6, "x": 12, "y": 0},
+      "targets": [{"expr": "histogram_quantile(0.95, sum(rate(liongo_http_request_duration_seconds_bucket[5m])) by (le))", "legendFormat": "P95", "refId": "A"}]
+    },
+    {
+      "type": "stat",
+      "title": "In Flight",
+      "gridPos": {"h": 5, "w": 6, "x": 18, "y": 0},
+      "targets": [{"expr": "liongo_http_in_flight", "legendFormat": "in-flight", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "HTTP Requests by Status",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 5},
+      "targets": [{"expr": "sum(rate(liongo_http_requests_total[5m])) by (status)", "legendFormat": "{{status}}", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "HTTP Latency",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 5},
+      "targets": [
+        {"expr": "histogram_quantile(0.95, sum(rate(liongo_http_request_duration_seconds_bucket[5m])) by (le))", "legendFormat": "P95", "refId": "A"},
+        {"expr": "histogram_quantile(0.99, sum(rate(liongo_http_request_duration_seconds_bucket[5m])) by (le))", "legendFormat": "P99", "refId": "B"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "FileSystem Operations",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 13},
+      "targets": [{"expr": "sum(rate(liongo_filesystem_operations_total[5m])) by (operation)", "legendFormat": "{{operation}}", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Cache Hit Ratio",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 13},
+      "targets": [{"expr": "sum(rate(liongo_cache_hits_total[5m])) / clamp_min(sum(rate(liongo_cache_hits_total[5m])) + sum(rate(liongo_cache_misses_total[5m])), 0.001)", "legendFormat": "hit ratio", "refId": "A"}]
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+groups:
+  - name: liongo-http
+    rules:
+      - alert: LiongoHTTP5xxHigh
+        expr: |
+          sum(rate(liongo_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(liongo_http_requests_total[5m])), 0.001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Liongo HTTP 5xx ratio is high"
+          description: "5xx ratio is {{ $value | humanizePercentage }} over 5m."
+
+      - alert: LiongoHTTPP95Slow
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(liongo_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Liongo HTTP P95 latency is high"
+          description: "P95 latency is {{ $value }} seconds."
+
+      - alert: LiongoHTTPP99Slow
+        expr: |
+          histogram_quantile(
+            0.99,
+            sum(rate(liongo_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 3
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Liongo HTTP P99 latency is high"
+          description: "P99 latency is {{ $value }} seconds."
+
+  - name: liongo-filesystem
+    rules:
+      - alert: LiongoFileSystemErrors
+        expr: |
+          sum(rate(liongo_filesystem_errors_total[5m]))
+          /
+          clamp_min(sum(rate(liongo_filesystem_operations_total[5m])), 0.001)
+          > 0.01
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Liongo FileSystem error ratio is high"
+          description: "FileSystem error ratio is {{ $value | humanizePercentage }}."
+
+  - name: liongo-cache
+    rules:
+      - alert: LiongoCacheHitRatioLow
+        expr: |
+          sum(rate(liongo_cache_hits_total[15m]))
+          /
+          clamp_min(
+            sum(rate(liongo_cache_hits_total[15m]))
+            + sum(rate(liongo_cache_misses_total[15m])),
+            0.001
+          ) < 0.5
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Liongo cache hit ratio is low"
+          description: "Cache hit ratio is {{ $value | humanizePercentage }}."
+
+  - name: liongo-runtime
+    rules:
+      - alert: LiongoInstanceDown
+        expr: up{job="liongo"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Liongo instance is down"
+          description: "Prometheus cannot scrape {{ $labels.instance }}."

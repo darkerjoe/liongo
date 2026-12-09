@@ -56,6 +56,52 @@ func TestAppMetricsOnNotFound(t *testing.T) {
 	}
 }
 
+type recordingMetrics struct {
+	names []string
+	tags  []map[string]string
+}
+
+func (m *recordingMetrics) Counter(name string, delta int64, tags map[string]string) {
+	m.names = append(m.names, name)
+	m.tags = append(m.tags, tags)
+}
+func (m *recordingMetrics) Histogram(name string, value float64, tags map[string]string) {
+	m.names = append(m.names, name)
+	m.tags = append(m.tags, tags)
+}
+func (m *recordingMetrics) Gauge(name string, value float64, tags map[string]string) {}
+
+func TestAppMetricsSecondsAndRoute(t *testing.T) {
+	table := NewRouteTable()
+	table.Route(core.RouteArgs{
+		Pattern: "/get/:id", Method: "GET",
+		Handler: func(req core.Request, res core.Response) {
+			_ = res.SetData("ok").Send()
+		},
+	})
+	if err := table.Builder(); err != nil {
+		t.Fatal(err)
+	}
+	metrics := &recordingMetrics{}
+	app, err := New(Options{Table: table, Metrics: metrics})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Handler().ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/en/order/detail/get/7", nil))
+	foundSeconds, foundRoute := false, false
+	for i, name := range metrics.names {
+		if name == "liongo_http_request_duration_seconds" {
+			foundSeconds = true
+		}
+		if metrics.tags[i]["route"] == "/get/:id" {
+			foundRoute = true
+		}
+	}
+	if !foundSeconds || !foundRoute {
+		t.Fatalf("names = %v, tags = %v", metrics.names, metrics.tags)
+	}
+}
+
 func TestAppMetrics(t *testing.T) {
 	table := NewRouteTable()
 	table.Route(core.RouteArgs{

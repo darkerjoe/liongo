@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/darkerjoe/liongo/core"
 )
 
 func TestConcurrentRender(t *testing.T) {
@@ -72,6 +74,29 @@ func TestHandler(t *testing.T) {
 	}
 	if !strings.Contains(recorder.Body.String(), "c 1") {
 		t.Errorf("body = %q", recorder.Body.String())
+	}
+}
+
+type testCollector struct{}
+
+func (testCollector) CollectMetrics(m core.Metrics) {
+	m.Gauge("collected", 1, nil)
+}
+
+func TestCustomBucketsAndCollector(t *testing.T) {
+	registry := NewWithBuckets([]float64{0.1, 1})
+	registry.RegisterCollector(testCollector{})
+	registry.Histogram("latency", 0.05, nil)
+	registry.Histogram("latency", 0.5, nil)
+	out := registry.Render()
+	for _, want := range []string{
+		`latency_bucket{le="0.1"} 1`,
+		`latency_bucket{le="1"} 2`,
+		`collected 1`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q\n%s", want, out)
+		}
 	}
 }
 
