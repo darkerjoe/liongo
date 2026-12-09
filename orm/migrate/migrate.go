@@ -305,6 +305,10 @@ func (r *Runner) acquire(ctx context.Context) (func(), error) {
 	if r.dialect == "postgres" {
 		return r.acquirePostgres(ctx)
 	}
+	if r.dialect == "sqlite" {
+		// SQLite 使用文件级写锁；多进程迁移由调用方串行化。
+		return func() {}, nil
+	}
 	seconds := int(r.lockTimeout / time.Second)
 	if seconds < 1 {
 		seconds = 1
@@ -364,6 +368,14 @@ func (r *Runner) ensureTable(ctx context.Context) error {
 			name VARCHAR(255) NOT NULL DEFAULT '',
 			checksum VARCHAR(64) NOT NULL,
 			applied_at TIMESTAMPTZ NOT NULL
+		)`, r.table)
+	}
+	if r.dialect == "sqlite" {
+		query = fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
+			version TEXT NOT NULL PRIMARY KEY,
+			name TEXT NOT NULL DEFAULT '',
+			checksum TEXT NOT NULL,
+			applied_at DATETIME NOT NULL
 		)`, r.table)
 	}
 	_, err := r.db.ExecContext(contextOrBackground(ctx), query)

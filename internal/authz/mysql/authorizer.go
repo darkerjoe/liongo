@@ -19,6 +19,7 @@ import (
 func init() {
 	core.RegisterAuthorizer("mysql", New)
 	core.RegisterAuthorizer("postgres", NewPostgres)
+	core.RegisterAuthorizer("sqlite", NewSQLite)
 }
 
 var (
@@ -47,6 +48,11 @@ func New(raw map[string]any) (core.Authorizer, error) {
 // NewPostgres 创建 PostgreSQL 方言授权驱动。
 func NewPostgres(raw map[string]any) (core.Authorizer, error) {
 	return newAuthorizer(raw, "postgres")
+}
+
+// NewSQLite 创建 SQLite 方言授权驱动。
+func NewSQLite(raw map[string]any) (core.Authorizer, error) {
+	return newAuthorizer(raw, "sqlite")
 }
 
 func newAuthorizer(raw map[string]any, dialect string) (core.Authorizer, error) {
@@ -118,6 +124,9 @@ func validPrefix(prefix string) bool {
 func (a *Authorizer) EnsureSchema(ctx context.Context) error {
 	if a.dialect == "postgres" {
 		return a.ensurePostgresSchema(ctx)
+	}
+	if a.dialect == "sqlite" {
+		return a.ensureSQLiteSchema(ctx)
 	}
 	statements := []string{
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %sroles (
@@ -267,6 +276,78 @@ func (a *Authorizer) ensurePostgresSchema(ctx context.Context) error {
 	for _, statement := range statements {
 		if _, err := a.db.DB().ExecContext(ctx, statement); err != nil {
 			return fmt.Errorf("authz postgres: ensure schema: %w", err)
+		}
+	}
+	return nil
+}
+
+func (a *Authorizer) ensureSQLiteSchema(ctx context.Context) error {
+	statements := []string{
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %sroles (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			tenant_id TEXT NOT NULL,
+			code TEXT NOT NULL,
+			name TEXT NOT NULL DEFAULT '',
+			UNIQUE (tenant_id, code)
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %spermissions (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			tenant_id TEXT NOT NULL,
+			resource_type TEXT NOT NULL,
+			action TEXT NOT NULL,
+			effect TEXT NOT NULL DEFAULT 'allow',
+			condition_json TEXT NULL,
+			fields_json TEXT NULL,
+			version INTEGER NOT NULL DEFAULT 1
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %srole_permissions (
+			role_id INTEGER NOT NULL,
+			permission_id INTEGER NOT NULL,
+			PRIMARY KEY (role_id, permission_id)
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %ssubject_roles (
+			tenant_id TEXT NOT NULL,
+			subject_type TEXT NOT NULL,
+			subject_id TEXT NOT NULL,
+			role_id INTEGER NOT NULL,
+			PRIMARY KEY (tenant_id, subject_type, subject_id, role_id)
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %srole_inheritance (
+			parent_role_id INTEGER NOT NULL,
+			child_role_id INTEGER NOT NULL,
+			PRIMARY KEY (parent_role_id, child_role_id)
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %saudit_log (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			decision_id TEXT NOT NULL,
+			request_id TEXT NOT NULL DEFAULT '',
+			tenant_id TEXT NOT NULL,
+			subject_id TEXT NOT NULL,
+			resource_type TEXT NOT NULL,
+			resource_id TEXT NOT NULL,
+			action TEXT NOT NULL,
+			allow_flag INTEGER NOT NULL,
+			reason TEXT NOT NULL DEFAULT '',
+			policy_version TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %sresource_grants (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			tenant_id TEXT NOT NULL,
+			subject_type TEXT NOT NULL,
+			subject_id TEXT NOT NULL,
+			resource_type TEXT NOT NULL,
+			resource_id TEXT NOT NULL,
+			action TEXT NOT NULL,
+			UNIQUE (tenant_id, subject_type, subject_id, resource_type, resource_id, action)
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %sidx_permission ON %spermissions (tenant_id, resource_type, action)`, a.prefix, a.prefix),
+		fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %sidx_audit_tenant ON %saudit_log (tenant_id, created_at)`, a.prefix, a.prefix),
+		fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %sidx_grant_resource ON %sresource_grants (tenant_id, resource_type, resource_id, action)`, a.prefix, a.prefix),
+	}
+	for _, statement := range statements {
+		if _, err := a.db.DB().ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("authz sqlite: ensure schema: %w", err)
 		}
 	}
 	return nil
@@ -634,7 +715,7 @@ func (a *Authorizer) Grant(ctx context.Context, tenantID, subjectType, subjectID
 		(tenant_id,subject_type,subject_id,resource_type,resource_id,action)
 		VALUES (?,?,?,?,?,?)
 		ON DUPLICATE KEY UPDATE action=VALUES(action)`, a.prefix)
-	if a.dialect == "postgres" {
+	if a.dialect == "postgres" || a.dialect == "sqlite" {
 		query = fmt.Sprintf(
 			`INSERT INTO %sresource_grants
 			(tenant_id,subject_type,subject_id,resource_type,resource_id,action)
@@ -680,6 +761,9 @@ func (a *Authorizer) ListResources(ctx context.Context, subject core.Subject, ac
 	cast := "CAST(role_id AS CHAR)"
 	if a.dialect == "postgres" {
 		cast = "CAST(role_id AS VARCHAR)"
+	}
+	if a.dialect == "sqlite" {
+		cast = "CAST(role_id AS TEXT)"
 	}
 	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT DISTINCT resource_id FROM %sresource_grants

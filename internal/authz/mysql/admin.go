@@ -69,6 +69,9 @@ func (a *Authorizer) ListAudit(ctx context.Context, tenantID string, limit int) 
 	if a.dialect == "postgres" {
 		dateExpr = `to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`
 	}
+	if a.dialect == "sqlite" {
+		dateExpr = `strftime('%%Y-%%m-%%dT%%H:%%M:%%SZ', created_at)`
+	}
 	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT id,decision_id,tenant_id,subject_id,resource_type,resource_id,action,allow_flag,reason,policy_version,
 		`+dateExpr+`
@@ -156,7 +159,7 @@ func (a *Authorizer) CreateAssignment(ctx context.Context, assignment admin.Assi
 	query := fmt.Sprintf(
 		`INSERT INTO %ssubject_roles (tenant_id,subject_type,subject_id,role_id) VALUES (?,?,?,?)
 		ON DUPLICATE KEY UPDATE role_id=VALUES(role_id)`, a.prefix)
-	if a.dialect == "postgres" {
+	if a.dialect == "postgres" || a.dialect == "sqlite" {
 		query = fmt.Sprintf(
 			`INSERT INTO %ssubject_roles (tenant_id,subject_type,subject_id,role_id) VALUES (?,?,?,?)
 			ON CONFLICT DO NOTHING`, a.prefix)
@@ -192,7 +195,7 @@ func (a *Authorizer) CreateInheritance(ctx context.Context, tenantID string, par
 		`INSERT IGNORE INTO %srole_inheritance (parent_role_id,child_role_id)
 		SELECT p.id,c.id FROM %sroles p JOIN %sroles c ON c.tenant_id=p.tenant_id
 		WHERE p.tenant_id=? AND p.id=? AND c.id=?`, a.prefix, a.prefix, a.prefix)
-	if a.dialect == "postgres" {
+	if a.dialect == "postgres" || a.dialect == "sqlite" {
 		query = fmt.Sprintf(
 			`INSERT INTO %srole_inheritance (parent_role_id,child_role_id)
 			SELECT p.id,c.id FROM %sroles p JOIN %sroles c ON c.tenant_id=p.tenant_id
@@ -224,7 +227,17 @@ func (a *Authorizer) DeleteInheritance(ctx context.Context, tenantID string, par
 			AND p.tenant_id=? AND c.tenant_id=? AND ri.parent_role_id=? AND ri.child_role_id=?`,
 			a.prefix, a.prefix, a.prefix)
 	}
-	_, err := a.execContext(ctx, query, tenantID, tenantID, parentRoleID, childRoleID)
+	args := []any{tenantID, tenantID, parentRoleID, childRoleID}
+	if a.dialect == "sqlite" {
+		query = fmt.Sprintf(
+			`DELETE FROM %srole_inheritance
+			WHERE parent_role_id=? AND child_role_id=?
+			AND EXISTS (SELECT 1 FROM %sroles p WHERE p.id=? AND p.tenant_id=?)
+			AND EXISTS (SELECT 1 FROM %sroles c WHERE c.id=? AND c.tenant_id=?)`,
+			a.prefix, a.prefix, a.prefix)
+		args = []any{parentRoleID, childRoleID, parentRoleID, tenantID, childRoleID, tenantID}
+	}
+	_, err := a.execContext(ctx, query, args...)
 	return err
 }
 

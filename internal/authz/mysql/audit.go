@@ -79,7 +79,7 @@ func (a *Authorizer) PruneAudit(ctx context.Context, before time.Time, limit int
 		limit = 10000
 	}
 	query := fmt.Sprintf(`DELETE FROM %saudit_log WHERE created_at < ? LIMIT ?`, a.prefix)
-	if a.dialect == "postgres" {
+	if a.dialect == "postgres" || a.dialect == "sqlite" {
 		query = fmt.Sprintf(
 			`DELETE FROM %saudit_log WHERE id IN (
 				SELECT id FROM %saudit_log WHERE created_at < ? ORDER BY id LIMIT ?
