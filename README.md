@@ -2,7 +2,7 @@
 
 Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`liongo` 为统一门面的 Go 应用框架。
 
-> 当前状态：**生产观测版，v0.9.0**。`test` / `race` / `integration` 已通过；真实 OSS/真实项目验证本轮跳过，生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md` 与发布记录。
+> 当前状态：**权限系统版，v0.10.0**。`test` / `race` / `integration` 已通过；权限系统已通过 MySQL 8 集成与失败关闭验收，生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`、权限验收报告与发布记录。
 
 ## 能力
 
