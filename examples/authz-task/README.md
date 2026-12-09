@@ -29,6 +29,30 @@ go test ./examples/authz-task/service -count=1 -v
 
 未设置环境变量时自动 skip。
 
+## HTTP 示例
+
+```go
+handler := httpapi.New(httpapi.Options{
+    Authorizer: authorizer,
+    Resolver:   authztenant.Resolver{},
+    Service:    svc,
+    Admin:      liongo.NewAuthzAdminHandler(authorizer),
+    Principal:  loadPrincipalFromSession,
+    Selector:   func(r *http.Request) string {
+        return r.Header.Get("X-Tenant-ID")
+    },
+})
+```
+
+路由：
+
+```text
+GET /tasks/:id
+GET /admin/authz/roles
+```
+
+`Principal` 必须来自 Session/身份层；示例中的 `X-Tenant-ID` 只是已授权租户集合内的选择器。
+
 ## 关键约束
 
 - Repository 必须接收 `AccessScope`；
