@@ -13,7 +13,8 @@
 - `Insert` 返回 ID 策略：MySQL `LastInsertId`、PG/SQLite `RETURNING`、SQL Server `OUTPUT INSERTED`；
 - 分页方言化：SQL Server `OFFSET/FETCH` 强制 `ORDER BY`；
 - 新增 PostgreSQL `postgres`/`pgx` 驱动与 CRUD/ORM 集成测试（需 `LIONGO_POSTGRES_DSN`）；
-- authz 支持 PostgreSQL 方言，含 schema/upsert/审计/保留。
+- authz 支持 PostgreSQL 方言，含 schema/upsert/审计/保留；
+- migrate 支持 PostgreSQL advisory lock、TIMESTAMPTZ 与占位符。
 
 ## v0.10.1 (2026-12-10)
 

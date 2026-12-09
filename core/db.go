@@ -90,6 +90,11 @@ type DbCondition interface {
 }
 
 // DbBuilder SQL构建器接口
+// DialectNamer 可选：暴露驱动方言名，供迁移等基础设施使用。
+type DialectNamer interface {
+	DialectName() string
+}
+
 type DbBuilder interface {
 	// Field 查询字段
 	Field(field string) DbBuilder

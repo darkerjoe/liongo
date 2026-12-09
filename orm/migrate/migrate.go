@@ -17,6 +17,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"hash/fnv"
 	"io/fs"
 	"path"
 	"regexp"
@@ -25,6 +26,7 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/dbkit"
 )
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -68,6 +70,7 @@ type Runner struct {
 	lockName    string
 	lockTimeout time.Duration
 	disableLock bool
+	dialect     string
 }
 
 // New 创建迁移执行器; table 为空时使用 schema_migrations
@@ -99,12 +102,17 @@ func NewWithOptions(db core.Db, opts Options) (*Runner, error) {
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
+	dialect := "mysql"
+	if namer, ok := db.(core.DialectNamer); ok {
+		dialect = namer.DialectName()
+	}
 	return &Runner{
 		db:          db.DB(),
 		table:       table,
 		lockName:    lockName,
 		lockTimeout: timeout,
 		disableLock: opts.DisableLock,
+		dialect:     dialect,
 	}, nil
 }
 
@@ -294,6 +302,9 @@ func (r *Runner) acquire(ctx context.Context) (func(), error) {
 	if r.disableLock {
 		return func() {}, nil
 	}
+	if r.dialect == "postgres" {
+		return r.acquirePostgres(ctx)
+	}
 	seconds := int(r.lockTimeout / time.Second)
 	if seconds < 1 {
 		seconds = 1
@@ -311,6 +322,34 @@ func (r *Runner) acquire(ctx context.Context) (func(), error) {
 	}, nil
 }
 
+func (r *Runner) acquirePostgres(ctx context.Context) (func(), error) {
+	hash := fnv.New32a()
+	_, _ = hash.Write([]byte(r.lockName))
+	key := int64(hash.Sum32())
+	deadline := time.Now().Add(r.lockTimeout)
+	for {
+		var got bool
+		err := r.db.QueryRowContext(contextOrBackground(ctx),
+			"SELECT pg_try_advisory_lock($1)", key).Scan(&got)
+		if err != nil {
+			return nil, fmt.Errorf("migrate: acquire lock: %w", err)
+		}
+		if got {
+			return func() {
+				_, _ = r.db.ExecContext(context.Background(), "SELECT pg_advisory_unlock($1)", key)
+			}, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("migrate: acquire lock %q timed out after %s", r.lockName, r.lockTimeout)
+		}
+		select {
+		case <-contextOrBackground(ctx).Done():
+			return nil, contextOrBackground(ctx).Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
 func (r *Runner) ensureTable(ctx context.Context) error {
 	query := fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
 		version VARCHAR(128) NOT NULL,
@@ -319,6 +358,14 @@ func (r *Runner) ensureTable(ctx context.Context) error {
 		applied_at DATETIME NOT NULL,
 		PRIMARY KEY (version)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`, r.table)
+	if r.dialect == "postgres" {
+		query = fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (
+			version VARCHAR(128) NOT NULL PRIMARY KEY,
+			name VARCHAR(255) NOT NULL DEFAULT '',
+			checksum VARCHAR(64) NOT NULL,
+			applied_at TIMESTAMPTZ NOT NULL
+		)`, r.table)
+	}
 	_, err := r.db.ExecContext(contextOrBackground(ctx), query)
 	return err
 }
@@ -343,15 +390,25 @@ func (r *Runner) loadApplied(ctx context.Context) (map[string]appliedRecord, err
 	return applied, rows.Err()
 }
 
+func (r *Runner) bind(query string) string {
+	if r.dialect == "postgres" {
+		rebound, err := dbkit.Rebind(query, dbkit.PostgresDialect{})
+		if err == nil {
+			return rebound
+		}
+	}
+	return query
+}
+
 func (r *Runner) record(ctx context.Context, migration Migration) error {
-	query := fmt.Sprintf("INSERT INTO %s (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)", r.table)
+	query := r.bind(fmt.Sprintf("INSERT INTO %s (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)", r.table))
 	_, err := r.db.ExecContext(contextOrBackground(ctx), query,
 		migration.ID, migration.Name, checksum(migration.Up), time.Now())
 	return err
 }
 
 func (r *Runner) remove(ctx context.Context, id string) error {
-	query := "DELETE FROM " + r.table + " WHERE version = ?"
+	query := r.bind("DELETE FROM " + r.table + " WHERE version = ?")
 	_, err := r.db.ExecContext(contextOrBackground(ctx), query, id)
 	return err
 }
