@@ -39,8 +39,10 @@ func TestSQLServerMigrate(t *testing.T) {
 	}
 	if err := runner.Add(migrate.Migration{
 		ID: "002", Name: "add_status",
-		Up:   "ALTER TABLE ss_mig_demo ADD status VARCHAR(32) NOT NULL DEFAULT ''",
-		Down: "ALTER TABLE ss_mig_demo DROP COLUMN status",
+		Up: "ALTER TABLE ss_mig_demo ADD status VARCHAR(32) NOT NULL " +
+			"CONSTRAINT df_ss_mig_demo_status DEFAULT ''",
+		Down: "ALTER TABLE ss_mig_demo DROP CONSTRAINT df_ss_mig_demo_status; " +
+			"ALTER TABLE ss_mig_demo DROP COLUMN status",
 	}); err != nil {
 		t.Fatal(err)
 	}
