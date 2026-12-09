@@ -23,4 +23,6 @@ var (
 	_ func(string, map[string]any) (core.Cache, error)                                         = liongo.NewCache
 	_ func(string, map[string]any) (core.Db, error)                                            = liongo.NewDb
 	_ func(string) (*core.Config, error)                                                       = liongo.LoadConfig
+	_ func(string, map[string]any) (core.Authorizer, error)                                    = liongo.NewAuthorizer
+	_ func(bool) *liongo.TenantResolver                                                        = liongo.NewTenantResolver
 )

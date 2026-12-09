@@ -1,0 +1,499 @@
+// Package mysql 提供 Liongo 原生 RBAC + 受限 ABAC + 资源 ACL 驱动。
+package mysql
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/darkerjoe/liongo/core"
+	"github.com/google/uuid"
+)
+
+func init() {
+	core.RegisterAuthorizer("mysql", New)
+}
+
+var (
+	_ core.Authorizer     = (*Authorizer)(nil)
+	_ core.PolicyAdmin    = (*Authorizer)(nil)
+	_ core.ResourceLister = (*Authorizer)(nil)
+)
+
+type config struct {
+	Prefix string
+}
+
+type Authorizer struct {
+	db     core.Db
+	prefix string
+	audit  core.AuditSink
+}
+
+// New 创建原生 MySQL 权限驱动；db 通过 config["__db"] 注入。
+func New(raw map[string]any) (core.Authorizer, error) {
+	db, _ := raw["__db"].(core.Db)
+	if db == nil {
+		return nil, errors.New("authz mysql: database is required")
+	}
+	prefix := "authz_"
+	if value, ok := raw["table_prefix"].(string); ok && value != "" {
+		prefix = value
+	}
+	if !validPrefix(prefix) {
+		return nil, fmt.Errorf("authz mysql: invalid table_prefix %q", prefix)
+	}
+	authorizer := &Authorizer{db: db, prefix: prefix}
+	if audit, ok := raw["__audit"].(core.AuditSink); ok {
+		authorizer.audit = audit
+	}
+	return authorizer, nil
+}
+
+func validPrefix(prefix string) bool {
+	if prefix == "" {
+		return false
+	}
+	for _, char := range prefix {
+		if (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') ||
+			(char >= '0' && char <= '9') || char == '_' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// EnsureSchema 创建权限表；生产环境应由迁移工具执行。
+func (a *Authorizer) EnsureSchema(ctx context.Context) error {
+	statements := []string{
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %sroles (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			tenant_id VARCHAR(64) NOT NULL,
+			code VARCHAR(128) NOT NULL,
+			name VARCHAR(255) NOT NULL DEFAULT '',
+			PRIMARY KEY (id),
+			UNIQUE KEY uk_authz_role (tenant_id, code)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %spermissions (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			tenant_id VARCHAR(64) NOT NULL,
+			resource_type VARCHAR(128) NOT NULL,
+			action VARCHAR(128) NOT NULL,
+			effect VARCHAR(8) NOT NULL DEFAULT 'allow',
+			condition_json TEXT NULL,
+			version BIGINT NOT NULL DEFAULT 1,
+			PRIMARY KEY (id),
+			KEY idx_authz_permission (tenant_id, resource_type, action)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %srole_permissions (
+			role_id BIGINT UNSIGNED NOT NULL,
+			permission_id BIGINT UNSIGNED NOT NULL,
+			PRIMARY KEY (role_id, permission_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %ssubject_roles (
+			tenant_id VARCHAR(64) NOT NULL,
+			subject_type VARCHAR(32) NOT NULL,
+			subject_id VARCHAR(128) NOT NULL,
+			role_id BIGINT UNSIGNED NOT NULL,
+			PRIMARY KEY (tenant_id, subject_type, subject_id, role_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %srole_inheritance (
+			parent_role_id BIGINT UNSIGNED NOT NULL,
+			child_role_id BIGINT UNSIGNED NOT NULL,
+			PRIMARY KEY (parent_role_id, child_role_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %sresource_grants (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			tenant_id VARCHAR(64) NOT NULL,
+			subject_type VARCHAR(32) NOT NULL,
+			subject_id VARCHAR(128) NOT NULL,
+			resource_type VARCHAR(128) NOT NULL,
+			resource_id VARCHAR(128) NOT NULL,
+			action VARCHAR(128) NOT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY uk_authz_grant (tenant_id, subject_type, subject_id, resource_type, resource_id, action),
+			KEY idx_authz_grant_resource (tenant_id, resource_type, resource_id, action)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`, a.prefix),
+	}
+	for _, statement := range statements {
+		if _, err := a.db.DB().ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("authz mysql: ensure schema: %w", err)
+		}
+	}
+	return nil
+}
+
+func (a *Authorizer) BatchAuthorize(ctx context.Context, requests []core.AuthzRequest) ([]core.Decision, error) {
+	decisions := make([]core.Decision, 0, len(requests))
+	for _, req := range requests {
+		decision, err := a.Authorize(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		decisions = append(decisions, decision)
+	}
+	return decisions, nil
+}
+
+func (a *Authorizer) Authorize(ctx context.Context, req core.AuthzRequest) (core.Decision, error) {
+	decision, err := a.authorize(ctx, req)
+	if err != nil {
+		return core.Decision{Allow: false, Reason: err.Error()}, err
+	}
+	if a.audit != nil {
+		record := core.DecisionRecord{
+			DecisionID: uuid.NewString(), SubjectID: req.Subject.ID,
+			TenantID: req.Subject.TenantID, ResourceType: req.Resource.Type,
+			ResourceID: req.Resource.ID, Action: req.Action,
+			Allow: decision.Allow, Reason: decision.Reason,
+			PolicyVersion: decision.PolicyVersion,
+		}
+		if err := a.audit.Record(ctx, record); err != nil {
+			return core.Decision{Allow: false, Reason: "audit failed"}, fmt.Errorf("%w: audit: %v", core.ErrAuthorizationUnavailable, err)
+		}
+	}
+	return decision, nil
+}
+
+func (a *Authorizer) authorize(ctx context.Context, req core.AuthzRequest) (core.Decision, error) {
+	if req.Subject.ID == "" || req.Subject.TenantID == "" {
+		return core.Decision{}, fmt.Errorf("%w: subject/tenant required", core.ErrTenantRequired)
+	}
+	if req.Resource.Type == "" || req.Action == "" {
+		return core.Decision{}, fmt.Errorf("%w: resource type/action required", core.ErrPolicyInvalid)
+	}
+	if req.Resource.TenantID != "" && req.Resource.TenantID != req.Subject.TenantID && !req.Subject.PlatformAdmin {
+		return core.Decision{Allow: false, Reason: "cross-tenant denied"}, nil
+	}
+	scope := core.AccessScope{TenantID: req.Subject.TenantID}
+	if req.Subject.PlatformAdmin {
+		return core.Decision{Allow: true, Reason: "platform_admin", Scope: scope}, nil
+	}
+
+	roles, err := a.roles(ctx, req.Subject)
+	if err != nil {
+		return core.Decision{}, err
+	}
+	allowed, denied, version, err := a.permissions(ctx, req, roles)
+	if err != nil {
+		return core.Decision{}, err
+	}
+	if denied {
+		return core.Decision{Allow: false, Reason: "explicit deny", PolicyVersion: version, Scope: scope}, nil
+	}
+	if allowed {
+		return core.Decision{Allow: true, Reason: "role permission", PolicyVersion: version, Scope: scope}, nil
+	}
+	granted, err := a.grants(ctx, req, roles)
+	if err != nil {
+		return core.Decision{}, err
+	}
+	if granted {
+		return core.Decision{Allow: true, Reason: "resource grant", Scope: scope}, nil
+	}
+	return core.Decision{Allow: false, Reason: "no matching policy", Scope: scope}, nil
+}
+
+func (a *Authorizer) roles(ctx context.Context, subject core.Subject) ([]int64, error) {
+	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+		`SELECT role_id FROM %ssubject_roles WHERE tenant_id=? AND subject_type=? AND subject_id=?`,
+		a.prefix), subject.TenantID, subject.Type, subject.ID)
+	if err != nil {
+		return nil, fmt.Errorf("authz mysql: roles: %w", err)
+	}
+	defer rows.Close()
+	seen := map[int64]bool{}
+	var roles []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		if !seen[id] {
+			seen[id] = true
+			roles = append(roles, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for depth := 0; depth < 64 && len(roles) > 0; depth++ {
+		next, err := a.children(ctx, roles)
+		if err != nil {
+			return nil, err
+		}
+		added := false
+		for _, id := range next {
+			if !seen[id] {
+				seen[id] = true
+				roles = append(roles, id)
+				added = true
+			}
+		}
+		if !added {
+			break
+		}
+	}
+	return roles, nil
+}
+
+func (a *Authorizer) children(ctx context.Context, roles []int64) ([]int64, error) {
+	if len(roles) == 0 {
+		return nil, nil
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(roles)), ",")
+	args := make([]any, len(roles))
+	for i, id := range roles {
+		args[i] = id
+	}
+	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+		`SELECT child_role_id FROM %srole_inheritance WHERE parent_role_id IN (%s)`,
+		a.prefix, placeholders), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var children []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		children = append(children, id)
+	}
+	return children, rows.Err()
+}
+
+type permissionRow struct {
+	resourceType string
+	action       string
+	effect       string
+	condition    string
+	version      int64
+}
+
+func (a *Authorizer) permissions(ctx context.Context, req core.AuthzRequest, roles []int64) (bool, bool, string, error) {
+	if len(roles) == 0 {
+		return false, false, "", nil
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(roles)), ",")
+	args := []any{req.Subject.TenantID}
+	for _, id := range roles {
+		args = append(args, id)
+	}
+	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+		`SELECT p.resource_type,p.action,p.effect,COALESCE(p.condition_json,''),p.version
+		 FROM %spermissions p JOIN %srole_permissions rp ON rp.permission_id=p.id
+		 WHERE p.tenant_id=? AND rp.role_id IN (%s)`, a.prefix, a.prefix, placeholders), args...)
+	if err != nil {
+		return false, false, "", fmt.Errorf("authz mysql: permissions: %w", err)
+	}
+	defer rows.Close()
+	allowed, denied := false, false
+	version := ""
+	for rows.Next() {
+		var row permissionRow
+		if err := rows.Scan(&row.resourceType, &row.action, &row.effect, &row.condition, &row.version); err != nil {
+			return false, false, "", err
+		}
+		version = fmt.Sprint(row.version)
+		if !match(row.resourceType, req.Resource.Type) || !match(row.action, req.Action) {
+			continue
+		}
+		ok, err := conditionMatches(row.condition, req)
+		if err != nil {
+			return false, false, version, err
+		}
+		if !ok {
+			continue
+		}
+		if strings.EqualFold(row.effect, "deny") {
+			denied = true
+		} else {
+			allowed = true
+		}
+	}
+	return allowed, denied, version, rows.Err()
+}
+
+func (a *Authorizer) grants(ctx context.Context, req core.AuthzRequest, roles []int64) (bool, error) {
+	args := []any{req.Subject.TenantID, req.Resource.Type, req.Resource.ID, req.Action,
+		req.Subject.Type, req.Subject.ID}
+	query := fmt.Sprintf(`SELECT 1 FROM %sresource_grants
+		WHERE tenant_id=? AND resource_type=? AND resource_id IN (?, '*') AND action IN (?, '*')
+		AND ((subject_type=? AND subject_id=?)`, a.prefix)
+	if len(roles) > 0 {
+		query += " OR (subject_type='role' AND subject_id IN (" + strings.TrimSuffix(strings.Repeat("?,", len(roles)), ",") + "))"
+		for _, id := range roles {
+			args = append(args, fmt.Sprint(id))
+		}
+	}
+	query += ") LIMIT 1"
+	var one int
+	err := a.db.DB().QueryRowContext(ctx, query, args...).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("authz mysql: grants: %w", err)
+	}
+	return true, nil
+}
+
+func match(policy, actual string) bool {
+	return policy == "*" || policy == actual
+}
+
+func conditionMatches(raw string, req core.AuthzRequest) (bool, error) {
+	if strings.TrimSpace(raw) == "" {
+		return true, nil
+	}
+	var condition map[string]any
+	if err := json.Unmarshal([]byte(raw), &condition); err != nil {
+		return false, fmt.Errorf("%w: condition: %v", core.ErrPolicyInvalid, err)
+	}
+	for key, value := range condition {
+		switch key {
+		case "owner":
+			if truthy(value) && stringAttr(req.Resource.Attributes, "owner_id") != req.Subject.ID {
+				return false, nil
+			}
+		case "tenant":
+			if truthy(value) && req.Resource.TenantID != req.Subject.TenantID {
+				return false, nil
+			}
+		case "status":
+			if !contains(value, stringAttr(req.Resource.Attributes, "status")) {
+				return false, nil
+			}
+		case "department":
+			if fmt.Sprint(value) != stringAttr(req.Subject.Attributes, "department_id") {
+				return false, nil
+			}
+		case "time_window":
+			window, ok := value.(map[string]any)
+			if !ok {
+				return false, fmt.Errorf("%w: time_window must be object", core.ErrPolicyInvalid)
+			}
+			now := time.Now()
+			start, err := parseTime(window["start"])
+			if err != nil || now.Before(start) {
+				return false, nil
+			}
+			end, err := parseTime(window["end"])
+			if err != nil || now.After(end) {
+				return false, nil
+			}
+		default:
+			return false, fmt.Errorf("%w: unsupported condition %q", core.ErrPolicyInvalid, key)
+		}
+	}
+	return true, nil
+}
+
+func parseTime(value any) (time.Time, error) {
+	text, ok := value.(string)
+	if !ok {
+		return time.Time{}, errors.New("time must be string")
+	}
+	return time.Parse(time.RFC3339, text)
+}
+
+func truthy(value any) bool {
+	flag, ok := value.(bool)
+	return !ok || flag
+}
+
+func contains(value any, actual string) bool {
+	switch items := value.(type) {
+	case string:
+		return items == actual
+	case []any:
+		for _, item := range items {
+			if fmt.Sprint(item) == actual {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func stringAttr(attributes map[string]any, key string) string {
+	if attributes == nil {
+		return ""
+	}
+	return fmt.Sprint(attributes[key])
+}
+
+// Grant 写入一条资源授权。
+func (a *Authorizer) Grant(ctx context.Context, tenantID, subjectType, subjectID, resourceType, resourceID, action string) error {
+	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+		`INSERT INTO %sresource_grants
+		(tenant_id,subject_type,subject_id,resource_type,resource_id,action)
+		VALUES (?,?,?,?,?,?)
+		ON DUPLICATE KEY UPDATE action=VALUES(action)`,
+		a.prefix), tenantID, subjectType, subjectID, resourceType, resourceID, action)
+	return err
+}
+
+// Revoke 删除一条资源授权。
+func (a *Authorizer) Revoke(ctx context.Context, tenantID, subjectType, subjectID, resourceType, resourceID, action string) error {
+	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+		`DELETE FROM %sresource_grants WHERE tenant_id=? AND subject_type=? AND subject_id=?
+		AND resource_type=? AND resource_id=? AND action=?`, a.prefix),
+		tenantID, subjectType, subjectID, resourceType, resourceID, action)
+	return err
+}
+
+// List 列出授权。
+func (a *Authorizer) List(ctx context.Context, tenantID string) ([]core.Grant, error) {
+	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+		`SELECT tenant_id,subject_type,subject_id,resource_type,resource_id,action
+		FROM %sresource_grants WHERE tenant_id=?`, a.prefix), tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []core.Grant
+	for rows.Next() {
+		var item core.Grant
+		if err := rows.Scan(&item.TenantID, &item.SubjectType, &item.SubjectID, &item.ResourceType, &item.ResourceID, &item.Action); err != nil {
+			return nil, err
+		}
+		result = append(result, item)
+	}
+	return result, rows.Err()
+}
+
+// ListResources 基于资源授权表返回反向资源列表。
+func (a *Authorizer) ListResources(ctx context.Context, subject core.Subject, action, resourceType string) ([]string, error) {
+	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+		`SELECT DISTINCT resource_id FROM %sresource_grants
+		WHERE tenant_id=? AND subject_type=? AND subject_id=? AND resource_type=? AND action IN (?, '*')
+		UNION
+		SELECT DISTINCT resource_id FROM %sresource_grants
+		WHERE tenant_id=? AND subject_type='role' AND subject_id IN (
+			SELECT CAST(role_id AS CHAR) FROM %ssubject_roles WHERE tenant_id=? AND subject_type=? AND subject_id=?
+		) AND resource_type=? AND action IN (?, '*')`,
+		a.prefix, a.prefix, a.prefix),
+		subject.TenantID, subject.Type, subject.ID, resourceType, action,
+		subject.TenantID, subject.TenantID, subject.Type, subject.ID, resourceType, action)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		result = append(result, id)
+	}
+	return result, rows.Err()
+}

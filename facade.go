@@ -19,6 +19,8 @@ import (
 	"net/http"
 
 	"github.com/darkerjoe/liongo/core"
+	_ "github.com/darkerjoe/liongo/internal/authz/mysql"
+	authztenant "github.com/darkerjoe/liongo/internal/authz/tenant"
 	cfgpkg "github.com/darkerjoe/liongo/internal/config"
 	"github.com/darkerjoe/liongo/internal/db"
 	"github.com/darkerjoe/liongo/internal/db/condition"
@@ -53,6 +55,34 @@ func InitConfig(dir string, force bool) error {
 func NewFileSystem(name string, config map[string]any) (core.FileSystem, error) {
 	return core.NewFileSystem(name, config)
 }
+
+// NewAuthorizer 创建权限驱动；mysql 驱动需要 config["__db"]。
+func NewAuthorizer(name string, config map[string]any) (core.Authorizer, error) {
+	return core.NewAuthorizer(name, config)
+}
+
+// NewTenantResolver 创建租户解析器；allowDomain 表示允许服务端域名映射作为默认租户。
+func NewTenantResolver(allowDomain bool) *TenantResolver {
+	return &TenantResolver{AllowDomain: allowDomain}
+}
+
+// 权限门面类型。
+type (
+	Principal      = core.Principal
+	Subject        = core.Subject
+	Resource       = core.Resource
+	AuthzRequest   = core.AuthzRequest
+	AccessScope    = core.AccessScope
+	FieldSet       = core.FieldSet
+	Decision       = core.Decision
+	Authorizer     = core.Authorizer
+	PolicyAdmin    = core.PolicyAdmin
+	ResourceLister = core.ResourceLister
+	AuditSink      = core.AuditSink
+	DecisionRecord = core.DecisionRecord
+	Grant          = core.Grant
+	TenantResolver = authztenant.Resolver
+)
 
 // NewFileSystemCollector 创建 FileSystem 指标采集器。
 func NewFileSystemCollector(driver string, fs core.FileSystem) core.MetricsCollector {
