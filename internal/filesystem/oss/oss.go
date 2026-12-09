@@ -132,6 +132,8 @@ func New(raw map[string]any) (core.FileSystem, error) {
 }
 
 func (o *OSS) Open(name string) (core.File, error) {
+	start := time.Now()
+	defer func() { o.stats.Duration("open", time.Since(start).Seconds()) }()
 	body, info, err := o.get(context.Background(), name)
 	o.stats.Open(err)
 	if err != nil {
@@ -148,6 +150,8 @@ func (o *OSS) Create(name string) (core.File, error) {
 }
 
 func (o *OSS) ReadFile(name string) (data []byte, err error) {
+	start := time.Now()
+	defer func() { o.stats.Duration("read", time.Since(start).Seconds()) }()
 	body, _, err := o.get(context.Background(), name)
 	if err != nil {
 		o.stats.Read(0, err)
@@ -165,6 +169,8 @@ func (o *OSS) WriteFile(name string, data []byte, perm fs.FileMode) error {
 }
 
 func (o *OSS) Put(name string, reader io.Reader, opts ...core.PutOption) (info *core.FileInfo, err error) {
+	start := time.Now()
+	defer func() { o.stats.Duration("write", time.Since(start).Seconds()) }()
 	defer func() {
 		size := int64(0)
 		if info != nil {
@@ -203,6 +209,8 @@ func (o *OSS) Put(name string, reader io.Reader, opts ...core.PutOption) (info *
 }
 
 func (o *OSS) Stat(name string) (*core.FileInfo, error) {
+	start := time.Now()
+	defer func() { o.stats.Duration("stat", time.Since(start).Seconds()) }()
 	info, err := o.stat(name)
 	o.stats.Stat(err)
 	return info, err
@@ -236,6 +244,8 @@ func (o *OSS) Exists(name string) (bool, error) {
 }
 
 func (o *OSS) Remove(name string) (err error) {
+	start := time.Now()
+	defer func() { o.stats.Duration("remove", time.Since(start).Seconds()) }()
 	defer func() { o.stats.Remove(err) }()
 	key, err := o.key(name)
 	if err != nil {
@@ -298,6 +308,8 @@ func (o *OSS) MkdirAll(name string, perm fs.FileMode) error {
 }
 
 func (o *OSS) ReadDir(name string) (entries []fs.DirEntry, err error) {
+	start := time.Now()
+	defer func() { o.stats.Duration("list", time.Since(start).Seconds()) }()
 	defer func() { o.stats.List(err) }()
 	key, err := o.key(name)
 	if err != nil {

@@ -10,8 +10,9 @@ import (
 )
 
 type fakeMetrics struct {
-	counters map[string]float64
-	gauges   map[string]float64
+	counters   map[string]float64
+	gauges     map[string]float64
+	histograms int
 }
 
 func newFakeMetrics() *fakeMetrics {
@@ -22,7 +23,9 @@ func (m *fakeMetrics) Counter(name string, delta int64, tags map[string]string) 
 	m.counters[name] += float64(delta)
 }
 
-func (m *fakeMetrics) Histogram(string, float64, map[string]string) {}
+func (m *fakeMetrics) Histogram(string, float64, map[string]string) {
+	m.histograms++
+}
 
 func (m *fakeMetrics) Gauge(name string, value float64, tags map[string]string) {
 	m.gauges[name] = value
@@ -44,6 +47,9 @@ func TestFileNameSystemCollector(t *testing.T) {
 	}
 	if metrics.counters["liongo_filesystem_bytes_total"] < 5 {
 		t.Fatalf("bytes = %+v", metrics.counters)
+	}
+	if metrics.histograms == 0 {
+		t.Fatal("expected operation duration histogram samples")
 	}
 	collector.CollectMetrics(metrics)
 }

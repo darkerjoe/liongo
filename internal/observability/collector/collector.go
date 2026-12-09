@@ -63,6 +63,13 @@ func (c *FileSystem) CollectMetrics(m core.Metrics) {
 	if delta := current.BytesWritten - previous.BytesWritten; delta > 0 {
 		m.Counter("liongo_filesystem_bytes_total", delta, merge(tags, map[string]string{"direction": "write"}))
 	}
+	if provider, ok := c.fs.(core.FileSystemDurationProvider); ok {
+		for operation, samples := range provider.DrainFileSystemDurations() {
+			for _, seconds := range samples {
+				m.Histogram("liongo_filesystem_duration_seconds", seconds, merge(tags, map[string]string{"operation": operation}))
+			}
+		}
+	}
 }
 
 // Cache 把 CacheStats 转成 Prometheus 指标。

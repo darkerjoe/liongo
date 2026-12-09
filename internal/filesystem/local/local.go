@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -88,6 +89,29 @@ type localStats struct {
 	errors       atomic.Uint64
 	bytesRead    atomic.Int64
 	bytesWritten atomic.Int64
+	durMu        sync.Mutex
+	durations    map[string][]float64
+}
+
+func (l *Local) recordDuration(operation string, start time.Time) {
+	seconds := time.Since(start).Seconds()
+	if seconds < 0 {
+		return
+	}
+	l.stats.durMu.Lock()
+	if l.stats.durations == nil {
+		l.stats.durations = make(map[string][]float64)
+	}
+	l.stats.durations[operation] = append(l.stats.durations[operation], seconds)
+	l.stats.durMu.Unlock()
+}
+
+func (l *Local) DrainFileSystemDurations() map[string][]float64 {
+	l.stats.durMu.Lock()
+	defer l.stats.durMu.Unlock()
+	out := l.stats.durations
+	l.stats.durations = make(map[string][]float64)
+	return out
 }
 
 func (l *Local) FileSystemStats() core.FileSystemStats {
@@ -244,6 +268,8 @@ func withinRoot(root, target string) bool {
 }
 
 func (l *Local) Open(name string) (core.File, error) {
+	start := time.Now()
+	defer func() { l.recordDuration("open", start) }()
 	l.stats.opens.Add(1)
 	full, err := l.resolve(name)
 	if err != nil {
@@ -274,6 +300,8 @@ func (l *Local) Create(name string) (core.File, error) {
 }
 
 func (l *Local) ReadFile(name string) ([]byte, error) {
+	start := time.Now()
+	defer func() { l.recordDuration("read", start) }()
 	l.stats.reads.Add(1)
 	full, err := l.resolve(name)
 	if err != nil {
@@ -290,6 +318,8 @@ func (l *Local) ReadFile(name string) ([]byte, error) {
 }
 
 func (l *Local) WriteFile(name string, data []byte, perm fs.FileMode) error {
+	start := time.Now()
+	defer func() { l.recordDuration("write", start) }()
 	l.stats.writes.Add(1)
 	full, err := l.resolve(name)
 	if err != nil {
@@ -312,6 +342,8 @@ func (l *Local) WriteFile(name string, data []byte, perm fs.FileMode) error {
 }
 
 func (l *Local) Put(name string, reader io.Reader, opts ...core.PutOption) (info *core.FileInfo, err error) {
+	start := time.Now()
+	defer func() { l.recordDuration("write", start) }()
 	l.stats.writes.Add(1)
 	defer func() {
 		if err != nil {
@@ -373,6 +405,8 @@ func (l *Local) Put(name string, reader io.Reader, opts ...core.PutOption) (info
 }
 
 func (l *Local) Stat(name string) (*core.FileInfo, error) {
+	start := time.Now()
+	defer func() { l.recordDuration("stat", start) }()
 	l.stats.stats.Add(1)
 	full, err := l.resolve(name)
 	if err != nil {
@@ -399,6 +433,8 @@ func (l *Local) Exists(name string) (bool, error) {
 }
 
 func (l *Local) Remove(name string) error {
+	start := time.Now()
+	defer func() { l.recordDuration("remove", start) }()
 	l.stats.removes.Add(1)
 	if name == "." {
 		l.stats.errors.Add(1)
@@ -471,6 +507,8 @@ func (l *Local) MkdirAll(name string, perm fs.FileMode) error {
 }
 
 func (l *Local) ReadDir(name string) ([]fs.DirEntry, error) {
+	start := time.Now()
+	defer func() { l.recordDuration("list", start) }()
 	l.stats.lists.Add(1)
 	full, err := l.resolve(name)
 	if err != nil {

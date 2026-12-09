@@ -1,6 +1,7 @@
 package fsstats
 
 import (
+	"sync"
 	"sync/atomic"
 
 	"github.com/darkerjoe/liongo/core"
@@ -17,6 +18,30 @@ type Counters struct {
 	errors       atomic.Uint64
 	bytesRead    atomic.Int64
 	bytesWritten atomic.Int64
+	mu           sync.Mutex
+	durations    map[string][]float64
+}
+
+// Duration 记录一次操作耗时（秒）。
+func (c *Counters) Duration(operation string, seconds float64) {
+	if seconds < 0 {
+		return
+	}
+	c.mu.Lock()
+	if c.durations == nil {
+		c.durations = make(map[string][]float64)
+	}
+	c.durations[operation] = append(c.durations[operation], seconds)
+	c.mu.Unlock()
+}
+
+// DrainFileSystemDurations 取走自上次抓取以来的耗时样本。
+func (c *Counters) DrainFileSystemDurations() map[string][]float64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := c.durations
+	c.durations = make(map[string][]float64)
+	return out
 }
 
 func (c *Counters) Open(err error) {

@@ -66,8 +66,9 @@ func NewCacheCollector(driver string, cache core.Cache) core.MetricsCollector {
 
 // FileSystemStats / FileSystemStatsProvider 文件系统累计统计。
 type (
-	FileSystemStats         = core.FileSystemStats
-	FileSystemStatsProvider = core.FileSystemStatsProvider
+	FileSystemStats            = core.FileSystemStats
+	FileSystemStatsProvider    = core.FileSystemStatsProvider
+	FileSystemDurationProvider = core.FileSystemDurationProvider
 )
 
 // HTTPFileSystem 返回只读 http.FileSystem 适配器。

@@ -55,6 +55,10 @@ Grafana provisioning 会自动加载。
 - Cache 命中率
 - 实例 down
 
+## Runbook
+
+见 [`RUNBOOK.md`](RUNBOOK.md)。
+
 ## 注意
 
 - `/metrics` 默认不内置鉴权；

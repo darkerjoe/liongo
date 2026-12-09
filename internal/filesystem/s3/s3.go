@@ -162,6 +162,8 @@ func (s *S3) EnsureBucket(ctx context.Context) error {
 }
 
 func (s *S3) Open(name string) (core.File, error) {
+	start := time.Now()
+	defer func() { s.stats.Duration("open", time.Since(start).Seconds()) }()
 	body, info, err := s.get(context.Background(), name)
 	s.stats.Open(err)
 	if err != nil {
@@ -178,6 +180,8 @@ func (s *S3) Create(name string) (core.File, error) {
 }
 
 func (s *S3) ReadFile(name string) (data []byte, err error) {
+	start := time.Now()
+	defer func() { s.stats.Duration("read", time.Since(start).Seconds()) }()
 	body, _, err := s.get(context.Background(), name)
 	if err != nil {
 		s.stats.Read(0, err)
@@ -195,6 +199,8 @@ func (s *S3) WriteFile(name string, data []byte, perm fs.FileMode) error {
 }
 
 func (s *S3) Put(name string, reader io.Reader, opts ...core.PutOption) (info *core.FileInfo, err error) {
+	start := time.Now()
+	defer func() { s.stats.Duration("write", time.Since(start).Seconds()) }()
 	defer func() {
 		size := int64(0)
 		if info != nil {
@@ -240,6 +246,8 @@ func (s *S3) Put(name string, reader io.Reader, opts ...core.PutOption) (info *c
 }
 
 func (s *S3) Stat(name string) (*core.FileInfo, error) {
+	start := time.Now()
+	defer func() { s.stats.Duration("stat", time.Since(start).Seconds()) }()
 	info, err := s.stat(name)
 	s.stats.Stat(err)
 	return info, err
@@ -273,6 +281,8 @@ func (s *S3) Exists(name string) (bool, error) {
 }
 
 func (s *S3) Remove(name string) (err error) {
+	start := time.Now()
+	defer func() { s.stats.Duration("remove", time.Since(start).Seconds()) }()
 	defer func() { s.stats.Remove(err) }()
 	key, err := s.key(name)
 	if err != nil {
@@ -474,6 +484,8 @@ func (s *S3) MkdirAll(name string, perm fs.FileMode) error {
 }
 
 func (s *S3) ReadDir(name string) (entries []fs.DirEntry, err error) {
+	start := time.Now()
+	defer func() { s.stats.Duration("list", time.Since(start).Seconds()) }()
 	defer func() { s.stats.List(err) }()
 	key, err := s.key(name)
 	if err != nil {

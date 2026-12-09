@@ -55,6 +55,21 @@ groups:
           summary: "Liongo FileSystem error ratio is high"
           description: "FileSystem error ratio is {{ $value | humanizePercentage }}."
 
+  - name: liongo-filesystem-latency
+    rules:
+      - alert: LiongoFileSystemSlow
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(liongo_filesystem_duration_seconds_bucket[5m])) by (le, driver, operation)
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Liongo FileSystem operation latency is high"
+          description: "P95 latency is {{ $value }} seconds for {{ $labels.driver }}/{{ $labels.operation }}."
+
   - name: liongo-cache
     rules:
       - alert: LiongoCacheHitRatioLow

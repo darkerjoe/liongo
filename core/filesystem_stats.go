@@ -17,3 +17,8 @@ type FileSystemStats struct {
 type FileSystemStatsProvider interface {
 	FileSystemStats() FileSystemStats
 }
+
+// FileSystemDurationProvider 可选：驱动提供自上次抓取以来的操作耗时样本。
+type FileSystemDurationProvider interface {
+	DrainFileSystemDurations() map[string][]float64
+}

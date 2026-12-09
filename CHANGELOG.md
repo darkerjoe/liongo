@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.9.0 (unreleased)
+
+### Added
+
+- FileSystem 操作耗时直方图 `liongo_filesystem_duration_seconds`；
+- FileSystem duration collector；
+- Grafana FileSystem 延迟面板；
+- `ops/observability/RUNBOOK.md`。
+
 ## v0.8.1 (unreleased)
 
 ### Tests

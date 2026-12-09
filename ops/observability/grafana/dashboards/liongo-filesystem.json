@@ -29,6 +29,12 @@
       "title": "Error Ratio",
       "gridPos": {"h": 9, "w": 12, "x": 12, "y": 9},
       "targets": [{"expr": "sum(rate(liongo_filesystem_errors_total[5m])) / clamp_min(sum(rate(liongo_filesystem_operations_total[5m])), 0.001)", "legendFormat": "error ratio", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Operation Latency P95",
+      "gridPos": {"h": 9, "w": 12, "x": 0, "y": 18},
+      "targets": [{"expr": "histogram_quantile(0.95, sum(rate(liongo_filesystem_duration_seconds_bucket[5m])) by (le, driver, operation))", "legendFormat": "{{driver}}/{{operation}}", "refId": "A"}]
     }
   ]
 }
