@@ -49,7 +49,7 @@ func RequireWrite(fields core.FieldSet, names []string) error {
 
 func contains(items []string, target string) bool {
 	for _, item := range items {
-		if item == target {
+		if item == "*" || item == target {
 			return true
 		}
 	}

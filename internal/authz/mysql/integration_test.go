@@ -1,0 +1,79 @@
+package mysql
+
+import (
+	"context"
+	"os"
+	"testing"
+
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/db"
+)
+
+func TestAuthorizerMySQLIntegration(t *testing.T) {
+	dsn := os.Getenv("LIONGO_AUTHZ_MYSQL_DSN")
+	if dsn == "" {
+		t.Skip("LIONGO_AUTHZ_MYSQL_DSN is not set")
+	}
+	database, err := db.NewMysql(map[string]any{"dsn": dsn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	authorizer, err := New(map[string]any{"__db": database, "table_prefix": "authz_it_"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mysql := authorizer.(*Authorizer)
+	for _, table := range []string{"role_inheritance", "subject_roles", "role_permissions", "permissions", "roles", "resource_grants"} {
+		_, _ = database.DB().Exec("DROP TABLE IF EXISTS authz_it_" + table)
+	}
+	if err := mysql.EnsureSchema(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string, args ...any) int64 {
+		result, err := database.DB().Exec(query, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := result.LastInsertId()
+		return id
+	}
+	roleID := exec(`INSERT INTO authz_it_roles (tenant_id, code, name) VALUES (?,?,?)`, "t1", "editor", "Editor")
+	permissionID := exec(`INSERT INTO authz_it_permissions (tenant_id,resource_type,action,effect,fields_json,version) VALUES (?,?,?,?,?,?)`,
+		"t1", "article", "read", "allow", `{"read":["title"],"write":[]}`, 1)
+	exec(`INSERT INTO authz_it_role_permissions (role_id, permission_id) VALUES (?,?)`, roleID, permissionID)
+	exec(`INSERT INTO authz_it_subject_roles (tenant_id,subject_type,subject_id,role_id) VALUES (?,?,?,?)`, "t1", "user", "u1", roleID)
+
+	decision, err := mysql.Authorize(context.Background(), core.AuthzRequest{
+		Subject:  core.Subject{ID: "u1", Type: "user", TenantID: "t1"},
+		Resource: core.Resource{Type: "article", ID: "a1", TenantID: "t1"},
+		Action:   "read",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !decision.Allow || len(decision.Fields.Read) != 1 || decision.Fields.Read[0] != "title" {
+		t.Fatalf("decision = %+v", decision)
+	}
+
+	denied, err := mysql.Authorize(context.Background(), core.AuthzRequest{
+		Subject:  core.Subject{ID: "u1", Type: "user", TenantID: "t1"},
+		Resource: core.Resource{Type: "article", ID: "a1", TenantID: "t2"},
+		Action:   "read",
+	})
+	if err != nil || denied.Allow {
+		t.Fatalf("cross tenant decision = %+v err=%v", denied, err)
+	}
+
+	if err := mysql.Grant(context.Background(), "t1", "user", "u2", "article", "a1", "read"); err != nil {
+		t.Fatal(err)
+	}
+	granted, err := mysql.Authorize(context.Background(), core.AuthzRequest{
+		Subject:  core.Subject{ID: "u2", Type: "user", TenantID: "t1"},
+		Resource: core.Resource{Type: "article", ID: "a1", TenantID: "t1"},
+		Action:   "read",
+	})
+	if err != nil || !granted.Allow {
+		t.Fatalf("grant decision = %+v err=%v", granted, err)
+	}
+}

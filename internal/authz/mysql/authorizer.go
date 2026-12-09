@@ -86,6 +86,7 @@ func (a *Authorizer) EnsureSchema(ctx context.Context) error {
 			action VARCHAR(128) NOT NULL,
 			effect VARCHAR(8) NOT NULL DEFAULT 'allow',
 			condition_json TEXT NULL,
+			fields_json TEXT NULL,
 			version BIGINT NOT NULL DEFAULT 1,
 			PRIMARY KEY (id),
 			KEY idx_authz_permission (tenant_id, resource_type, action)
@@ -124,6 +125,12 @@ func (a *Authorizer) EnsureSchema(ctx context.Context) error {
 		if _, err := a.db.DB().ExecContext(ctx, statement); err != nil {
 			return fmt.Errorf("authz mysql: ensure schema: %w", err)
 		}
+	}
+	// 兼容早期骨架表结构。
+	if _, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+		`ALTER TABLE %spermissions ADD COLUMN fields_json TEXT NULL`, a.prefix)); err != nil &&
+		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+		return fmt.Errorf("authz mysql: add fields_json: %w", err)
 	}
 	return nil
 }
@@ -172,14 +179,17 @@ func (a *Authorizer) authorize(ctx context.Context, req core.AuthzRequest) (core
 	}
 	scope := core.AccessScope{TenantID: req.Subject.TenantID}
 	if req.Subject.PlatformAdmin {
-		return core.Decision{Allow: true, Reason: "platform_admin", Scope: scope}, nil
+		return core.Decision{
+			Allow: true, Reason: "platform_admin", Scope: scope,
+			Fields: core.FieldSet{Read: []string{"*"}, Write: []string{"*"}},
+		}, nil
 	}
 
 	roles, err := a.roles(ctx, req.Subject)
 	if err != nil {
 		return core.Decision{}, err
 	}
-	allowed, denied, version, err := a.permissions(ctx, req, roles)
+	allowed, denied, version, fields, err := a.permissions(ctx, req, roles)
 	if err != nil {
 		return core.Decision{}, err
 	}
@@ -187,7 +197,7 @@ func (a *Authorizer) authorize(ctx context.Context, req core.AuthzRequest) (core
 		return core.Decision{Allow: false, Reason: "explicit deny", PolicyVersion: version, Scope: scope}, nil
 	}
 	if allowed {
-		return core.Decision{Allow: true, Reason: "role permission", PolicyVersion: version, Scope: scope}, nil
+		return core.Decision{Allow: true, Reason: "role permission", PolicyVersion: version, Scope: scope, Fields: fields}, nil
 	}
 	granted, err := a.grants(ctx, req, roles)
 	if err != nil {
@@ -274,12 +284,13 @@ type permissionRow struct {
 	action       string
 	effect       string
 	condition    string
+	fields       string
 	version      int64
 }
 
-func (a *Authorizer) permissions(ctx context.Context, req core.AuthzRequest, roles []int64) (bool, bool, string, error) {
+func (a *Authorizer) permissions(ctx context.Context, req core.AuthzRequest, roles []int64) (bool, bool, string, core.FieldSet, error) {
 	if len(roles) == 0 {
-		return false, false, "", nil
+		return false, false, "", core.FieldSet{}, nil
 	}
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(roles)), ",")
 	args := []any{req.Subject.TenantID}
@@ -287,19 +298,20 @@ func (a *Authorizer) permissions(ctx context.Context, req core.AuthzRequest, rol
 		args = append(args, id)
 	}
 	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
-		`SELECT p.resource_type,p.action,p.effect,COALESCE(p.condition_json,''),p.version
+		`SELECT p.resource_type,p.action,p.effect,COALESCE(p.condition_json,''),COALESCE(p.fields_json,''),p.version
 		 FROM %spermissions p JOIN %srole_permissions rp ON rp.permission_id=p.id
 		 WHERE p.tenant_id=? AND rp.role_id IN (%s)`, a.prefix, a.prefix, placeholders), args...)
 	if err != nil {
-		return false, false, "", fmt.Errorf("authz mysql: permissions: %w", err)
+		return false, false, "", core.FieldSet{}, fmt.Errorf("authz mysql: permissions: %w", err)
 	}
 	defer rows.Close()
 	allowed, denied := false, false
 	version := ""
+	var allowedFields core.FieldSet
 	for rows.Next() {
 		var row permissionRow
-		if err := rows.Scan(&row.resourceType, &row.action, &row.effect, &row.condition, &row.version); err != nil {
-			return false, false, "", err
+		if err := rows.Scan(&row.resourceType, &row.action, &row.effect, &row.condition, &row.fields, &row.version); err != nil {
+			return false, false, "", core.FieldSet{}, err
 		}
 		version = fmt.Sprint(row.version)
 		if !match(row.resourceType, req.Resource.Type) || !match(row.action, req.Action) {
@@ -307,18 +319,24 @@ func (a *Authorizer) permissions(ctx context.Context, req core.AuthzRequest, rol
 		}
 		ok, err := conditionMatches(row.condition, req)
 		if err != nil {
-			return false, false, version, err
+			return false, false, version, core.FieldSet{}, err
 		}
 		if !ok {
 			continue
 		}
 		if strings.EqualFold(row.effect, "deny") {
 			denied = true
-		} else {
-			allowed = true
+			continue
 		}
+		allowed = true
+		fields, err := decodeFields(row.fields)
+		if err != nil {
+			return false, false, version, core.FieldSet{}, err
+		}
+		allowedFields.Read = appendUnique(allowedFields.Read, fields.Read...)
+		allowedFields.Write = appendUnique(allowedFields.Write, fields.Write...)
 	}
-	return allowed, denied, version, rows.Err()
+	return allowed, denied, version, allowedFields, rows.Err()
 }
 
 func (a *Authorizer) grants(ctx context.Context, req core.AuthzRequest, roles []int64) (bool, error) {
@@ -394,6 +412,36 @@ func conditionMatches(raw string, req core.AuthzRequest) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+func decodeFields(raw string) (core.FieldSet, error) {
+	if strings.TrimSpace(raw) == "" {
+		return core.FieldSet{}, nil
+	}
+	var value struct {
+		Read  []string `json:"read"`
+		Write []string `json:"write"`
+	}
+	if err := json.Unmarshal([]byte(raw), &value); err != nil {
+		return core.FieldSet{}, fmt.Errorf("%w: fields: %v", core.ErrPolicyInvalid, err)
+	}
+	return core.FieldSet{Read: value.Read, Write: value.Write}, nil
+}
+
+func appendUnique(items []string, values ...string) []string {
+	for _, value := range values {
+		found := false
+		for _, item := range items {
+			if item == value {
+				found = true
+				break
+			}
+		}
+		if !found {
+			items = append(items, value)
+		}
+	}
+	return items
 }
 
 func parseTime(value any) (time.Time, error) {
