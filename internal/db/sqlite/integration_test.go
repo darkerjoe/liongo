@@ -1,0 +1,62 @@
+package sqlite
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/darkerjoe/liongo/orm"
+)
+
+type sqliteTask struct {
+	orm.Model
+	Title string `db:"title"`
+}
+
+func TestSQLiteCRUDAndORM(t *testing.T) {
+	dsn := filepath.Join(t.TempDir(), "liongo.db")
+	database, err := New(map[string]any{"dsn": dsn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if _, err := database.DB().Exec(`CREATE TABLE app_tasks (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		title TEXT NOT NULL DEFAULT '',
+		created_at DATETIME NULL,
+		updated_at DATETIME NULL
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	result, err := database.Table("app_tasks").Insert(map[string]any{"title": "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil || id == 0 {
+		t.Fatalf("id=%d err=%v", id, err)
+	}
+	row, err := database.Table("app_tasks").Field("id,title").Where(map[string]any{"id": id}).Find()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotID int64
+	var title string
+	if err := row.Scan(&gotID, &title); err != nil {
+		t.Fatal(err)
+	}
+	if gotID != id || title != "hello" {
+		t.Fatalf("id=%d title=%q", gotID, title)
+	}
+
+	repository, err := orm.New[sqliteTask](database, "app_tasks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := &sqliteTask{Title: "orm"}
+	if err := repository.Create(nil, task); err != nil {
+		t.Fatal(err)
+	}
+	if task.Id == 0 {
+		t.Fatal("orm id was not written back")
+	}
+}
