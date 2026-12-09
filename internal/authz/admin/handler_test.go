@@ -22,6 +22,20 @@ func (s *fakeStore) CreateRole(ctx context.Context, tenantID, code, name string)
 func (s *fakeStore) ListRoles(ctx context.Context, tenantID string) ([]Role, error) {
 	return s.roles, nil
 }
+func (s *fakeStore) UpdateRole(ctx context.Context, tenantID, code, name string) error {
+	for i := range s.roles {
+		if s.roles[i].TenantID == tenantID && s.roles[i].Code == code {
+			s.roles[i].Name = name
+		}
+	}
+	return nil
+}
+func (s *fakeStore) DeleteRole(ctx context.Context, tenantID, code string) error {
+	return nil
+}
+func (s *fakeStore) ListAudit(ctx context.Context, tenantID string, limit int) ([]AuditRecord, error) {
+	return nil, nil
+}
 func (s *fakeStore) CreatePermission(ctx context.Context, permission Permission) (int64, error) {
 	s.permissions = append(s.permissions, permission)
 	return int64(len(s.permissions)), nil

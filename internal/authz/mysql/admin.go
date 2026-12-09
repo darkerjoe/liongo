@@ -37,6 +37,40 @@ func (a *Authorizer) ListRoles(ctx context.Context, tenantID string) ([]admin.Ro
 	return result, rows.Err()
 }
 
+func (a *Authorizer) UpdateRole(ctx context.Context, tenantID, code, name string) error {
+	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+		`UPDATE %sroles SET name=? WHERE tenant_id=? AND code=?`, a.prefix), name, tenantID, code)
+	return err
+}
+
+func (a *Authorizer) DeleteRole(ctx context.Context, tenantID, code string) error {
+	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+		`DELETE FROM %sroles WHERE tenant_id=? AND code=?`, a.prefix), tenantID, code)
+	return err
+}
+
+func (a *Authorizer) ListAudit(ctx context.Context, tenantID string, limit int) ([]admin.AuditRecord, error) {
+	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+		`SELECT id,decision_id,tenant_id,subject_id,resource_type,resource_id,action,allow_flag,reason,policy_version,
+		DATE_FORMAT(created_at, '%%Y-%%m-%%dT%%H:%%i:%%sZ')
+		FROM %saudit_log WHERE tenant_id=? ORDER BY id DESC LIMIT ?`, a.prefix), tenantID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []admin.AuditRecord
+	for rows.Next() {
+		var item admin.AuditRecord
+		if err := rows.Scan(&item.ID, &item.DecisionID, &item.TenantID, &item.SubjectID,
+			&item.ResourceType, &item.ResourceID, &item.Action, &item.Allow,
+			&item.Reason, &item.PolicyVersion, &item.CreatedAt); err != nil {
+			return nil, err
+		}
+		result = append(result, item)
+	}
+	return result, rows.Err()
+}
+
 func (a *Authorizer) CreatePermission(ctx context.Context, permission admin.Permission) (int64, error) {
 	if permission.Effect == "" {
 		permission.Effect = "allow"
