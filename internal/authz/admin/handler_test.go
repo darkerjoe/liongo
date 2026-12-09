@@ -62,6 +62,15 @@ func (s *fakeStore) CreateAssignment(ctx context.Context, assignment Assignment)
 func (s *fakeStore) ListAssignments(ctx context.Context, tenantID string) ([]Assignment, error) {
 	return nil, nil
 }
+func (s *fakeStore) CreateInheritance(ctx context.Context, tenantID string, parentRoleID, childRoleID int64) error {
+	return nil
+}
+func (s *fakeStore) DeleteInheritance(ctx context.Context, tenantID string, parentRoleID, childRoleID int64) error {
+	return nil
+}
+func (s *fakeStore) ListInheritance(ctx context.Context, tenantID string) ([]Inheritance, error) {
+	return nil, nil
+}
 
 func TestAdminHandler(t *testing.T) {
 	store := &fakeStore{}

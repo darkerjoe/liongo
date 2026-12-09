@@ -1,0 +1,34 @@
+{
+  "title": "Liongo Authz",
+  "uid": "liongo-authz",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Decisions / sec",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [{"expr": "sum(rate(liongo_authz_decisions_total[5m])) by (allow)", "legendFormat": "{{allow}}", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "P95 Decision Latency",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [{"expr": "histogram_quantile(0.95, sum(rate(liongo_authz_duration_seconds_bucket[5m])) by (le))", "legendFormat": "P95", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Authz Errors / sec",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "targets": [{"expr": "sum(rate(liongo_authz_errors_total[5m]))", "legendFormat": "errors", "refId": "A"}]
+    },
+    {
+      "type": "timeseries",
+      "title": "Deny Ratio",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "targets": [{"expr": "sum(rate(liongo_authz_decisions_total{allow=\"false\"}[5m])) / clamp_min(sum(rate(liongo_authz_decisions_total[5m])), 0.001)", "legendFormat": "deny ratio", "refId": "A"}]
+    }
+  ]
+}

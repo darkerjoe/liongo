@@ -159,6 +159,56 @@ func (a *Authorizer) ListAssignments(ctx context.Context, tenantID string) ([]ad
 	return result, rows.Err()
 }
 
+func (a *Authorizer) CreateInheritance(ctx context.Context, tenantID string, parentRoleID, childRoleID int64) error {
+	if parentRoleID == childRoleID {
+		return fmt.Errorf("authz mysql: role cannot inherit itself")
+	}
+	result, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+		`INSERT IGNORE INTO %srole_inheritance (parent_role_id,child_role_id)
+		SELECT p.id,c.id FROM %sroles p JOIN %sroles c ON c.tenant_id=p.tenant_id
+		WHERE p.tenant_id=? AND p.id=? AND c.id=?`, a.prefix, a.prefix, a.prefix),
+		tenantID, parentRoleID, childRoleID)
+	if err != nil {
+		return err
+	}
+	affected, _ := result.RowsAffected()
+	if affected == 0 {
+		return fmt.Errorf("authz mysql: inheritance parent/child not found in tenant")
+	}
+	return nil
+}
+
+func (a *Authorizer) DeleteInheritance(ctx context.Context, tenantID string, parentRoleID, childRoleID int64) error {
+	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+		`DELETE ri FROM %srole_inheritance ri
+		JOIN %sroles p ON p.id=ri.parent_role_id
+		JOIN %sroles c ON c.id=ri.child_role_id
+		WHERE p.tenant_id=? AND c.tenant_id=? AND ri.parent_role_id=? AND ri.child_role_id=?`,
+		a.prefix, a.prefix, a.prefix), tenantID, tenantID, parentRoleID, childRoleID)
+	return err
+}
+
+func (a *Authorizer) ListInheritance(ctx context.Context, tenantID string) ([]admin.Inheritance, error) {
+	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+		`SELECT ri.parent_role_id,ri.child_role_id FROM %srole_inheritance ri
+		JOIN %sroles p ON p.id=ri.parent_role_id
+		JOIN %sroles c ON c.id=ri.child_role_id
+		WHERE p.tenant_id=? AND c.tenant_id=?`, a.prefix, a.prefix, a.prefix), tenantID, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []admin.Inheritance
+	for rows.Next() {
+		var item admin.Inheritance
+		if err := rows.Scan(&item.ParentRoleID, &item.ChildRoleID); err != nil {
+			return nil, err
+		}
+		result = append(result, item)
+	}
+	return result, rows.Err()
+}
+
 func (a *Authorizer) ListGrants(ctx context.Context, tenantID string) ([]admin.GrantRecord, error) {
 	grants, err := a.List(ctx, tenantID)
 	if err != nil {

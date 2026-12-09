@@ -49,6 +49,7 @@ handler := httpapi.New(httpapi.Options{
 ```text
 GET /tasks/:id
 GET /admin/authz/roles
+GET /admin/authz/inheritance?tenant_id=t1
 ```
 
 `Principal` 必须来自 Session/身份层；示例中的 `X-Tenant-ID` 只是已授权租户集合内的选择器。

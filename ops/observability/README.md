@@ -42,6 +42,7 @@ go http.ListenAndServe("127.0.0.1:9090", mux)
 - `liongo-filesystem.json`
 - `liongo-cache.json`
 - `liongo-outbox.json`
+- `liongo-authz.json`
 
 Grafana provisioning 会自动加载。
 

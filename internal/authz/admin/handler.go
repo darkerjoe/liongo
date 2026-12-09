@@ -45,6 +45,12 @@ type AuditRecord struct {
 }
 
 // GrantRecord 是资源授权记录。
+// Inheritance 是角色继承关系。
+type Inheritance struct {
+	ParentRoleID int64 `json:"parent_role_id"`
+	ChildRoleID  int64 `json:"child_role_id"`
+}
+
 // Assignment 是主体与角色的绑定。
 type Assignment struct {
 	TenantID    string `json:"tenant_id"`
@@ -77,6 +83,9 @@ type Store interface {
 	ListGrants(ctx context.Context, tenantID string) ([]GrantRecord, error)
 	CreateAssignment(ctx context.Context, assignment Assignment) error
 	ListAssignments(ctx context.Context, tenantID string) ([]Assignment, error)
+	CreateInheritance(ctx context.Context, tenantID string, parentRoleID, childRoleID int64) error
+	DeleteInheritance(ctx context.Context, tenantID string, parentRoleID, childRoleID int64) error
+	ListInheritance(ctx context.Context, tenantID string) ([]Inheritance, error)
 }
 
 // Handler 提供权限管理 API；调用方必须先做 PlatformAdmin/TenantAdmin 授权。
@@ -105,6 +114,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.assignments(w, r)
 	case path == "/audit" || strings.HasSuffix(path, "/audit"):
 		h.audit(w, r)
+	case path == "/inheritance" || strings.HasSuffix(path, "/inheritance"):
+		h.inheritance(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -179,6 +190,65 @@ func (h *Handler) roles(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	default:
 		w.Header().Set("Allow", "GET, POST, PUT, DELETE")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
+
+func (h *Handler) inheritance(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		tenantID, err := tenantFromQuery(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		items, err := h.store.ListInheritance(r.Context(), tenantID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, items)
+	case http.MethodPost:
+		var input struct {
+			TenantID     string `json:"tenant_id"`
+			ParentRoleID int64  `json:"parent_role_id"`
+			ChildRoleID  int64  `json:"child_role_id"`
+		}
+		if !decode(w, r, &input) {
+			return
+		}
+		if input.TenantID == "" || input.ParentRoleID <= 0 || input.ChildRoleID <= 0 {
+			http.Error(w, "tenant_id, parent_role_id and child_role_id are required", http.StatusBadRequest)
+			return
+		}
+		if err := h.store.CreateInheritance(r.Context(), input.TenantID, input.ParentRoleID, input.ChildRoleID); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"ok": true})
+	case http.MethodDelete:
+		tenantID, err := tenantFromQuery(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		parent, err := strconv.ParseInt(r.URL.Query().Get("parent_role_id"), 10, 64)
+		if err != nil || parent <= 0 {
+			http.Error(w, "parent_role_id is required", http.StatusBadRequest)
+			return
+		}
+		child, err := strconv.ParseInt(r.URL.Query().Get("child_role_id"), 10, 64)
+		if err != nil || child <= 0 {
+			http.Error(w, "child_role_id is required", http.StatusBadRequest)
+			return
+		}
+		if err := h.store.DeleteInheritance(r.Context(), tenantID, parent, child); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	default:
+		w.Header().Set("Allow", "GET, POST, DELETE")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
 }
