@@ -57,6 +57,13 @@ func (m *Mysql) conn() execer {
 	return m.Db
 }
 
+func (m *Mysql) prepareQuery() (string, error) {
+	if m.builder == nil {
+		return "", errors.New("db: table is not selected")
+	}
+	return dbkit.Rebind(strings.Join(m.builder.GetPreStmt(), " "), m.dialect)
+}
+
 // 架构函数
 // 支持两种配置方式:
 //  1. argus = {"optpath": "conf/db.json"}  从 JSON 文件加载
@@ -233,7 +240,10 @@ func (m *Mysql) Find() (*sql.Row, error) {
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
 	}
-	query := strings.Join(m.builder.GetPreStmt(), " ")
+	query, bindErr := m.prepareQuery()
+	if bindErr != nil {
+		return nil, bindErr
+	}
 	args := m.builder.GetPreArgs()
 	if m.Ctx != nil {
 		return m.conn().QueryRowContext(m.Ctx, query, args...), nil
@@ -247,11 +257,14 @@ func (m *Mysql) Select() (*sql.Rows, error) {
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
 	}
-	query := strings.Join(m.builder.GetPreStmt(), " ")
+	query, bindErr := m.prepareQuery()
+	if bindErr != nil {
+		return nil, bindErr
+	}
 	if m.Ctx != nil {
 		return m.conn().QueryContext(m.Ctx, query, m.builder.GetPreArgs()...)
 	}
-	return m.conn().Query(strings.Join(m.builder.GetPreStmt(), " "), m.builder.GetPreArgs()...)
+	return m.conn().Query(query, m.builder.GetPreArgs()...)
 }
 
 // Insert 新增
@@ -260,7 +273,10 @@ func (m *Mysql) Insert(data map[string]any) (sql.Result, error) {
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
 	}
-	query := strings.Join(m.builder.GetPreStmt(), " ")
+	query, bindErr := m.prepareQuery()
+	if bindErr != nil {
+		return nil, bindErr
+	}
 	if m.Ctx != nil {
 		return m.conn().ExecContext(m.Ctx, query, m.builder.GetPreArgs()...)
 	}
@@ -273,7 +289,10 @@ func (m *Mysql) Inserts(data []map[string]any) (ids []int64, err error) {
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
 	}
-	query := strings.Join(m.builder.GetPreStmt(), " ")
+	query, err := m.prepareQuery()
+	if err != nil {
+		return nil, err
+	}
 	// 执行预处理
 	var stmt *sql.Stmt
 	if m.Ctx != nil {
@@ -312,7 +331,10 @@ func (m *Mysql) Update(data map[string]any) (sql.Result, error) {
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
 	}
-	query := strings.Join(m.builder.GetPreStmt(), " ")
+	query, bindErr := m.prepareQuery()
+	if bindErr != nil {
+		return nil, bindErr
+	}
 	if m.Ctx != nil {
 		return m.conn().ExecContext(m.Ctx, query, m.builder.GetPreArgs()...)
 	}
@@ -325,7 +347,10 @@ func (m *Mysql) Delete(id []int) (sql.Result, error) {
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
 	}
-	query := strings.Join(m.builder.GetPreStmt(), " ")
+	query, bindErr := m.prepareQuery()
+	if bindErr != nil {
+		return nil, bindErr
+	}
 	if m.Ctx != nil {
 		return m.conn().ExecContext(m.Ctx, query, m.builder.GetPreArgs()...)
 	}
@@ -389,7 +414,10 @@ func (m *Mysql) Inc(column string, sep int) (sql.Result, error) {
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
 	}
-	query := strings.Join(m.builder.GetPreStmt(), " ")
+	query, bindErr := m.prepareQuery()
+	if bindErr != nil {
+		return nil, bindErr
+	}
 	if m.Ctx != nil {
 		return m.conn().ExecContext(m.Ctx, query, m.builder.GetPreArgs()...)
 	}
@@ -402,7 +430,10 @@ func (m *Mysql) Dec(column string, sep int) (sql.Result, error) {
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
 	}
-	query := strings.Join(m.builder.GetPreStmt(), " ")
+	query, bindErr := m.prepareQuery()
+	if bindErr != nil {
+		return nil, bindErr
+	}
 	if m.Ctx != nil {
 		return m.conn().ExecContext(m.Ctx, query, m.builder.GetPreArgs()...)
 	}
@@ -468,7 +499,10 @@ func (m *Mysql) Count() (int64, error) {
 	if len(m.builder.GetErr()) != 0 {
 		return 0, fmt.Errorf("%v", m.builder.GetErr())
 	}
-	query := strings.Join(m.builder.GetPreStmt(), " ")
+	query, bindErr := m.prepareQuery()
+	if bindErr != nil {
+		return 0, bindErr
+	}
 	args := m.builder.GetPreArgs()
 	var row *sql.Row
 	if m.Ctx != nil {
