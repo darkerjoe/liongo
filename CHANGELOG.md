@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.11.0 (unreleased)
+
+### Added
+
+- 公开 `dbkit` 方言 SDK：MySQL / PostgreSQL / SQLite / SQL Server；
+- 占位符 rebind、标识符引用、能力矩阵。
+
 ## v0.10.1 (2026-12-10)
 
 ### Added
