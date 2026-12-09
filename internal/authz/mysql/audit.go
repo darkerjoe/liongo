@@ -40,9 +40,13 @@ var (
 )
 
 func (s *AuditSink) bind(query string) string {
-	if s.dialect == "postgres" {
-		rebound, err := dbkit.Rebind(query, dbkit.PostgresDialect{})
-		if err == nil {
+	switch s.dialect {
+	case "postgres":
+		if rebound, err := dbkit.Rebind(query, dbkit.PostgresDialect{}); err == nil {
+			return rebound
+		}
+	case "sqlserver":
+		if rebound, err := dbkit.Rebind(query, dbkit.SQLServerDialect{}); err == nil {
 			return rebound
 		}
 	}

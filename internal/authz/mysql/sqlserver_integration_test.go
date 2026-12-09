@@ -47,7 +47,7 @@ func TestSQLServerAuthorizer(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := database.DB().ExecContext(ctx, fmt.Sprintf(
-		"INSERT INTO %srole_permissions (role_id,permission_id) VALUES (?,?)", prefix), roleID, permissionID); err != nil {
+		"INSERT INTO %srole_permissions (role_id,permission_id) VALUES (@p1,@p2)", prefix), roleID, permissionID); err != nil {
 		t.Fatal(err)
 	}
 	if err := auth.CreateAssignment(ctx, admin.Assignment{

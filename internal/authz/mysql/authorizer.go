@@ -91,9 +91,13 @@ func newAuthorizer(raw map[string]any, dialect string) (core.Authorizer, error) 
 }
 
 func (a *Authorizer) bind(query string) string {
-	if a.dialect == "postgres" {
-		rebound, err := dbkit.Rebind(query, dbkit.PostgresDialect{})
-		if err == nil {
+	switch a.dialect {
+	case "postgres":
+		if rebound, err := dbkit.Rebind(query, dbkit.PostgresDialect{}); err == nil {
+			return rebound
+		}
+	case "sqlserver":
+		if rebound, err := dbkit.Rebind(query, dbkit.SQLServerDialect{}); err == nil {
 			return rebound
 		}
 	}
@@ -659,16 +663,23 @@ func (a *Authorizer) permissions(ctx context.Context, req core.AuthzRequest, rol
 func (a *Authorizer) grants(ctx context.Context, req core.AuthzRequest, roles []int64) (bool, error) {
 	args := []any{req.Subject.TenantID, req.Resource.Type, req.Resource.ID, req.Action,
 		req.Subject.Type, req.Subject.ID}
-	query := fmt.Sprintf(`SELECT 1 FROM %sresource_grants
+	selectClause := "SELECT 1"
+	if a.dialect == "sqlserver" {
+		selectClause = "SELECT TOP 1 1"
+	}
+	query := fmt.Sprintf(`%s FROM %sresource_grants
 		WHERE tenant_id=? AND resource_type=? AND resource_id IN (?, '*') AND action IN (?, '*')
-		AND ((subject_type=? AND subject_id=?)`, a.prefix)
+		AND ((subject_type=? AND subject_id=?)`, selectClause, a.prefix)
 	if len(roles) > 0 {
 		query += " OR (subject_type='role' AND subject_id IN (" + strings.TrimSuffix(strings.Repeat("?,", len(roles)), ",") + "))"
 		for _, id := range roles {
 			args = append(args, fmt.Sprint(id))
 		}
 	}
-	query += ") LIMIT 1"
+	query += ")"
+	if a.dialect != "sqlserver" {
+		query += " LIMIT 1"
+	}
 	var one int
 	err := a.queryRowContext(ctx, query, args...).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {

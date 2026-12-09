@@ -88,10 +88,14 @@ func (a *Authorizer) ListAudit(ctx context.Context, tenantID string, limit int) 
 	if a.dialect == "sqlserver" {
 		dateExpr = `CONVERT(VARCHAR(19), created_at, 126) + 'Z'`
 	}
+	limitClause := "LIMIT ?"
+	if a.dialect == "sqlserver" {
+		limitClause = "OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY"
+	}
 	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT id,decision_id,tenant_id,subject_id,resource_type,resource_id,action,allow_flag,reason,policy_version,
 		`+dateExpr+`
-		FROM %saudit_log WHERE tenant_id=? ORDER BY id DESC LIMIT ?`, a.prefix), tenantID, limit)
+		FROM %saudit_log WHERE tenant_id=? ORDER BY id DESC `+limitClause, a.prefix), tenantID, limit)
 	if err != nil {
 		return nil, err
 	}

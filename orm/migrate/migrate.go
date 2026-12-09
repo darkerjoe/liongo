@@ -364,7 +364,7 @@ func (r *Runner) acquireSQLServer(ctx context.Context) (func(), error) {
 	}
 	var result int
 	query := `DECLARE @result INT;
-		EXEC @result = sp_getapplock @Resource=?, @LockMode='Exclusive', @LockOwner='Session', @LockTimeout=?;
+		EXEC @result = sp_getapplock @Resource=@p1, @LockMode='Exclusive', @LockOwner='Session', @LockTimeout=@p2;
 		SELECT @result`
 	if err := r.db.QueryRowContext(contextOrBackground(ctx), query, r.lockName, timeout).Scan(&result); err != nil {
 		return nil, fmt.Errorf("migrate: acquire lock: %w", err)
@@ -374,7 +374,7 @@ func (r *Runner) acquireSQLServer(ctx context.Context) (func(), error) {
 	}
 	return func() {
 		_, _ = r.db.ExecContext(context.Background(),
-			`EXEC sp_releaseapplock @Resource=?, @LockOwner='Session'`, r.lockName)
+			`EXEC sp_releaseapplock @Resource=@p1, @LockOwner='Session'`, r.lockName)
 	}, nil
 }
 
