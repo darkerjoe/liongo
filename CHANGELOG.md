@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.10.1 (2026-12-10)
+
+### Added
+
+- 角色继承管理 API；
+- Authz Grafana 面板；
+- 权限更新/删除 API；
+- 审计保留 `PruneAudit`；
+- TenantAdmin/PlatformAdmin 鉴权示例；
+- Casbin/OpenFGA/SpiceDB 扩展路线图。
+
 ## v0.10.0 (2026-12-09)
 
 ### Added
