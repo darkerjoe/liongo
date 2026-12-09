@@ -8,7 +8,7 @@ import (
 	"github.com/darkerjoe/liongo/core"
 )
 
-// 这些编译期赋值用于冻结 v0.7.x 的关键 public API 签名。
+// 这些编译期赋值用于冻结 v0.8.x 的关键 public API 签名。
 var (
 	_ func(liongo.Options) (*liongo.App, error)                                                = liongo.New
 	_ func(string, map[string]any) (core.FileSystem, error)                                    = liongo.NewFileSystem
@@ -17,4 +17,10 @@ var (
 	_ func(core.FileSystem, liongo.HTTPUploadOptions) http.Handler                             = liongo.UploadHandler
 	_ func(core.FileSystem, *multipart.FileHeader, core.UploadOptions) (*core.FileInfo, error) = liongo.SaveUpload
 	_ func(core.FileSystem) (liongo.UploadManager, error)                                      = liongo.NewUploadManager
+	_ func(string, core.FileSystem) core.MetricsCollector                                      = liongo.NewFileSystemCollector
+	_ func(string, core.Cache) core.MetricsCollector                                           = liongo.NewCacheCollector
+	_ func() *liongo.MetricsRegistry                                                           = liongo.NewMetricsRegistry
+	_ func(string, map[string]any) (core.Cache, error)                                         = liongo.NewCache
+	_ func(string, map[string]any) (core.Db, error)                                            = liongo.NewDb
+	_ func(string) (*core.Config, error)                                                       = liongo.LoadConfig
 )
