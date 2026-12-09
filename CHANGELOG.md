@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.12.0 (unreleased)
+
+### Tests
+
+- 新增四库 CRUD/事务基准 `bench/db_bench_test.go`（SQL Server 需显式 DSN）。
+
 ## v0.11.1 (2026-12-10)
 
 ### Fixed
