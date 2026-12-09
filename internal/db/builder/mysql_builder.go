@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/dbkit"
 	"github.com/darkerjoe/liongo/internal/db/condition"
 	"github.com/darkerjoe/liongo/internal/db/internal"
 )
@@ -27,13 +28,22 @@ type MysqlBuilder struct {
 	Recorder  internal.Recorder  // SQL语句记录器
 	TableInfo internal.TableInfo // 真实的表名, 包含前缀的
 	limit     int                // LIMIT 条数, <=0 表示不限制
-	offset    int                // OFFSET 偏移
+	offset    int
+	dialect   dbkit.Dialect // OFFSET 偏移
 }
 
 // 架构函数
 func NewMysqlBuilder(tableInfo internal.TableInfo) core.DbBuilder {
+	return NewBuilder(tableInfo, dbkit.MySQLDialect{})
+}
+
+// NewBuilder 使用指定方言创建 SQL 构建器；为零值时默认 MySQL。
+func NewBuilder(tableInfo internal.TableInfo, dialect dbkit.Dialect) core.DbBuilder {
+	if dialect == nil {
+		dialect = dbkit.MySQLDialect{}
+	}
 	ins := &MysqlBuilder{
-		IsRender: false, TyRender: "", TableInfo: tableInfo,
+		IsRender: false, TyRender: "", TableInfo: tableInfo, dialect: dialect,
 	}
 
 	// 初始化查询字段
@@ -485,10 +495,11 @@ func (b *MysqlBuilder) Dec(column string, sep int) core.DbBuilder {
 	if sep <= 0 {
 		sep = 1
 	}
-	b.Recorder.Const.Condis = append(b.Recorder.Const.Condis, "SET `"+column+"` = `"+column+"` - ?")
+	quoted := b.dialect.Quote(column)
+	b.Recorder.Const.Condis = append(b.Recorder.Const.Condis, "SET "+quoted+" = "+quoted+" - ?")
 	b.Recorder.Const.Statem = append(
 		b.Recorder.Const.Statem,
-		"SET `"+column+"` = `"+column+"` - "+strconv.Itoa(sep),
+		"SET "+quoted+" = "+quoted+" - "+strconv.Itoa(sep),
 	)
 	b.Recorder.Const.Params = append(b.Recorder.Const.Params, sep)
 	// 3. 加入更新条件

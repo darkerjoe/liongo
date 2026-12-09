@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/dbkit"
 	"github.com/darkerjoe/liongo/internal/db/builder"
 	"github.com/darkerjoe/liongo/internal/db/internal"
 	"github.com/darkerjoe/liongo/internal/x/maps"
@@ -29,9 +30,10 @@ import (
 type Mysql struct {
 	internal.DriverParent
 	opts      *internal.MysqlOpts // 驱动配置信息
-	builder   core.DbBuilder      // SQL 构建器
-	TableInfo internal.TableInfo  // 库表信息
-	tx        *sql.Tx             // 非 nil 时表示当前处于事务中
+	builder   core.DbBuilder
+	dialect   dbkit.Dialect      // SQL 构建器
+	TableInfo internal.TableInfo // 库表信息
+	tx        *sql.Tx            // 非 nil 时表示当前处于事务中
 }
 
 // execer 统一数据库执行器: *sql.DB 或 *sql.Tx
@@ -59,7 +61,7 @@ func (m *Mysql) conn() execer {
 //  1. argus = {"optpath": "conf/db.json"}  从 JSON 文件加载
 //  2. argus = {"hostname":..., "database":..., ...}  直接传配置
 func NewMysql(argus map[string]any) (*Mysql, error) {
-	ins := &Mysql{opts: &internal.MysqlOpts{}}
+	ins := &Mysql{opts: &internal.MysqlOpts{}, dialect: dbkit.MySQLDialect{}}
 
 	// 1. 提取 optpath
 	optpath := ""
@@ -107,7 +109,7 @@ func NewMysqlWithConf(opts *internal.MysqlOpts) (core.Db, error) {
 	if opts == nil {
 		return nil, fmt.Errorf("db: options is nil")
 	}
-	ins := &Mysql{opts: opts}
+	ins := &Mysql{opts: opts, dialect: dbkit.MySQLDialect{}}
 	return ins.open()
 }
 
@@ -116,7 +118,7 @@ func NewMysqlWithFile(optpath string) (core.Db, error) {
 	if optpath == "" {
 		return nil, fmt.Errorf("db: optpath cannot be empty")
 	}
-	ins := &Mysql{opts: &internal.MysqlOpts{}}
+	ins := &Mysql{opts: &internal.MysqlOpts{}, dialect: dbkit.MySQLDialect{}}
 	if err := ins.LoadOpt(optpath, ins.opts); err != nil {
 		return nil, fmt.Errorf("db: load option %q: %w", optpath, err)
 	}
@@ -135,6 +137,7 @@ func (m *Mysql) Clone() core.Db {
 	return &Mysql{
 		DriverParent: internal.DriverParent{Db: m.Db, Ctx: m.Ctx},
 		opts:         m.opts,
+		dialect:      m.dialect,
 		tx:           m.tx,
 	}
 }
@@ -169,7 +172,7 @@ func (m *Mysql) loadTableInfo(name string) {
 	if len(m.TableInfo.Columns) == 0 {
 		panic(fmt.Errorf("db: table %q not found in database %q", name, m.opts.Database))
 	}
-	m.builder = builder.NewMysqlBuilder(m.TableInfo)
+	m.builder = builder.NewBuilder(m.TableInfo, m.dialect)
 }
 
 // Field 查询字段
@@ -413,7 +416,7 @@ func (m *Mysql) Transaction(fn func(tx core.Db) error) error {
 	child.Db = m.Db
 	child.Ctx = m.Ctx
 	if m.TableInfo.Name != "" {
-		child.builder = builder.NewMysqlBuilder(m.TableInfo)
+		child.builder = builder.NewBuilder(m.TableInfo, m.dialect)
 	}
 	if err := fn(child); err != nil {
 		return err
@@ -461,7 +464,7 @@ func (m *Mysql) Count() (int64, error) {
 // Reset 清空当前构建器的条件/数据/排序/错误
 func (m *Mysql) Reset() core.Db {
 	if m.builder != nil && m.TableInfo.Name != "" {
-		m.builder = builder.NewMysqlBuilder(m.TableInfo)
+		m.builder = builder.NewBuilder(m.TableInfo, m.dialect)
 	}
 	return m
 }

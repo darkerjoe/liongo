@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/dbkit"
 	"github.com/darkerjoe/liongo/internal/db/condition"
 	"github.com/darkerjoe/liongo/internal/db/internal"
 )
@@ -398,6 +399,15 @@ func TestInc(t *testing.T) {
 		}
 	}
 }
+func TestBuilderUsesDialectQuoting(t *testing.T) {
+	builder := NewBuilder(mockTableInfo, dbkit.PostgresDialect{})
+	builder.Where(map[string]any{"id": 1}).Dec("due_date", 1)
+	sql := strings.Join(builder.GetPreStmt(), " ")
+	if !strings.Contains(sql, `"due_date"`) {
+		t.Fatalf("postgres quoting missing: %s", sql)
+	}
+}
+
 func TestDec(t *testing.T) {
 	builder := NewMysqlBuilder(mockTableInfo)
 	builder.Field("id,uid,title")
