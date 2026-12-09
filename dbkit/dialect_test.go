@@ -59,6 +59,20 @@ func TestMetadataQueries(t *testing.T) {
 	}
 }
 
+func TestPaginationPlans(t *testing.T) {
+	plan, err := (MySQLDialect{}).Paginate(10, 20, false, false)
+	if err != nil || plan.Prepared != "LIMIT ? OFFSET ?" || len(plan.Args) != 2 {
+		t.Fatalf("mysql plan = %+v err=%v", plan, err)
+	}
+	if _, err := (SQLServerDialect{}).Paginate(10, 0, false, false); err == nil {
+		t.Fatal("sqlserver must require ORDER BY")
+	}
+	plan, err = (SQLServerDialect{}).Paginate(10, 20, true, false)
+	if err != nil || plan.Prepared != "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY" {
+		t.Fatalf("sqlserver plan = %+v err=%v", plan, err)
+	}
+}
+
 func TestCapabilities(t *testing.T) {
 	if !(PostgresDialect{}).Capabilities().Returning {
 		t.Fatal("postgres should support returning")

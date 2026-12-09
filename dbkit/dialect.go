@@ -26,6 +26,13 @@ type TableMetadata struct {
 	Columns    []MetadataColumn
 }
 
+// LimitPlan is the dialect-specific pagination clause.
+type LimitPlan struct {
+	Prepared string
+	Literal  string
+	Args     []any
+}
+
 // Capabilities describes optional SQL features supported by a dialect.
 type Capabilities struct {
 	Returning    bool
@@ -41,6 +48,7 @@ type Dialect interface {
 	Placeholder(index int) string
 	Quote(identifier string) string
 	MetadataQuery(schema, table string) (string, []any)
+	Paginate(limit, offset int, ordered, force bool) (LimitPlan, error)
 	Capabilities() Capabilities
 }
 
@@ -54,6 +62,10 @@ func (MySQLDialect) Quote(identifier string) string {
 }
 func (MySQLDialect) Capabilities() Capabilities {
 	return Capabilities{Returning: false, Upsert: true, LimitOffset: true, DeleteLimit: true, AdvisoryLock: true}
+}
+
+func (MySQLDialect) Paginate(limit, offset int, ordered, force bool) (LimitPlan, error) {
+	return standardLimit(limit, offset, force), nil
 }
 
 func (MySQLDialect) MetadataQuery(schema, table string) (string, []any) {
@@ -90,6 +102,10 @@ func (PostgresDialect) Quote(identifier string) string {
 }
 func (PostgresDialect) Capabilities() Capabilities {
 	return Capabilities{Returning: true, Upsert: true, LimitOffset: true, DeleteLimit: false, AdvisoryLock: true}
+}
+
+func (PostgresDialect) Paginate(limit, offset int, ordered, force bool) (LimitPlan, error) {
+	return standardLimit(limit, offset, force), nil
 }
 
 func (PostgresDialect) MetadataQuery(schema, table string) (string, []any) {
@@ -136,6 +152,10 @@ func (SQLiteDialect) Capabilities() Capabilities {
 	return Capabilities{Returning: true, Upsert: true, LimitOffset: true, DeleteLimit: false, AdvisoryLock: false}
 }
 
+func (SQLiteDialect) Paginate(limit, offset int, ordered, force bool) (LimitPlan, error) {
+	return standardLimit(limit, offset, force), nil
+}
+
 func (SQLiteDialect) MetadataQuery(schema, table string) (string, []any) {
 	const query = `
 SELECT
@@ -166,6 +186,26 @@ func (SQLServerDialect) Quote(identifier string) string {
 }
 func (SQLServerDialect) Capabilities() Capabilities {
 	return Capabilities{Returning: true, Upsert: true, LimitOffset: true, DeleteLimit: false, AdvisoryLock: true}
+}
+
+func (SQLServerDialect) Paginate(limit, offset int, ordered, force bool) (LimitPlan, error) {
+	if limit <= 0 && !force {
+		return LimitPlan{}, nil
+	}
+	if !ordered {
+		return LimitPlan{}, fmt.Errorf("dbkit: sqlserver pagination requires ORDER BY")
+	}
+	if limit <= 0 {
+		limit = 1
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	return LimitPlan{
+		Prepared: "OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+		Literal:  fmt.Sprintf("OFFSET %d ROWS FETCH NEXT %d ROWS ONLY", offset, limit),
+		Args:     []any{offset, limit},
+	}, nil
 }
 
 func (SQLServerDialect) MetadataQuery(schema, table string) (string, []any) {
@@ -199,6 +239,27 @@ LEFT JOIN (
 WHERE c.TABLE_SCHEMA = @p1 AND c.TABLE_NAME = @p2
 ORDER BY c.ORDINAL_POSITION`
 	return query, []any{schema, table}
+}
+
+func standardLimit(limit, offset int, force bool) LimitPlan {
+	if limit > 0 {
+		if offset > 0 {
+			return LimitPlan{
+				Prepared: "LIMIT ? OFFSET ?",
+				Literal:  fmt.Sprintf("LIMIT %d OFFSET %d", limit, offset),
+				Args:     []any{limit, offset},
+			}
+		}
+		return LimitPlan{
+			Prepared: "LIMIT ?",
+			Literal:  fmt.Sprintf("LIMIT %d", limit),
+			Args:     []any{limit},
+		}
+	}
+	if force {
+		return LimitPlan{Prepared: "LIMIT 1", Literal: "LIMIT 1"}
+	}
+	return LimitPlan{}
 }
 
 // Rebind converts '?' placeholders to dialect placeholders.

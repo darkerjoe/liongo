@@ -529,25 +529,17 @@ func (b *MysqlBuilder) Count() core.DbBuilder {
 // appendLimit 追加 LIMIT/OFFSET
 // force 为 true 且无显式 limit 时追加 LIMIT 1(Find 语义)
 func (b *MysqlBuilder) appendLimit(force bool) {
-	if b.limit > 0 {
-		if b.offset > 0 {
-			b.Recorder.Const.Condis = append(b.Recorder.Const.Condis, "LIMIT ? OFFSET ?")
-			b.Recorder.Const.Params = append(b.Recorder.Const.Params, b.limit, b.offset)
-			b.Recorder.Const.Statem = append(
-				b.Recorder.Const.Statem,
-				fmt.Sprintf("LIMIT %d OFFSET %d", b.limit, b.offset),
-			)
-			return
-		}
-		b.Recorder.Const.Condis = append(b.Recorder.Const.Condis, "LIMIT ?")
-		b.Recorder.Const.Params = append(b.Recorder.Const.Params, b.limit)
-		b.Recorder.Const.Statem = append(b.Recorder.Const.Statem, fmt.Sprintf("LIMIT %d", b.limit))
+	plan, err := b.dialect.Paginate(b.limit, b.offset, b.Recorder.Order != "", force)
+	if err != nil {
+		b.Recorder.Error = append(b.Recorder.Error, err)
 		return
 	}
-	if force {
-		b.Recorder.Const.Condis = append(b.Recorder.Const.Condis, "LIMIT 1")
-		b.Recorder.Const.Statem = append(b.Recorder.Const.Statem, "LIMIT 1")
+	if plan.Prepared == "" && plan.Literal == "" {
+		return
 	}
+	b.Recorder.Const.Condis = append(b.Recorder.Const.Condis, plan.Prepared)
+	b.Recorder.Const.Params = append(b.Recorder.Const.Params, plan.Args...)
+	b.Recorder.Const.Statem = append(b.Recorder.Const.Statem, plan.Literal)
 }
 
 // Delete 删除

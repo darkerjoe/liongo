@@ -10,7 +10,8 @@
 - 元数据查询改为方言契约，MySQL/PostgreSQL/SQLite/SQL Server 查询已定义；
 - 通用 `database/sql` 构造器 `NewSQL` 与驱动名/方言继承；
 - 所有执行路径接入 `dbkit.Rebind`，支持 `$n` / `@pN` 占位符；
-- `Insert` 返回 ID 策略：MySQL `LastInsertId`、PG/SQLite `RETURNING`、SQL Server `OUTPUT INSERTED`。
+- `Insert` 返回 ID 策略：MySQL `LastInsertId`、PG/SQLite `RETURNING`、SQL Server `OUTPUT INSERTED`；
+- 分页方言化：SQL Server `OFFSET/FETCH` 强制 `ORDER BY`。
 
 ## v0.10.1 (2026-12-10)
 
