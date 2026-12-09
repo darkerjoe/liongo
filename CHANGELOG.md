@@ -7,7 +7,8 @@
 - `core.Authorizer` / `PolicyAdmin` / `ResourceLister` / `AuditSink` 契约；
 - `internal/authz/mysql` 原生 RBAC + 资源 ACL 骨架；
 - `internal/authz/tenant` 统一租户解析；
-- `liongo.NewAuthorizer` / `liongo.NewTenantResolver` 门面。
+- `liongo.NewAuthorizer` / `liongo.NewTenantResolver` 门面；
+- Session Principal 加载、HTTP 授权中间件、AccessScope/FieldSet 上下文与过滤助手。
 
 ## v0.9.0 (2026-12-09)
 

@@ -19,7 +19,11 @@ import (
 	"net/http"
 
 	"github.com/darkerjoe/liongo/core"
+	authzfield "github.com/darkerjoe/liongo/internal/authz/field"
+	authzmiddleware "github.com/darkerjoe/liongo/internal/authz/middleware"
 	_ "github.com/darkerjoe/liongo/internal/authz/mysql"
+	authzscope "github.com/darkerjoe/liongo/internal/authz/scope"
+	authzsess "github.com/darkerjoe/liongo/internal/authz/session"
 	authztenant "github.com/darkerjoe/liongo/internal/authz/tenant"
 	cfgpkg "github.com/darkerjoe/liongo/internal/config"
 	"github.com/darkerjoe/liongo/internal/db"
@@ -64,6 +68,56 @@ func NewAuthorizer(name string, config map[string]any) (core.Authorizer, error) 
 // NewTenantResolver 创建租户解析器；allowDomain 表示允许服务端域名映射作为默认租户。
 func NewTenantResolver(allowDomain bool) *TenantResolver {
 	return &TenantResolver{AllowDomain: allowDomain}
+}
+
+// AuthzSessionConfig Session Principal 字段名。
+type AuthzSessionConfig = authzsess.Config
+
+// LoadPrincipal 从服务端 Session 读取 Principal。
+func LoadPrincipal(session core.Session, config AuthzSessionConfig) (core.Principal, error) {
+	return authzsess.Load(session, config)
+}
+
+// AuthzMiddlewareOptions 授权中间件配置。
+type AuthzMiddlewareOptions = authzmiddleware.Options
+
+// AuthzMiddleware 包装 HTTP handler；失败关闭。
+func AuthzMiddleware(opts AuthzMiddlewareOptions, next http.Handler) http.Handler {
+	return authzmiddleware.Handler(opts, next)
+}
+
+// ScopeFromContext 读取行级 scope；缺失/拒绝返回错误。
+func ScopeFromContext(ctx context.Context) (core.AccessScope, error) {
+	return authzscope.FromContext(ctx)
+}
+
+// AccessWhere 把 scope 合并到查询条件。
+func AccessWhere(scope core.AccessScope, where map[string]any) (map[string]any, error) {
+	return authzscope.ApplyWhere(scope, where)
+}
+
+// FieldsFromContext 读取字段级权限；缺失/拒绝返回错误。
+func FieldsFromContext(ctx context.Context) (core.FieldSet, error) {
+	return authzfield.FromContext(ctx)
+}
+
+// FieldReadAllowed / FieldWriteAllowed 字段白名单判断。
+func FieldReadAllowed(fields core.FieldSet, name string) bool {
+	return authzfield.ReadAllowed(fields, name)
+}
+
+func FieldWriteAllowed(fields core.FieldSet, name string) bool {
+	return authzfield.WriteAllowed(fields, name)
+}
+
+// FilterFields 只保留允许读取的 key。
+func FilterFields(fields core.FieldSet, values map[string]any) map[string]any {
+	return authzfield.FilterMap(fields, values)
+}
+
+// RequireFieldWrite 校验待写字段全部允许。
+func RequireFieldWrite(fields core.FieldSet, names []string) error {
+	return authzfield.RequireWrite(fields, names)
 }
 
 // 权限门面类型。
