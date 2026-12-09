@@ -12,11 +12,13 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/dbkit"
 	"github.com/google/uuid"
 )
 
 func init() {
 	core.RegisterAuthorizer("mysql", New)
+	core.RegisterAuthorizer("postgres", NewPostgres)
 }
 
 var (
@@ -34,13 +36,23 @@ type Authorizer struct {
 	prefix  string
 	audit   core.AuditSink
 	metrics core.Metrics
+	dialect string
 }
 
 // New 创建原生 MySQL 权限驱动；db 通过 config["__db"] 注入。
 func New(raw map[string]any) (core.Authorizer, error) {
+	return newAuthorizer(raw, "mysql")
+}
+
+// NewPostgres 创建 PostgreSQL 方言授权驱动。
+func NewPostgres(raw map[string]any) (core.Authorizer, error) {
+	return newAuthorizer(raw, "postgres")
+}
+
+func newAuthorizer(raw map[string]any, dialect string) (core.Authorizer, error) {
 	db, _ := raw["__db"].(core.Db)
 	if db == nil {
-		return nil, errors.New("authz mysql: database is required")
+		return nil, errors.New("authz: database is required")
 	}
 	prefix := "authz_"
 	if value, ok := raw["table_prefix"].(string); ok && value != "" {
@@ -49,12 +61,12 @@ func New(raw map[string]any) (core.Authorizer, error) {
 	if !validPrefix(prefix) {
 		return nil, fmt.Errorf("authz mysql: invalid table_prefix %q", prefix)
 	}
-	authorizer := &Authorizer{db: db, prefix: prefix}
+	authorizer := &Authorizer{db: db, prefix: prefix, dialect: dialect}
 	if audit, ok := raw["__audit"].(core.AuditSink); ok {
 		authorizer.audit = audit
 	}
 	if enabled, _ := raw["audit"].(bool); enabled && authorizer.audit == nil {
-		audit, err := NewAuditSink(db, prefix)
+		audit, err := newAuditSink(db, prefix, dialect)
 		if err != nil {
 			return nil, err
 		}
@@ -64,6 +76,28 @@ func New(raw map[string]any) (core.Authorizer, error) {
 		authorizer.metrics = metrics
 	}
 	return authorizer, nil
+}
+
+func (a *Authorizer) bind(query string) string {
+	if a.dialect == "postgres" {
+		rebound, err := dbkit.Rebind(query, dbkit.PostgresDialect{})
+		if err == nil {
+			return rebound
+		}
+	}
+	return query
+}
+
+func (a *Authorizer) execContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return a.db.DB().ExecContext(ctx, a.bind(query), args...)
+}
+
+func (a *Authorizer) queryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return a.db.DB().QueryContext(ctx, a.bind(query), args...)
+}
+
+func (a *Authorizer) queryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return a.db.DB().QueryRowContext(ctx, a.bind(query), args...)
 }
 
 func validPrefix(prefix string) bool {
@@ -82,6 +116,9 @@ func validPrefix(prefix string) bool {
 
 // EnsureSchema 创建权限表；生产环境应由迁移工具执行。
 func (a *Authorizer) EnsureSchema(ctx context.Context) error {
+	if a.dialect == "postgres" {
+		return a.ensurePostgresSchema(ctx)
+	}
 	statements := []string{
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %sroles (
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -150,15 +187,87 @@ func (a *Authorizer) EnsureSchema(ctx context.Context) error {
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`, a.prefix),
 	}
 	for _, statement := range statements {
-		if _, err := a.db.DB().ExecContext(ctx, statement); err != nil {
+		if _, err := a.execContext(ctx, statement); err != nil {
 			return fmt.Errorf("authz mysql: ensure schema: %w", err)
 		}
 	}
 	// 兼容早期骨架表结构。
-	if _, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+	if _, err := a.execContext(ctx, fmt.Sprintf(
 		`ALTER TABLE %spermissions ADD COLUMN fields_json TEXT NULL`, a.prefix)); err != nil &&
 		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
 		return fmt.Errorf("authz mysql: add fields_json: %w", err)
+	}
+	return nil
+}
+
+func (a *Authorizer) ensurePostgresSchema(ctx context.Context) error {
+	statements := []string{
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %sroles (
+			id BIGSERIAL PRIMARY KEY,
+			tenant_id VARCHAR(64) NOT NULL,
+			code VARCHAR(128) NOT NULL,
+			name VARCHAR(255) NOT NULL DEFAULT '',
+			UNIQUE (tenant_id, code)
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %spermissions (
+			id BIGSERIAL PRIMARY KEY,
+			tenant_id VARCHAR(64) NOT NULL,
+			resource_type VARCHAR(128) NOT NULL,
+			action VARCHAR(128) NOT NULL,
+			effect VARCHAR(8) NOT NULL DEFAULT 'allow',
+			condition_json TEXT NULL,
+			fields_json TEXT NULL,
+			version BIGINT NOT NULL DEFAULT 1
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %srole_permissions (
+			role_id BIGINT NOT NULL,
+			permission_id BIGINT NOT NULL,
+			PRIMARY KEY (role_id, permission_id)
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %ssubject_roles (
+			tenant_id VARCHAR(64) NOT NULL,
+			subject_type VARCHAR(32) NOT NULL,
+			subject_id VARCHAR(128) NOT NULL,
+			role_id BIGINT NOT NULL,
+			PRIMARY KEY (tenant_id, subject_type, subject_id, role_id)
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %srole_inheritance (
+			parent_role_id BIGINT NOT NULL,
+			child_role_id BIGINT NOT NULL,
+			PRIMARY KEY (parent_role_id, child_role_id)
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %saudit_log (
+			id BIGSERIAL PRIMARY KEY,
+			decision_id VARCHAR(64) NOT NULL,
+			request_id VARCHAR(64) NOT NULL DEFAULT '',
+			tenant_id VARCHAR(64) NOT NULL,
+			subject_id VARCHAR(128) NOT NULL,
+			resource_type VARCHAR(128) NOT NULL,
+			resource_id VARCHAR(128) NOT NULL,
+			action VARCHAR(128) NOT NULL,
+			allow_flag BOOLEAN NOT NULL,
+			reason VARCHAR(512) NOT NULL DEFAULT '',
+			policy_version VARCHAR(64) NOT NULL DEFAULT '',
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %sresource_grants (
+			id BIGSERIAL PRIMARY KEY,
+			tenant_id VARCHAR(64) NOT NULL,
+			subject_type VARCHAR(32) NOT NULL,
+			subject_id VARCHAR(128) NOT NULL,
+			resource_type VARCHAR(128) NOT NULL,
+			resource_id VARCHAR(128) NOT NULL,
+			action VARCHAR(128) NOT NULL,
+			UNIQUE (tenant_id, subject_type, subject_id, resource_type, resource_id, action)
+		)`, a.prefix),
+		fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %sidx_permission ON %spermissions (tenant_id, resource_type, action)`, a.prefix, a.prefix),
+		fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %sidx_audit_tenant ON %saudit_log (tenant_id, created_at)`, a.prefix, a.prefix),
+		fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %sidx_grant_resource ON %sresource_grants (tenant_id, resource_type, resource_id, action)`, a.prefix, a.prefix),
+	}
+	for _, statement := range statements {
+		if _, err := a.db.DB().ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("authz postgres: ensure schema: %w", err)
+		}
 	}
 	return nil
 }
@@ -250,7 +359,7 @@ func (a *Authorizer) authorize(ctx context.Context, req core.AuthzRequest) (core
 }
 
 func (a *Authorizer) roles(ctx context.Context, subject core.Subject) ([]int64, error) {
-	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT role_id FROM %ssubject_roles WHERE tenant_id=? AND subject_type=? AND subject_id=?`,
 		a.prefix), subject.TenantID, subject.Type, subject.ID)
 	if err != nil {
@@ -301,7 +410,7 @@ func (a *Authorizer) children(ctx context.Context, roles []int64) ([]int64, erro
 	for i, id := range roles {
 		args[i] = id
 	}
-	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT child_role_id FROM %srole_inheritance WHERE parent_role_id IN (%s)`,
 		a.prefix, placeholders), args...)
 	if err != nil {
@@ -337,7 +446,7 @@ func (a *Authorizer) permissions(ctx context.Context, req core.AuthzRequest, rol
 	for _, id := range roles {
 		args = append(args, id)
 	}
-	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT p.resource_type,p.action,p.effect,COALESCE(p.condition_json,''),COALESCE(p.fields_json,''),p.version
 		 FROM %spermissions p JOIN %srole_permissions rp ON rp.permission_id=p.id
 		 WHERE p.tenant_id=? AND rp.role_id IN (%s)`, a.prefix, a.prefix, placeholders), args...)
@@ -393,7 +502,7 @@ func (a *Authorizer) grants(ctx context.Context, req core.AuthzRequest, roles []
 	}
 	query += ") LIMIT 1"
 	var one int
-	err := a.db.DB().QueryRowContext(ctx, query, args...).Scan(&one)
+	err := a.queryRowContext(ctx, query, args...).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -520,18 +629,26 @@ func stringAttr(attributes map[string]any, key string) string {
 
 // Grant 写入一条资源授权。
 func (a *Authorizer) Grant(ctx context.Context, tenantID, subjectType, subjectID, resourceType, resourceID, action string) error {
-	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+	query := fmt.Sprintf(
 		`INSERT INTO %sresource_grants
 		(tenant_id,subject_type,subject_id,resource_type,resource_id,action)
 		VALUES (?,?,?,?,?,?)
-		ON DUPLICATE KEY UPDATE action=VALUES(action)`,
-		a.prefix), tenantID, subjectType, subjectID, resourceType, resourceID, action)
+		ON DUPLICATE KEY UPDATE action=VALUES(action)`, a.prefix)
+	if a.dialect == "postgres" {
+		query = fmt.Sprintf(
+			`INSERT INTO %sresource_grants
+			(tenant_id,subject_type,subject_id,resource_type,resource_id,action)
+			VALUES (?,?,?,?,?,?)
+			ON CONFLICT DO NOTHING`, a.prefix)
+	}
+	_, err := a.execContext(ctx, query,
+		tenantID, subjectType, subjectID, resourceType, resourceID, action)
 	return err
 }
 
 // Revoke 删除一条资源授权。
 func (a *Authorizer) Revoke(ctx context.Context, tenantID, subjectType, subjectID, resourceType, resourceID, action string) error {
-	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+	_, err := a.execContext(ctx, fmt.Sprintf(
 		`DELETE FROM %sresource_grants WHERE tenant_id=? AND subject_type=? AND subject_id=?
 		AND resource_type=? AND resource_id=? AND action=?`, a.prefix),
 		tenantID, subjectType, subjectID, resourceType, resourceID, action)
@@ -540,7 +657,7 @@ func (a *Authorizer) Revoke(ctx context.Context, tenantID, subjectType, subjectI
 
 // List 列出授权。
 func (a *Authorizer) List(ctx context.Context, tenantID string) ([]core.Grant, error) {
-	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT tenant_id,subject_type,subject_id,resource_type,resource_id,action
 		FROM %sresource_grants WHERE tenant_id=?`, a.prefix), tenantID)
 	if err != nil {
@@ -560,13 +677,17 @@ func (a *Authorizer) List(ctx context.Context, tenantID string) ([]core.Grant, e
 
 // ListResources 基于资源授权表返回反向资源列表。
 func (a *Authorizer) ListResources(ctx context.Context, subject core.Subject, action, resourceType string) ([]string, error) {
-	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+	cast := "CAST(role_id AS CHAR)"
+	if a.dialect == "postgres" {
+		cast = "CAST(role_id AS VARCHAR)"
+	}
+	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT DISTINCT resource_id FROM %sresource_grants
 		WHERE tenant_id=? AND subject_type=? AND subject_id=? AND resource_type=? AND action IN (?, '*')
 		UNION
 		SELECT DISTINCT resource_id FROM %sresource_grants
 		WHERE tenant_id=? AND subject_type='role' AND subject_id IN (
-			SELECT CAST(role_id AS CHAR) FROM %ssubject_roles WHERE tenant_id=? AND subject_type=? AND subject_id=?
+			SELECT `+cast+` FROM %ssubject_roles WHERE tenant_id=? AND subject_type=? AND subject_id=?
 		) AND resource_type=? AND action IN (?, '*')`,
 		a.prefix, a.prefix, a.prefix),
 		subject.TenantID, subject.Type, subject.ID, resourceType, action,

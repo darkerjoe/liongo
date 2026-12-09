@@ -2,29 +2,36 @@ package mysql
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/dbkit"
 )
 
 // AuditSink 将授权决策写入 authz_audit_log。
 type AuditSink struct {
-	db     core.Db
-	prefix string
+	db      core.Db
+	prefix  string
+	dialect string
 }
 
 func NewAuditSink(db core.Db, prefix string) (*AuditSink, error) {
+	return newAuditSink(db, prefix, "mysql")
+}
+
+func newAuditSink(db core.Db, prefix, dialect string) (*AuditSink, error) {
 	if db == nil {
-		return nil, fmt.Errorf("authz mysql: audit database is required")
+		return nil, fmt.Errorf("authz: audit database is required")
 	}
 	if prefix == "" {
 		prefix = "authz_"
 	}
 	if !validPrefix(prefix) {
-		return nil, fmt.Errorf("authz mysql: invalid audit prefix %q", prefix)
+		return nil, fmt.Errorf("authz: invalid audit prefix %q", prefix)
 	}
-	return &AuditSink{db: db, prefix: prefix}, nil
+	return &AuditSink{db: db, prefix: prefix, dialect: dialect}, nil
 }
 
 var (
@@ -32,8 +39,22 @@ var (
 	_ core.AuditPruner = (*Authorizer)(nil)
 )
 
+func (s *AuditSink) bind(query string) string {
+	if s.dialect == "postgres" {
+		rebound, err := dbkit.Rebind(query, dbkit.PostgresDialect{})
+		if err == nil {
+			return rebound
+		}
+	}
+	return query
+}
+
+func (s *AuditSink) execContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return s.db.DB().ExecContext(ctx, s.bind(query), args...)
+}
+
 func (s *AuditSink) Record(ctx context.Context, record core.DecisionRecord) error {
-	_, err := s.db.DB().ExecContext(ctx, fmt.Sprintf(
+	_, err := s.execContext(ctx, fmt.Sprintf(
 		`INSERT INTO %saudit_log
 		(decision_id,request_id,tenant_id,subject_id,resource_type,resource_id,action,allow_flag,reason,policy_version)
 		VALUES (?,?,?,?,?,?,?,?,?,?)`, s.prefix),
@@ -57,9 +78,14 @@ func (a *Authorizer) PruneAudit(ctx context.Context, before time.Time, limit int
 	if limit > 10000 {
 		limit = 10000
 	}
-	result, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
-		`DELETE FROM %saudit_log WHERE created_at < ? LIMIT ?`, a.prefix),
-		before, limit)
+	query := fmt.Sprintf(`DELETE FROM %saudit_log WHERE created_at < ? LIMIT ?`, a.prefix)
+	if a.dialect == "postgres" {
+		query = fmt.Sprintf(
+			`DELETE FROM %saudit_log WHERE id IN (
+				SELECT id FROM %saudit_log WHERE created_at < ? ORDER BY id LIMIT ?
+			)`, a.prefix, a.prefix)
+	}
+	result, err := a.execContext(ctx, query, before, limit)
 	if err != nil {
 		return 0, fmt.Errorf("authz mysql: prune audit: %w", err)
 	}

@@ -9,18 +9,33 @@ import (
 
 var _ admin.Store = (*Authorizer)(nil)
 
-func (a *Authorizer) CreateRole(ctx context.Context, tenantID, code, name string) (int64, error) {
-	result, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
-		`INSERT INTO %sroles (tenant_id,code,name) VALUES (?,?,?)`, a.prefix),
-		tenantID, code, name)
+func (a *Authorizer) insertID(ctx context.Context, query string, args ...any) (int64, error) {
+	if a.dialect == "postgres" {
+		var id int64
+		if err := a.queryRowContext(ctx, query+" RETURNING id", args...).Scan(&id); err != nil {
+			return 0, err
+		}
+		return id, nil
+	}
+	result, err := a.execContext(ctx, query, args...)
 	if err != nil {
-		return 0, fmt.Errorf("authz mysql: create role: %w", err)
+		return 0, err
 	}
 	return result.LastInsertId()
 }
 
+func (a *Authorizer) CreateRole(ctx context.Context, tenantID, code, name string) (int64, error) {
+	id, err := a.insertID(ctx, fmt.Sprintf(
+		`INSERT INTO %sroles (tenant_id,code,name) VALUES (?,?,?)`, a.prefix),
+		tenantID, code, name)
+	if err != nil {
+		return 0, fmt.Errorf("authz: create role: %w", err)
+	}
+	return id, nil
+}
+
 func (a *Authorizer) ListRoles(ctx context.Context, tenantID string) ([]admin.Role, error) {
-	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT id,tenant_id,code,name FROM %sroles WHERE tenant_id=? ORDER BY id`, a.prefix), tenantID)
 	if err != nil {
 		return nil, err
@@ -38,21 +53,25 @@ func (a *Authorizer) ListRoles(ctx context.Context, tenantID string) ([]admin.Ro
 }
 
 func (a *Authorizer) UpdateRole(ctx context.Context, tenantID, code, name string) error {
-	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+	_, err := a.execContext(ctx, fmt.Sprintf(
 		`UPDATE %sroles SET name=? WHERE tenant_id=? AND code=?`, a.prefix), name, tenantID, code)
 	return err
 }
 
 func (a *Authorizer) DeleteRole(ctx context.Context, tenantID, code string) error {
-	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+	_, err := a.execContext(ctx, fmt.Sprintf(
 		`DELETE FROM %sroles WHERE tenant_id=? AND code=?`, a.prefix), tenantID, code)
 	return err
 }
 
 func (a *Authorizer) ListAudit(ctx context.Context, tenantID string, limit int) ([]admin.AuditRecord, error) {
-	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+	dateExpr := `DATE_FORMAT(created_at, '%%Y-%%m-%%dT%%H:%%i:%%sZ')`
+	if a.dialect == "postgres" {
+		dateExpr = `to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`
+	}
+	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT id,decision_id,tenant_id,subject_id,resource_type,resource_id,action,allow_flag,reason,policy_version,
-		DATE_FORMAT(created_at, '%%Y-%%m-%%dT%%H:%%i:%%sZ')
+		`+dateExpr+`
 		FROM %saudit_log WHERE tenant_id=? ORDER BY id DESC LIMIT ?`, a.prefix), tenantID, limit)
 	if err != nil {
 		return nil, err
@@ -78,23 +97,23 @@ func (a *Authorizer) CreatePermission(ctx context.Context, permission admin.Perm
 	if permission.Version <= 0 {
 		permission.Version = 1
 	}
-	result, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+	id, err := a.insertID(ctx, fmt.Sprintf(
 		`INSERT INTO %spermissions
 		(tenant_id,resource_type,action,effect,condition_json,fields_json,version)
 		VALUES (?,?,?,?,?,?,?)`, a.prefix),
 		permission.TenantID, permission.ResourceType, permission.Action, permission.Effect,
 		permission.Condition, permission.Fields, permission.Version)
 	if err != nil {
-		return 0, fmt.Errorf("authz mysql: create permission: %w", err)
+		return 0, fmt.Errorf("authz: create permission: %w", err)
 	}
-	return result.LastInsertId()
+	return id, nil
 }
 
 func (a *Authorizer) UpdatePermission(ctx context.Context, permission admin.Permission) error {
 	if permission.Effect == "" {
 		permission.Effect = "allow"
 	}
-	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+	_, err := a.execContext(ctx, fmt.Sprintf(
 		`UPDATE %spermissions SET resource_type=?,action=?,effect=?,condition_json=?,fields_json=?,version=version+1
 		WHERE tenant_id=? AND id=?`, a.prefix),
 		permission.ResourceType, permission.Action, permission.Effect,
@@ -103,13 +122,13 @@ func (a *Authorizer) UpdatePermission(ctx context.Context, permission admin.Perm
 }
 
 func (a *Authorizer) DeletePermission(ctx context.Context, tenantID string, id int64) error {
-	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+	_, err := a.execContext(ctx, fmt.Sprintf(
 		`DELETE FROM %spermissions WHERE tenant_id=? AND id=?`, a.prefix), tenantID, id)
 	return err
 }
 
 func (a *Authorizer) ListPermissions(ctx context.Context, tenantID string) ([]admin.Permission, error) {
-	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT id,tenant_id,resource_type,action,effect,COALESCE(condition_json,''),COALESCE(fields_json,''),version
 		FROM %spermissions WHERE tenant_id=? ORDER BY id`, a.prefix), tenantID)
 	if err != nil {
@@ -134,15 +153,21 @@ func (a *Authorizer) CreateGrant(ctx context.Context, grant admin.GrantRecord) e
 }
 
 func (a *Authorizer) CreateAssignment(ctx context.Context, assignment admin.Assignment) error {
-	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+	query := fmt.Sprintf(
 		`INSERT INTO %ssubject_roles (tenant_id,subject_type,subject_id,role_id) VALUES (?,?,?,?)
-		ON DUPLICATE KEY UPDATE role_id=VALUES(role_id)`, a.prefix),
+		ON DUPLICATE KEY UPDATE role_id=VALUES(role_id)`, a.prefix)
+	if a.dialect == "postgres" {
+		query = fmt.Sprintf(
+			`INSERT INTO %ssubject_roles (tenant_id,subject_type,subject_id,role_id) VALUES (?,?,?,?)
+			ON CONFLICT DO NOTHING`, a.prefix)
+	}
+	_, err := a.execContext(ctx, query,
 		assignment.TenantID, assignment.SubjectType, assignment.SubjectID, assignment.RoleID)
 	return err
 }
 
 func (a *Authorizer) ListAssignments(ctx context.Context, tenantID string) ([]admin.Assignment, error) {
-	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT tenant_id,subject_type,subject_id,role_id FROM %ssubject_roles WHERE tenant_id=?`, a.prefix), tenantID)
 	if err != nil {
 		return nil, err
@@ -163,11 +188,17 @@ func (a *Authorizer) CreateInheritance(ctx context.Context, tenantID string, par
 	if parentRoleID == childRoleID {
 		return fmt.Errorf("authz mysql: role cannot inherit itself")
 	}
-	result, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+	query := fmt.Sprintf(
 		`INSERT IGNORE INTO %srole_inheritance (parent_role_id,child_role_id)
 		SELECT p.id,c.id FROM %sroles p JOIN %sroles c ON c.tenant_id=p.tenant_id
-		WHERE p.tenant_id=? AND p.id=? AND c.id=?`, a.prefix, a.prefix, a.prefix),
-		tenantID, parentRoleID, childRoleID)
+		WHERE p.tenant_id=? AND p.id=? AND c.id=?`, a.prefix, a.prefix, a.prefix)
+	if a.dialect == "postgres" {
+		query = fmt.Sprintf(
+			`INSERT INTO %srole_inheritance (parent_role_id,child_role_id)
+			SELECT p.id,c.id FROM %sroles p JOIN %sroles c ON c.tenant_id=p.tenant_id
+			WHERE p.tenant_id=? AND p.id=? AND c.id=? ON CONFLICT DO NOTHING`, a.prefix, a.prefix, a.prefix)
+	}
+	result, err := a.execContext(ctx, query, tenantID, parentRoleID, childRoleID)
 	if err != nil {
 		return err
 	}
@@ -179,17 +210,26 @@ func (a *Authorizer) CreateInheritance(ctx context.Context, tenantID string, par
 }
 
 func (a *Authorizer) DeleteInheritance(ctx context.Context, tenantID string, parentRoleID, childRoleID int64) error {
-	_, err := a.db.DB().ExecContext(ctx, fmt.Sprintf(
+	query := fmt.Sprintf(
 		`DELETE ri FROM %srole_inheritance ri
 		JOIN %sroles p ON p.id=ri.parent_role_id
 		JOIN %sroles c ON c.id=ri.child_role_id
 		WHERE p.tenant_id=? AND c.tenant_id=? AND ri.parent_role_id=? AND ri.child_role_id=?`,
-		a.prefix, a.prefix, a.prefix), tenantID, tenantID, parentRoleID, childRoleID)
+		a.prefix, a.prefix, a.prefix)
+	if a.dialect == "postgres" {
+		query = fmt.Sprintf(
+			`DELETE FROM %srole_inheritance ri
+			USING %sroles p, %sroles c
+			WHERE p.id=ri.parent_role_id AND c.id=ri.child_role_id
+			AND p.tenant_id=? AND c.tenant_id=? AND ri.parent_role_id=? AND ri.child_role_id=?`,
+			a.prefix, a.prefix, a.prefix)
+	}
+	_, err := a.execContext(ctx, query, tenantID, tenantID, parentRoleID, childRoleID)
 	return err
 }
 
 func (a *Authorizer) ListInheritance(ctx context.Context, tenantID string) ([]admin.Inheritance, error) {
-	rows, err := a.db.DB().QueryContext(ctx, fmt.Sprintf(
+	rows, err := a.queryContext(ctx, fmt.Sprintf(
 		`SELECT ri.parent_role_id,ri.child_role_id FROM %srole_inheritance ri
 		JOIN %sroles p ON p.id=ri.parent_role_id
 		JOIN %sroles c ON c.id=ri.child_role_id
