@@ -165,7 +165,7 @@ func (SQLServerDialect) Quote(identifier string) string {
 	return "[" + strings.ReplaceAll(identifier, "]", "]]") + "]"
 }
 func (SQLServerDialect) Capabilities() Capabilities {
-	return Capabilities{Returning: false, Upsert: true, LimitOffset: true, DeleteLimit: false, AdvisoryLock: true}
+	return Capabilities{Returning: true, Upsert: true, LimitOffset: true, DeleteLimit: false, AdvisoryLock: true}
 }
 
 func (SQLServerDialect) MetadataQuery(schema, table string) (string, []any) {

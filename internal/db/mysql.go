@@ -277,10 +277,56 @@ func (m *Mysql) Insert(data map[string]any) (sql.Result, error) {
 	if bindErr != nil {
 		return nil, bindErr
 	}
+	if column := m.returningColumn(); column != "" {
+		switch m.dialect.Name() {
+		case "postgres", "sqlite":
+			query += " RETURNING " + m.dialect.Quote(column)
+		case "sqlserver":
+			query = strings.Replace(query, " VALUES ", " OUTPUT INSERTED."+m.dialect.Quote(column)+" VALUES ", 1)
+		default:
+			column = ""
+		}
+		if column != "" {
+			var id int64
+			var err error
+			if m.Ctx != nil {
+				err = m.conn().QueryRowContext(m.Ctx, query, m.builder.GetPreArgs()...).Scan(&id)
+			} else {
+				err = m.conn().QueryRow(query, m.builder.GetPreArgs()...).Scan(&id)
+			}
+			if err != nil {
+				return nil, err
+			}
+			return insertResult{id: id, rows: 1}, nil
+		}
+	}
 	if m.Ctx != nil {
 		return m.conn().ExecContext(m.Ctx, query, m.builder.GetPreArgs()...)
 	}
 	return m.conn().Exec(query, m.builder.GetPreArgs()...)
+}
+
+type insertResult struct {
+	id   int64
+	rows int64
+}
+
+func (r insertResult) LastInsertId() (int64, error) { return r.id, nil }
+func (r insertResult) RowsAffected() (int64, error) { return r.rows, nil }
+
+func (m *Mysql) returningColumn() string {
+	if !m.dialect.Capabilities().Returning || m.TableInfo.Pid == "" {
+		return ""
+	}
+	column := strings.TrimSpace(strings.Split(m.TableInfo.Pid, ",")[0])
+	if column == "" {
+		return ""
+	}
+	columnType, ok := m.TableInfo.ColumnType(column)
+	if !ok || !internal.IsIntegral(columnType) {
+		return ""
+	}
+	return column
 }
 
 // Inserts 批量新增
