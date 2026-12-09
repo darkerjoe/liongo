@@ -278,15 +278,8 @@ func (m *Mysql) Insert(data map[string]any) (sql.Result, error) {
 		return nil, bindErr
 	}
 	if column := m.returningColumn(); column != "" {
-		switch m.dialect.Name() {
-		case "postgres", "sqlite":
-			query += " RETURNING " + m.dialect.Quote(column)
-		case "sqlserver":
-			query = strings.Replace(query, " VALUES ", " OUTPUT INSERTED."+m.dialect.Quote(column)+" VALUES ", 1)
-		default:
-			column = ""
-		}
-		if column != "" {
+		if returningQuery, ok := m.insertReturningQuery(query, column); ok {
+			query = returningQuery
 			var id int64
 			var err error
 			if m.Ctx != nil {
@@ -314,6 +307,18 @@ type insertResult struct {
 func (r insertResult) LastInsertId() (int64, error) { return r.id, nil }
 func (r insertResult) RowsAffected() (int64, error) { return r.rows, nil }
 
+func (m *Mysql) insertReturningQuery(query, column string) (string, bool) {
+	switch m.dialect.Name() {
+	case "postgres", "sqlite":
+		return query + " RETURNING " + m.dialect.Quote(column), true
+	case "sqlserver":
+		updated := strings.Replace(query, " VALUES ", " OUTPUT INSERTED."+m.dialect.Quote(column)+" VALUES ", 1)
+		return updated, updated != query
+	default:
+		return query, false
+	}
+}
+
 func (m *Mysql) returningColumn() string {
 	if !m.dialect.Capabilities().Returning || m.TableInfo.Pid == "" {
 		return ""
@@ -339,6 +344,14 @@ func (m *Mysql) Inserts(data []map[string]any) (ids []int64, err error) {
 	if err != nil {
 		return nil, err
 	}
+	column := m.returningColumn()
+	returning := false
+	if column != "" {
+		if updated, ok := m.insertReturningQuery(query, column); ok {
+			query = updated
+			returning = true
+		}
+	}
 	// 执行预处理
 	var stmt *sql.Stmt
 	if m.Ctx != nil {
@@ -352,8 +365,22 @@ func (m *Mysql) Inserts(data []map[string]any) (ids []int64, err error) {
 	defer stmt.Close()
 	// 循环入值
 	for _, item := range m.builder.GetPreArgs() {
-		var result sql.Result
 		assertItem := item.([]any)
+		if returning {
+			var id int64
+			var row *sql.Row
+			if m.Ctx != nil {
+				row = stmt.QueryRowContext(m.Ctx, assertItem...)
+			} else {
+				row = stmt.QueryRow(assertItem...)
+			}
+			if err := row.Scan(&id); err != nil {
+				return nil, err
+			}
+			ids = append(ids, id)
+			continue
+		}
+		var result sql.Result
 		if m.Ctx != nil {
 			result, err = stmt.ExecContext(m.Ctx, assertItem...)
 		} else {

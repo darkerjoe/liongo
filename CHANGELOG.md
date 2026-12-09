@@ -11,7 +11,8 @@
 - 通用 `database/sql` 构造器 `NewSQL` 与驱动名/方言继承；
 - 所有执行路径接入 `dbkit.Rebind`，支持 `$n` / `@pN` 占位符；
 - `Insert` 返回 ID 策略：MySQL `LastInsertId`、PG/SQLite `RETURNING`、SQL Server `OUTPUT INSERTED`；
-- 分页方言化：SQL Server `OFFSET/FETCH` 强制 `ORDER BY`。
+- 分页方言化：SQL Server `OFFSET/FETCH` 强制 `ORDER BY`；
+- 新增 PostgreSQL `postgres`/`pgx` 驱动与 CRUD 集成测试（需 `LIONGO_POSTGRES_DSN`）。
 
 ## v0.10.1 (2026-12-10)
 

@@ -29,6 +29,7 @@ import (
 	cfgpkg "github.com/darkerjoe/liongo/internal/config"
 	"github.com/darkerjoe/liongo/internal/db"
 	"github.com/darkerjoe/liongo/internal/db/condition"
+	_ "github.com/darkerjoe/liongo/internal/db/postgres"
 	fhttp "github.com/darkerjoe/liongo/internal/filesystem/httpfs"
 	fupload "github.com/darkerjoe/liongo/internal/filesystem/upload"
 	"github.com/darkerjoe/liongo/internal/logger"
