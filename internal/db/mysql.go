@@ -57,6 +57,14 @@ func (m *Mysql) conn() execer {
 	return m.Db
 }
 
+// DialectName 返回当前驱动方言名。
+func (m *Mysql) DialectName() string {
+	if m.dialect == nil {
+		return "mysql"
+	}
+	return m.dialect.Name()
+}
+
 func (m *Mysql) prepareQuery() (string, error) {
 	if m.builder == nil {
 		return "", errors.New("db: table is not selected")
