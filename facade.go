@@ -145,6 +145,7 @@ type (
 	DecisionRecord = core.DecisionRecord
 	Grant          = core.Grant
 	TenantResolver = authztenant.Resolver
+	TenantInput    = authztenant.Input
 )
 
 // NewFileSystemCollector 创建 FileSystem 指标采集器。
