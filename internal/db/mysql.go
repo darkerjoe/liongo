@@ -412,7 +412,7 @@ func (m *Mysql) Transaction(fn func(tx core.Db) error) error {
 		}
 	}()
 
-	child := &Mysql{opts: m.opts, TableInfo: m.TableInfo, tx: tx}
+	child := &Mysql{opts: m.opts, TableInfo: m.TableInfo, dialect: m.dialect, tx: tx}
 	child.Db = m.Db
 	child.Ctx = m.Ctx
 	if m.TableInfo.Name != "" {
