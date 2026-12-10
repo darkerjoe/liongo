@@ -19,6 +19,8 @@ import (
 
 	"github.com/darkerjoe/liongo/core"
 	cfgpkg "github.com/darkerjoe/liongo/internal/config"
+	"github.com/darkerjoe/liongo/internal/dispatch"
+	entrycli "github.com/darkerjoe/liongo/internal/entry/cli"
 )
 
 // Runtime 配置 + 组件容器；P0 只懒加载 logger/lang。
@@ -91,7 +93,10 @@ func Bootstrap(opts Options) (*Runtime, error) {
 	}
 	runtime.opts = opts
 
-	app := &App{opts: opts, runtime: runtime}
+	app := &App{opts: opts, runtime: runtime, dispatcher: opts.Dispatcher, commands: entrycli.NewRegistry()}
+	if app.dispatcher == nil {
+		app.dispatcher = dispatch.New()
+	}
 	app.handler = app.build()
 	runtime.app = app
 	return runtime, nil

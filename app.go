@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
+	entrycli "github.com/darkerjoe/liongo/internal/entry/cli"
 	requestdriver "github.com/darkerjoe/liongo/internal/request"
 	"github.com/darkerjoe/liongo/internal/x/netx"
 )
@@ -42,6 +43,10 @@ type Options struct {
 	MaxBodySize int64
 	// Entries 自定义入口驱动配置，key 为 Entry 名称。
 	Entries map[string]map[string]any
+	// Dispatcher 可选自定义分发器；为空时使用内置 Action Registry。
+	Dispatcher core.Dispatcher
+	// DispatchAuthz 可选：为自定义 Entry 提供统一鉴权。
+	DispatchAuthz *DispatchAuthz
 	// Handlers 路由 handler 注册表；routes.json 的 handler 通过名字引用
 	Handlers map[string]core.Handler
 	// Targets 路由 target 注册表（如 mvc:order/list）；routes.json 的 target 通过名字引用
@@ -119,10 +124,12 @@ func requestLocale(r *http.Request) string {
 
 // App 装配后的应用
 type App struct {
-	opts     Options
-	handler  http.Handler
-	runtime  *Runtime
-	inFlight atomic.Int64
+	opts       Options
+	handler    http.Handler
+	runtime    *Runtime
+	dispatcher core.Dispatcher
+	commands   *entrycli.Registry
+	inFlight   atomic.Int64
 }
 
 // New 创建应用；配置加载/根目录解析见 Bootstrap。

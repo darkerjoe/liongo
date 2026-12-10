@@ -7,7 +7,14 @@
 - `core.Entry` / `Dispatcher` / `Invocation` / `Reply` 公共契约；
 - `internal/entry/api` 与 `internal/entry/cli` 内置 Entry；
 - `app.Entry(name)`；
-- `Options.Entries` 自定义 Entry 配置。
+- `Options.Entries` 自定义 Entry 配置；
+- 默认 Dispatcher + `RegisterAction`；
+- `Options.Dispatcher` 自定义分发器；
+- APIEntry 通过 Invocation/Dispatcher 进入 HTTP 链路；
+- 新增 HTTP Invocation 分发测试；
+- CLI Command Registry 与 `app.RegisterCommand`；
+- `DispatchAuthz` 统一鉴权与 dispatch metrics；
+- 外部 Entry 端到端测试。
 
 ### Changed
 

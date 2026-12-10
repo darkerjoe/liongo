@@ -73,11 +73,12 @@ func (a *App) entryConfig(entryName, requestName string) map[string]any {
 			"write_timeout":    a.opts.WriteTimeout,
 			"idle_timeout":     a.opts.IdleTimeout,
 			"shutdown_timeout": a.opts.ShutdownTimeout,
-			"handler":          a.handlerFor(requestName),
+			"request_name":     requestName,
 		}
 	case "cli":
 		return map[string]any{
-			"run": func(context.Context) error { return a.runCLIRequest() },
+			"commands": a.commands,
+			"legacy":   func(context.Context) error { return a.runCLIRequest() },
 		}
 	default:
 		if configured, ok := a.opts.Entries[entryName]; ok {
@@ -104,15 +105,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		return r.err
 	}
 	defer func() { _ = r.app.Close() }()
-	return r.entry.Run(ctx, appDispatcher{app: r.app})
-}
-
-type appDispatcher struct {
-	app *App
-}
-
-func (d appDispatcher) Dispatch(context.Context, core.Invocation) (core.Reply, error) {
-	return core.Reply{}, errors.New("liongo: dispatch is not implemented for this entry yet")
+	return r.entry.Run(ctx, r.app)
 }
 
 func (a *App) runCLIRequest() error {

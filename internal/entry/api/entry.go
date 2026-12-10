@@ -23,7 +23,7 @@ type Options struct {
 	WriteTimeout    time.Duration
 	IdleTimeout     time.Duration
 	ShutdownTimeout time.Duration
-	Handler         http.Handler
+	RequestName     string
 }
 
 // Entry is the built-in HTTP API entry.
@@ -39,9 +39,9 @@ func New(config map[string]any) (core.Entry, error) {
 	opts.WriteTimeout, _ = config["write_timeout"].(time.Duration)
 	opts.IdleTimeout, _ = config["idle_timeout"].(time.Duration)
 	opts.ShutdownTimeout, _ = config["shutdown_timeout"].(time.Duration)
-	opts.Handler, _ = config["handler"].(http.Handler)
-	if opts.Handler == nil {
-		return nil, errors.New("entry api: handler is required")
+	opts.RequestName, _ = config["request_name"].(string)
+	if opts.RequestName == "" {
+		opts.RequestName = "api"
 	}
 	if opts.Addr == "" {
 		return nil, errors.New("entry api: addr is required")
@@ -54,10 +54,28 @@ func New(config map[string]any) (core.Entry, error) {
 
 func (e *Entry) Name() string { return "api" }
 
-func (e *Entry) Run(ctx context.Context, _ core.Dispatcher) error {
+func (e *Entry) Run(ctx context.Context, app core.Dispatcher) error {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if app == nil {
+			http.Error(w, "entry api: dispatcher is nil", http.StatusInternalServerError)
+			return
+		}
+		_, err := app.Dispatch(r.Context(), core.Invocation{
+			Entry:  "api",
+			Action: "http",
+			Attributes: map[string]any{
+				"http.request":      r,
+				"http.response":     w,
+				"http.request_name": e.opts.RequestName,
+			},
+		})
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
 	server := &http.Server{
 		Addr:         e.opts.Addr,
-		Handler:      e.opts.Handler,
+		Handler:      handler,
 		ReadTimeout:  e.opts.ReadTimeout,
 		WriteTimeout: e.opts.WriteTimeout,
 		IdleTimeout:  e.opts.IdleTimeout,

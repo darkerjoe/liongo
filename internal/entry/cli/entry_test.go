@@ -3,19 +3,22 @@ package cli
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
+
+	"github.com/darkerjoe/liongo/core"
 )
 
-func TestNewRequiresRun(t *testing.T) {
+func TestNewRequiresRunner(t *testing.T) {
 	if _, err := New(map[string]any{}); err == nil {
-		t.Fatal("missing run should fail")
+		t.Fatal("missing runner should fail")
 	}
 }
 
-func TestRun(t *testing.T) {
+func TestLegacyRun(t *testing.T) {
 	called := false
 	entry, err := New(map[string]any{
-		"run": func(context.Context) error {
+		"legacy": func(context.Context) error {
 			called = true
 			return nil
 		},
@@ -27,14 +30,44 @@ func TestRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !called {
-		t.Fatal("run was not called")
+		t.Fatal("legacy was not called")
 	}
 }
 
-func TestRunError(t *testing.T) {
+func TestRegistryCommand(t *testing.T) {
+	registry := NewRegistry()
+	called := false
+	if err := registry.Register("hello", func(_ context.Context, invocation core.Invocation) (core.Reply, error) {
+		called = true
+		if invocation.StringAttr("cli.command") != "hello" {
+			t.Fatalf("attrs=%+v", invocation.Attributes)
+		}
+		return core.Reply{Code: "ok"}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	entry, err := New(map[string]any{"commands": registry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldArgs := os.Args
+	defer func() { os.Args = oldArgs }()
+	os.Args = []string{"app", "hello", "--name=lion"}
+	if err := entry.Run(context.Background(), dispatcherFunc(func(_ context.Context, invocation core.Invocation) (core.Reply, error) {
+		handler, _ := registry.Lookup(invocation.Action[4:])
+		return handler(context.Background(), invocation)
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if !called {
+		t.Fatal("command was not called")
+	}
+}
+
+func TestLegacyError(t *testing.T) {
 	want := errors.New("boom")
 	entry, err := New(map[string]any{
-		"run": func(context.Context) error { return want },
+		"legacy": func(context.Context) error { return want },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -42,4 +75,10 @@ func TestRunError(t *testing.T) {
 	if !errors.Is(entry.Run(context.Background(), nil), want) {
 		t.Fatal("error was not propagated")
 	}
+}
+
+type dispatcherFunc func(context.Context, core.Invocation) (core.Reply, error)
+
+func (f dispatcherFunc) Dispatch(ctx context.Context, invocation core.Invocation) (core.Reply, error) {
+	return f(ctx, invocation)
 }
