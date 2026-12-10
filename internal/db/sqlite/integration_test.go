@@ -12,6 +12,22 @@ type sqliteTask struct {
 	Title string `db:"title"`
 }
 
+func TestSQLitePoolOptions(t *testing.T) {
+	database, err := New(map[string]any{
+		"dsn":                       filepath.Join(t.TempDir(), "pool.db"),
+		"max_open_conns":            2,
+		"max_idle_conns":            1,
+		"conn_max_lifetime_seconds": 30,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if got := database.DB().Stats().MaxOpenConnections; got != 2 {
+		t.Fatalf("max open = %d", got)
+	}
+}
+
 func TestSQLiteCRUDAndORM(t *testing.T) {
 	dsn := filepath.Join(t.TempDir(), "liongo.db")
 	database, err := New(map[string]any{"dsn": dsn})
