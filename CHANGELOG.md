@@ -5,7 +5,8 @@
 ### Tests
 
 - 新增四库 CRUD/事务基准 `bench/db_bench_test.go`（SQL Server 需显式 DSN）；
-- 新增四库 authz Authorize 基准 `bench/authz_bench_test.go`。
+- 新增四库 authz Authorize 基准 `bench/authz_bench_test.go`；
+- 新增批量 Insert 与并发 Find 基准。
 
 ## v0.11.1 (2026-12-10)
 

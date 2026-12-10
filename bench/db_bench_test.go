@@ -158,6 +158,38 @@ func BenchmarkDatabase(b *testing.B) {
 				}
 			})
 
+			b.Run("insert_batch_100", func(b *testing.B) {
+				rows := make([]map[string]any, 100)
+				for i := range rows {
+					rows[i] = map[string]any{"tenant_id": "t1", "title": "batch", "status": "todo"}
+				}
+				for i := 0; i < b.N; i++ {
+					if _, err := db.Table("bench_tasks").Inserts(rows); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+
+			b.Run("parallel_find", func(b *testing.B) {
+				b.RunParallel(func(pb *testing.PB) {
+					local := db
+					if cloner, ok := db.(interface{ Clone() core.Db }); ok {
+						local = cloner.Clone()
+					}
+					for pb.Next() {
+						row, err := local.Table("bench_tasks").Field("id,title").Where(map[string]any{"id": id}).Find()
+						if err != nil {
+							b.Fatal(err)
+						}
+						var gotID int64
+						var title string
+						if err := row.Scan(&gotID, &title); err != nil {
+							b.Fatal(err)
+						}
+					}
+				})
+			})
+
 			b.Run("count", func(b *testing.B) {
 				for i := 0; i < b.N; i++ {
 					if _, err := db.Table("bench_tasks").Count(); err != nil {
