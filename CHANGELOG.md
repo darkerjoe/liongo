@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.17.0 (unreleased)
+## v0.17.0 (2026-12-11)
 
 ### Added
 
@@ -11,7 +11,9 @@
 - `internal/entry/cli.Requester`（支持旧 `-url` 投影）；
 - `internal/entry/api.Responder`（Reply -> HTTP）；
 - `Options.APIUseRoute`：API Entry 可选走 Route -> Action；
-- `Options.CLIUseRoute`：CLI Entry 可选走 Route -> Action。
+- `Options.CLIUseRoute`：CLI Entry 可选走 Route -> Action；
+- MQ `use_route` 模式；
+- gRPC `Dispatch` Route helper。
 
 ## v0.16.1 (2026-12-11)
 

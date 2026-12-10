@@ -34,6 +34,12 @@ type Consumer interface {
 // Options configures the MQ entry.
 type Options struct {
 	Consumer Consumer
+	UseRoute bool
+}
+
+// RouteDispatcher is implemented by an application that supports Route dispatch.
+type RouteDispatcher interface {
+	DispatchRoute(ctx context.Context, request core.RouteRequest) (core.Reply, error)
 }
 
 // Entry is the built-in MQ entry shell.
@@ -45,6 +51,7 @@ type Entry struct {
 func New(config map[string]any) (core.Entry, error) {
 	opts := Options{}
 	opts.Consumer, _ = config["consumer"].(Consumer)
+	opts.UseRoute, _ = config["use_route"].(bool)
 	if opts.Consumer == nil {
 		return nil, errors.New("entry mq: consumer is required")
 	}
@@ -55,19 +62,35 @@ func (e *Entry) Name() string { return "mq" }
 
 func (e *Entry) Run(ctx context.Context, app core.Dispatcher) error {
 	return e.opts.Consumer.Consume(ctx, func(ctx context.Context, message Message) (bool, bool, error) {
-		attributes := make(map[string]any, len(message.Attributes)+3)
-		for key, value := range message.Attributes {
-			attributes[key] = value
+		var (
+			reply core.Reply
+			err   error
+		)
+		if e.opts.UseRoute {
+			routeApp, ok := app.(RouteDispatcher)
+			if !ok {
+				return false, true, errors.New("entry mq: route dispatcher is not available")
+			}
+			request, projectErr := (Requester{}).Project(ctx, message)
+			if projectErr != nil {
+				return false, true, projectErr
+			}
+			reply, err = routeApp.DispatchRoute(ctx, request)
+		} else {
+			attributes := make(map[string]any, len(message.Attributes)+3)
+			for key, value := range message.Attributes {
+				attributes[key] = value
+			}
+			attributes["mq.message_id"] = message.ID
+			attributes["mq.topic"] = message.Topic
+			reply, err = app.Dispatch(ctx, core.Invocation{
+				Entry:      "mq",
+				Action:     message.Action,
+				Payload:    message.Payload,
+				Metadata:   message.Metadata,
+				Attributes: attributes,
+			})
 		}
-		attributes["mq.message_id"] = message.ID
-		attributes["mq.topic"] = message.Topic
-		reply, err := app.Dispatch(ctx, core.Invocation{
-			Entry:      "mq",
-			Action:     message.Action,
-			Payload:    message.Payload,
-			Metadata:   message.Metadata,
-			Attributes: attributes,
-		})
 		if err != nil {
 			return false, true, fmt.Errorf("entry mq: dispatch: %w", err)
 		}
