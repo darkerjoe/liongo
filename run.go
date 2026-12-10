@@ -76,6 +76,7 @@ func (a *App) entryConfig(entryName, requestName string) map[string]any {
 			"idle_timeout":     a.opts.IdleTimeout,
 			"shutdown_timeout": a.opts.ShutdownTimeout,
 			"request_name":     requestName,
+			"use_route":        a.opts.APIUseRoute,
 		}
 	case "cli":
 		return map[string]any{

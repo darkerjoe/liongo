@@ -24,6 +24,12 @@ type Options struct {
 	IdleTimeout     time.Duration
 	ShutdownTimeout time.Duration
 	RequestName     string
+	UseRoute        bool
+}
+
+// RouteDispatcher is implemented by an application that supports Route dispatch.
+type RouteDispatcher interface {
+	DispatchRoute(ctx context.Context, request core.RouteRequest) (core.Reply, error)
 }
 
 // Entry is the built-in HTTP API entry.
@@ -43,6 +49,7 @@ func New(config map[string]any) (core.Entry, error) {
 	if opts.RequestName == "" {
 		opts.RequestName = "api"
 	}
+	opts.UseRoute, _ = config["use_route"].(bool)
 	if opts.Addr == "" {
 		return nil, errors.New("entry api: addr is required")
 	}
@@ -55,24 +62,7 @@ func New(config map[string]any) (core.Entry, error) {
 func (e *Entry) Name() string { return "api" }
 
 func (e *Entry) Run(ctx context.Context, app core.Dispatcher) error {
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if app == nil {
-			http.Error(w, "entry api: dispatcher is nil", http.StatusInternalServerError)
-			return
-		}
-		_, err := app.Dispatch(r.Context(), core.Invocation{
-			Entry:  "api",
-			Action: "http",
-			Attributes: map[string]any{
-				"http.request":      r,
-				"http.response":     w,
-				"http.request_name": e.opts.RequestName,
-			},
-		})
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-		}
-	})
+	handler := e.handler(app)
 	server := &http.Server{
 		Addr:         e.opts.Addr,
 		Handler:      handler,
@@ -100,4 +90,46 @@ func (e *Entry) Run(ctx context.Context, app core.Dispatcher) error {
 		}
 		return nil
 	}
+}
+
+func (e *Entry) handler(app core.Dispatcher) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if app == nil {
+			http.Error(w, "entry api: dispatcher is nil", http.StatusInternalServerError)
+			return
+		}
+		if e.opts.UseRoute {
+			routeApp, ok := app.(RouteDispatcher)
+			if !ok {
+				http.Error(w, "entry api: route dispatcher is not available", http.StatusInternalServerError)
+				return
+			}
+			request, err := (Requester{}).Project(r.Context(), r)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			reply, err := routeApp.DispatchRoute(r.Context(), request)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			if err := (Responder{}).Respond(r.Context(), w, reply); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+			}
+			return
+		}
+		_, err := app.Dispatch(r.Context(), core.Invocation{
+			Entry:  "api",
+			Action: "http",
+			Attributes: map[string]any{
+				"http.request":      r,
+				"http.response":     w,
+				"http.request_name": e.opts.RequestName,
+			},
+		})
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
 }
