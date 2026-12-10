@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 
 	"github.com/darkerjoe/liongo/core"
@@ -38,7 +39,17 @@ func (r *Registry) Register(route core.Route) error {
 	}
 	r.names[route.Name()] = true
 	r.routes = append(r.routes, route)
+	sort.SliceStable(r.routes, func(i, j int) bool {
+		return priority(r.routes[i]) > priority(r.routes[j])
+	})
 	return nil
+}
+
+func priority(route core.Route) int {
+	if prioritized, ok := route.(core.Prioritized); ok {
+		return prioritized.Priority()
+	}
+	return 0
 }
 
 func (r *Registry) Match(ctx context.Context, request core.RouteRequest) (core.RouteMatch, bool, error) {

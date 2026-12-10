@@ -32,6 +32,25 @@ func TestRegistryMatch(t *testing.T) {
 	}
 }
 
+func TestRegistryPriority(t *testing.T) {
+	registry := New()
+	for _, route := range []*core.RouteSpec{
+		{RouteName: "low", ActionName: "low", RoutePriority: 1},
+		{RouteName: "high", ActionName: "high", RoutePriority: 10},
+	} {
+		if err := registry.Register(route); err != nil {
+			t.Fatal(err)
+		}
+	}
+	match, ok, err := registry.Match(context.Background(), core.RouteRequest{})
+	if err != nil || !ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+	if match.Route.Name() != "high" {
+		t.Fatalf("route=%s", match.Route.Name())
+	}
+}
+
 func TestRegistryDuplicate(t *testing.T) {
 	registry := New()
 	route := &core.RouteSpec{RouteName: "a", ActionName: "a"}

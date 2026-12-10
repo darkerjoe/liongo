@@ -43,6 +43,11 @@ type Projector interface {
 	Project(ctx context.Context, raw any) (RouteRequest, error)
 }
 
+// Prioritized is an optional Route priority; higher wins.
+type Prioritized interface {
+	Priority() int
+}
+
 // RouteRegistry stores and matches Routes.
 type RouteRegistry interface {
 	Register(route Route) error
@@ -51,22 +56,24 @@ type RouteRegistry interface {
 
 // RouteSpec is the default Route implementation.
 type RouteSpec struct {
-	RouteName   string
-	ActionName  string
-	Authority   []string
-	Protocols   []string
-	Operations  []string
-	Target      string
-	Formats     []string
-	DenyFormats []string
-	Metadata    map[string]string
-	Attributes  map[string]string
-	RouteGuards []Guard
+	RouteName     string
+	ActionName    string
+	Authority     []string
+	Protocols     []string
+	Operations    []string
+	Target        string
+	Formats       []string
+	DenyFormats   []string
+	Metadata      map[string]string
+	Attributes    map[string]string
+	RouteGuards   []Guard
+	RoutePriority int
 }
 
 func (r *RouteSpec) Name() string    { return r.RouteName }
 func (r *RouteSpec) Action() string  { return r.ActionName }
 func (r *RouteSpec) Guards() []Guard { return r.RouteGuards }
+func (r *RouteSpec) Priority() int   { return r.RoutePriority }
 
 func (r *RouteSpec) Match(_ context.Context, request RouteRequest) (RouteMatch, bool, error) {
 	if r == nil || r.RouteName == "" || r.ActionName == "" {

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.18.0 (unreleased)
+
+### Added
+
+- Route 优先级 `RoutePriority`；
+- 注册时按优先级稳定排序。
+
 ## v0.17.0 (2026-12-11)
 
 ### Added
