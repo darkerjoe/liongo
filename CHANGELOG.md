@@ -4,7 +4,8 @@
 
 ### Tests
 
-- 新增连接池并发 Find 基准 `bench/pool_bench_test.go`。
+- 新增连接池并发 Find 基准 `bench/pool_bench_test.go`；
+- 新增池尺寸 4/8/16 预热后基准 `bench/pool_size_bench_test.go`。
 
 ## v0.13.0 (2026-12-10)
 
