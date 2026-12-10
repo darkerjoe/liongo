@@ -13,7 +13,7 @@ package router
 
 import (
 	"fmt"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"github.com/darkerjoe/liongo/internal/request"
 	"net/http/httptest"
 	"testing"
@@ -22,8 +22,8 @@ import (
 func newTestTable(t *testing.T) *RouteTable {
 	t.Helper()
 	tb := NewRouteTable()
-	tb.Route(apientry.RouteArgs{Pattern: "/list", Method: "GET", Handler: noopHandler})
-	tb.Route(apientry.RouteArgs{Pattern: "/get/:id", Method: "GET", Handler: noopHandler})
+	tb.Route(api.RouteArgs{Pattern: "/list", Method: "GET", Handler: noopHandler})
+	tb.Route(api.RouteArgs{Pattern: "/get/:id", Method: "GET", Handler: noopHandler})
 	if err := tb.Builder(); err != nil {
 		t.Fatalf("Builder() error: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestRouteTableSharedAcrossRequests(t *testing.T) {
 func TestAddRouteWithOptions(t *testing.T) {
 	tb := NewRouteTable()
 	tb.RegisterHandler("x", noopHandler)
-	tb.AddRoute("/x", "GET", noopHandler, &apientry.RouteOptions{Ext: []string{"json"}})
+	tb.AddRoute("/x", "GET", noopHandler, &api.RouteOptions{Ext: []string{"json"}})
 	if err := tb.Builder(); err != nil {
 		t.Fatal(err)
 	}
@@ -93,13 +93,13 @@ func TestRouteTableAddAfterBuildPanics(t *testing.T) {
 			t.Error("Builder() 之后再 Route() 应 panic")
 		}
 	}()
-	tb.Route(apientry.RouteArgs{Pattern: "/x", Method: "GET", Handler: noopHandler})
+	tb.Route(api.RouteArgs{Pattern: "/x", Method: "GET", Handler: noopHandler})
 }
 
 func BenchmarkDispatchSharedTable(b *testing.B) {
 	tb := NewRouteTable()
 	for i := 0; i < 100; i++ {
-		tb.Route(apientry.RouteArgs{
+		tb.Route(api.RouteArgs{
 			Pattern: fmt.Sprintf("/r%d/:id", i),
 			Method:  "GET",
 			Handler: noopHandler,
@@ -123,9 +123,9 @@ func BenchmarkDispatchSharedTable(b *testing.B) {
 
 func BenchmarkDispatchRebuild(b *testing.B) {
 	// 对照: 每请求重建路由树(改造前的行为)
-	rules := make([]apientry.RouteArgs, 0, 100)
+	rules := make([]api.RouteArgs, 0, 100)
 	for i := 0; i < 100; i++ {
-		rules = append(rules, apientry.RouteArgs{
+		rules = append(rules, api.RouteArgs{
 			Pattern: fmt.Sprintf("/r%d/:id", i),
 			Method:  "GET",
 			Handler: noopHandler,

@@ -14,7 +14,7 @@ package liongo
 import (
 	"context"
 	"fmt"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"strings"
 	"sync"
 
@@ -251,7 +251,7 @@ func (r *Runtime) Cache(name string) (core.Cache, error) {
 }
 
 // Session 按请求创建会话；name 为空时使用 app.components.session。
-func (r *Runtime) Session(name string, req apientry.Request) (core.Session, error) {
+func (r *Runtime) Session(name string, req api.Request) (core.Session, error) {
 	if name == "" {
 		name = defaultComponent(r.appComponents.Session)
 	}
@@ -262,7 +262,7 @@ func (r *Runtime) Session(name string, req apientry.Request) (core.Session, erro
 	if cfg == nil {
 		return nil, fmt.Errorf("config: session.%s is not configured", name)
 	}
-	session, err := core.NewSession(driver, req, cfg)
+	session, err := api.NewSession(driver, req, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("config: session.%s: %w", name, err)
 	}

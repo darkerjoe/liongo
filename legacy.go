@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"net/http"
 
 	"github.com/darkerjoe/liongo/core"
@@ -12,7 +12,7 @@ import (
 
 // LegacyHandlerAction adapts an old HTTP handler to a DispatchHandler.
 // The route request must carry api.request/api.response attributes.
-func LegacyHandlerAction(handler apientry.Handler) core.DispatchHandler {
+func LegacyHandlerAction(handler api.Handler) core.DispatchHandler {
 	return func(ctx context.Context, invocation core.Invocation) (core.Reply, error) {
 		if handler == nil {
 			return core.Reply{}, errors.New("liongo: legacy handler is nil")
@@ -53,7 +53,7 @@ func LegacyHandlerAction(handler apientry.Handler) core.DispatchHandler {
 
 // LegacyRoute converts a legacy HTTP RouteArgs into a transport-neutral RouteSpec.
 // Pattern supports simple {param} and * segments; legacy regex options are not converted.
-func LegacyRoute(rule apientry.RouteArgs, action string) (*core.RouteSpec, error) {
+func LegacyRoute(rule api.RouteArgs, action string) (*core.RouteSpec, error) {
 	if rule.Handler == nil {
 		return nil, errors.New("liongo: legacy route handler is nil")
 	}
@@ -117,7 +117,7 @@ func LegacyRoute(rule apientry.RouteArgs, action string) (*core.RouteSpec, error
 }
 
 // RegisterLegacyRoute registers an old HTTP handler as Action + Route.
-func (a *App) RegisterLegacyRoute(rule apientry.RouteArgs, action string) error {
+func (a *App) RegisterLegacyRoute(rule api.RouteArgs, action string) error {
 	route, err := LegacyRoute(rule, action)
 	if err != nil {
 		return err

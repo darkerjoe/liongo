@@ -12,7 +12,7 @@
 package liongo
 
 import (
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"net/http/httptest"
 	"testing"
 )
@@ -28,10 +28,10 @@ func (f *fakeMetrics) Gauge(name string, value float64, tags map[string]string) 
 
 func TestAppMetricsOnNotFound(t *testing.T) {
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{
+	table.Route(api.RouteArgs{
 		Pattern: "/ping",
 		Method:  "GET",
-		Handler: func(req apientry.Request, res apientry.Response) {
+		Handler: func(req api.Request, res api.Response) {
 			_ = res.SetData("pong").Send()
 		},
 	})
@@ -72,9 +72,9 @@ func (m *recordingMetrics) Gauge(name string, value float64, tags map[string]str
 
 func TestAppMetricsSecondsAndRoute(t *testing.T) {
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{
+	table.Route(api.RouteArgs{
 		Pattern: "/get/:id", Method: "GET",
-		Handler: func(req apientry.Request, res apientry.Response) {
+		Handler: func(req api.Request, res api.Response) {
 			_ = res.SetData("ok").Send()
 		},
 	})
@@ -103,10 +103,10 @@ func TestAppMetricsSecondsAndRoute(t *testing.T) {
 
 func TestAppMetrics(t *testing.T) {
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{
+	table.Route(api.RouteArgs{
 		Pattern: "/ping",
 		Method:  "GET",
-		Handler: func(req apientry.Request, res apientry.Response) {
+		Handler: func(req api.Request, res api.Response) {
 			_ = res.SetData("pong").Send()
 		},
 	})

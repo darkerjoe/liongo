@@ -12,7 +12,7 @@
 package liongo
 
 import (
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"github.com/darkerjoe/liongo/internal/request"
 	"net/http/httptest"
 	"testing"
@@ -20,10 +20,10 @@ import (
 
 func TestFacadeRouteTableExtensions(t *testing.T) {
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{
+	table.Route(api.RouteArgs{
 		Pattern: "/ping",
 		Method:  "GET",
-		Handler: func(req apientry.Request, res apientry.Response) {},
+		Handler: func(req api.Request, res api.Response) {},
 	})
 	// 外部使用方式: 直接在 RouteTable 上链式设置扩展
 	table.Ext([]string{"json"}).Default(map[string]string{"lang": "en"})

@@ -20,7 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"net/http"
 	"strconv"
 	"strings"
@@ -59,7 +59,7 @@ type doer interface {
 }
 
 type redisSession struct {
-	req    apientry.Request
+	req    api.Request
 	client doer
 	cfg    config
 	secret string
@@ -83,7 +83,7 @@ var defaultSecret = func() string {
 }()
 
 // New 架构函数
-func New(req apientry.Request, rawConfig map[string]any) (core.Session, error) {
+func New(req api.Request, rawConfig map[string]any) (core.Session, error) {
 	if req == nil {
 		return nil, errors.New("session.redis: request is nil")
 	}
@@ -362,5 +362,5 @@ func parseSameSite(value string) http.SameSite {
 }
 
 func init() {
-	core.RegisterSession("redis", New)
+	api.RegisterSession("redis", New)
 }

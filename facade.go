@@ -14,7 +14,7 @@ package liongo
 import (
 	"cmp"
 	"context"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
@@ -171,6 +171,19 @@ type (
 	DispatchHandler = core.DispatchHandler
 	Invocation      = core.Invocation
 	Reply           = core.Reply
+
+	// HTTP 兼容别名：实现位于 internal/entry/api，不新增公共 apientry 包。
+	Request         = api.Request
+	Response        = api.Response
+	Handler         = api.Handler
+	Middleware      = api.Middleware
+	AspectHandler   = api.AspectHandler
+	RouteArgs       = api.RouteArgs
+	RouteOptions    = api.RouteOptions
+	Router          = api.Router
+	RequestFactory  = api.RequestFactory
+	ResponseFactory = api.ResponseFactory
+	RouterFactory   = api.RouterFactory
 )
 
 // RegisterEntry 注册入口驱动。
@@ -262,18 +275,18 @@ func ThumbnailImage(fs core.FileSystem, src, dst string, maxWidth, maxHeight int
 
 // ---------- 组件工厂转发
 // NewRequest 选择并实例化请求组件
-func NewRequest(name string, r *http.Request, w http.ResponseWriter) (apientry.Request, error) {
-	return apientry.NewRequest(name, r, w)
+func NewRequest(name string, r *http.Request, w http.ResponseWriter) (api.Request, error) {
+	return api.NewRequest(name, r, w)
 }
 
 // NewResponse 选择并实例化响应组件
-func NewResponse(name string, request apientry.Request, config map[string]any) (apientry.Response, error) {
-	return apientry.NewResponse(name, request, config)
+func NewResponse(name string, request api.Request, config map[string]any) (api.Response, error) {
+	return api.NewResponse(name, request, config)
 }
 
 // NewRouter 选择并实例化路由组件
-func NewRouter(name string, request apientry.Request) (apientry.Router, error) {
-	return apientry.NewRouter(name, request)
+func NewRouter(name string, request api.Request) (api.Router, error) {
+	return api.NewRouter(name, request)
 }
 
 // NewCache 选择并实例化缓存组件
@@ -311,14 +324,14 @@ func NewRouteTable() *RouteTable {
 }
 
 // NewRouterWithTable 绑定路由表创建每请求路由器(不重建树)
-func NewRouterWithTable(table *RouteTable, request apientry.Request) (apientry.Router, error) {
+func NewRouterWithTable(table *RouteTable, request api.Request) (api.Router, error) {
 	return router.NewRouterWithTable(table, request), nil
 }
 
 // ---------- 会话与验证
 // NewSession 选择并实例化会话驱动(memory)
-func NewSession(name string, req apientry.Request, config map[string]any) (core.Session, error) {
-	return core.NewSession(name, req, config)
+func NewSession(name string, req api.Request, config map[string]any) (core.Session, error) {
+	return api.NewSession(name, req, config)
 }
 
 // FieldErrors 字段校验错误

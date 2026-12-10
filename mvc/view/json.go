@@ -13,7 +13,7 @@ package view
 
 import (
 	"encoding/json"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 
 	"github.com/darkerjoe/liongo/core"
 )
@@ -32,10 +32,10 @@ func NewJSON() *JSON {
 }
 
 // Render 输出成功响应
-func (j *JSON) Render(req apientry.Request, res apientry.Response, name string, data any) error {
+func (j *JSON) Render(req api.Request, res api.Response, name string, data any) error {
 	body := data
 	if j.Envelope {
-		env := core.Envelope{Code: 0, Message: "ok", Data: data, TraceID: core.TraceID(req)}
+		env := core.Envelope{Code: 0, Message: "ok", Data: data, TraceID: api.TraceID(req)}
 		switch page := data.(type) {
 		case core.PageData:
 			env.Data = page.Items
@@ -50,15 +50,15 @@ func (j *JSON) Render(req apientry.Request, res apientry.Response, name string, 
 }
 
 // RenderError 输出错误响应
-func (j *JSON) RenderError(req apientry.Request, res apientry.Response, status int, message string) error {
+func (j *JSON) RenderError(req api.Request, res api.Response, status int, message string) error {
 	if message == "" {
 		message = statusMessage(status)
 	}
-	body := core.Envelope{Code: status * 100, Message: message, Data: nil, TraceID: core.TraceID(req)}
+	body := core.Envelope{Code: status * 100, Message: message, Data: nil, TraceID: api.TraceID(req)}
 	return j.writeJSON(res, status, body)
 }
 
-func (j *JSON) writeJSON(res apientry.Response, status int, body any) error {
+func (j *JSON) writeJSON(res api.Response, status int, body any) error {
 	var payload []byte
 	var err error
 	if j.Pretty {

@@ -12,7 +12,7 @@
 package router
 
 import (
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"maps"
 	"regexp"
 	"slices"
@@ -24,7 +24,7 @@ type Rule struct {
 	pattern string
 	addr    string
 	method  string
-	handler apientry.Handler
+	handler api.Handler
 	// ----- option 扩展规则
 	id            string                    // 路由标识, 用于后续生成URL地址
 	ext           []string                  // URL后缀检测，支持匹配多个后缀
@@ -48,7 +48,7 @@ type Rule struct {
 }
 
 // NewRule 规则传参函数
-func NewRule(method, pattern string, handler apientry.Handler) *Rule {
+func NewRule(method, pattern string, handler api.Handler) *Rule {
 	return &Rule{
 		pattern: pattern,
 		method:  strings.ToUpper(method),
@@ -57,7 +57,7 @@ func NewRule(method, pattern string, handler apientry.Handler) *Rule {
 }
 
 // applyOptions 应用路由扩展配置。
-func (r *Rule) applyOptions(opts *apientry.RouteOptions) {
+func (r *Rule) applyOptions(opts *api.RouteOptions) {
 	if opts == nil {
 		return
 	}

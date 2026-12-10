@@ -13,7 +13,7 @@ package router
 
 import (
 	"fmt"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"strings"
 	"sync"
 )
@@ -25,7 +25,7 @@ type RouteTable struct {
 	mu       sync.RWMutex
 	root     *node
 	rules    []*Rule
-	handlers map[string]apientry.Handler
+	handlers map[string]api.Handler
 	built    bool
 	cache    *cache
 }
@@ -33,14 +33,14 @@ type RouteTable struct {
 // NewRouteTable 架构函数
 func NewRouteTable() *RouteTable {
 	return &RouteTable{
-		root:     &node{handlers: make(map[string]apientry.Handler)},
-		handlers: make(map[string]apientry.Handler),
+		root:     &node{handlers: make(map[string]api.Handler)},
+		handlers: make(map[string]api.Handler),
 		cache:    NewCache(),
 	}
 }
 
 // RegisterHandler 注册命名 handler，供 routes.json / AddRoute 使用。
-func (t *RouteTable) RegisterHandler(name string, handler apientry.Handler) *RouteTable {
+func (t *RouteTable) RegisterHandler(name string, handler api.Handler) *RouteTable {
 	if strings.TrimSpace(name) == "" {
 		panic("router: handler name cannot be empty")
 	}
@@ -57,7 +57,7 @@ func (t *RouteTable) RegisterHandler(name string, handler apientry.Handler) *Rou
 }
 
 // LookupHandler 查找命名 handler。
-func (t *RouteTable) LookupHandler(name string) (apientry.Handler, bool) {
+func (t *RouteTable) LookupHandler(name string) (api.Handler, bool) {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	handler, ok := t.handlers[name]
@@ -65,7 +65,7 @@ func (t *RouteTable) LookupHandler(name string) (apientry.Handler, bool) {
 }
 
 // Route 添加路由
-func (t *RouteTable) Route(rule apientry.RouteArgs) *RouteTable {
+func (t *RouteTable) Route(rule api.RouteArgs) *RouteTable {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.addRuleLocked(rule.Pattern, rule.Method, rule.Handler, rule.Options)
@@ -73,14 +73,14 @@ func (t *RouteTable) Route(rule apientry.RouteArgs) *RouteTable {
 }
 
 // AddRoute 添加带扩展配置的路由。
-func (t *RouteTable) AddRoute(pattern, method string, handler apientry.Handler, opts *apientry.RouteOptions) *RouteTable {
+func (t *RouteTable) AddRoute(pattern, method string, handler api.Handler, opts *api.RouteOptions) *RouteTable {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.addRuleLocked(pattern, method, handler, opts)
 	return t
 }
 
-func (t *RouteTable) addRuleLocked(pattern, method string, handler apientry.Handler, opts *apientry.RouteOptions) {
+func (t *RouteTable) addRuleLocked(pattern, method string, handler api.Handler, opts *api.RouteOptions) {
 	if t.built {
 		panic("router: cannot add route after Builder()")
 	}
@@ -90,10 +90,10 @@ func (t *RouteTable) addRuleLocked(pattern, method string, handler apientry.Hand
 }
 
 // Group 添加组别路由
-func (t *RouteTable) Group(name string, rules ...apientry.RouteArgs) *RouteTable {
+func (t *RouteTable) Group(name string, rules ...api.RouteArgs) *RouteTable {
 	name = "/" + strings.Trim(name, "/") + "/"
 	for _, rule := range rules {
-		t.Route(apientry.RouteArgs{
+		t.Route(api.RouteArgs{
 			Pattern: name + strings.Trim(rule.Pattern, "/"),
 			Method:  rule.Method,
 			Handler: rule.Handler,

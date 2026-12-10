@@ -12,7 +12,7 @@
 package router
 
 import (
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"strings"
 )
 
@@ -22,8 +22,8 @@ func recursionMatch(
 	node *node,
 	idx int,
 	params map[string]string,
-) (bool, apientry.Handler, Rule, map[string]string) {
-	var matchHandler apientry.Handler
+) (bool, api.Handler, Rule, map[string]string) {
+	var matchHandler api.Handler
 	var matchRule Rule
 	matched := false
 	// 检查当前节点是否有处理函数(且请求方法匹配)

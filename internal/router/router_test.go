@@ -12,16 +12,16 @@
 package router
 
 import (
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"github.com/darkerjoe/liongo/internal/request"
 	"net/http/httptest"
 	"sync"
 	"testing"
 )
 
-func noopHandler(apientry.Request, apientry.Response) {}
+func noopHandler(api.Request, api.Response) {}
 
-func dispatch(method, path string, rules ...apientry.RouteArgs) (apientry.Handler, map[string]string, bool, apientry.Request) {
+func dispatch(method, path string, rules ...api.RouteArgs) (api.Handler, map[string]string, bool, api.Request) {
 	r := httptest.NewRequest(method, path, nil)
 	w := httptest.NewRecorder()
 	req := request.NewApi(w, r)
@@ -39,7 +39,7 @@ func dispatch(method, path string, rules ...apientry.RouteArgs) (apientry.Handle
 
 func TestCacheRespectsDomain(t *testing.T) {
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{Pattern: "/:id", Method: "GET", Handler: noopHandler})
+	table.Route(api.RouteArgs{Pattern: "/:id", Method: "GET", Handler: noopHandler})
 
 	seed := request.NewApi(httptest.NewRecorder(), httptest.NewRequest("GET", "http://a.example/en/order/detail/1", nil))
 	setup := NewRouterWithTable(table, seed)
@@ -49,7 +49,7 @@ func TestCacheRespectsDomain(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	newReq := func(host string) apientry.Request {
+	newReq := func(host string) api.Request {
 		hr := httptest.NewRequest("GET", "/en/order/detail/1", nil)
 		hr.Host = host
 		return request.NewApi(httptest.NewRecorder(), hr)
@@ -67,7 +67,7 @@ func TestCacheRespectsDomain(t *testing.T) {
 
 func TestRouteTableExtensions(t *testing.T) {
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{Pattern: "/:id", Method: "GET", Handler: noopHandler})
+	table.Route(api.RouteArgs{Pattern: "/:id", Method: "GET", Handler: noopHandler})
 	// 扩展直接挂在 RouteTable 上, 门面包可直接使用
 	table.Domain([]string{"a.example"}).
 		Default(map[string]string{"lang": "en"}).
@@ -76,7 +76,7 @@ func TestRouteTableExtensions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	newReq := func(host string) apientry.Request {
+	newReq := func(host string) api.Request {
 		hr := httptest.NewRequest("GET", "/en/order/detail/1", nil)
 		hr.Host = host
 		return request.NewApi(httptest.NewRecorder(), hr)
@@ -100,7 +100,7 @@ func TestDefaultParamsApplied(t *testing.T) {
 	req := request.NewApi(w, r)
 
 	rt := NewRouter(req)
-	rt.Route(apientry.RouteArgs{Pattern: "/:id", Method: "GET", Handler: noopHandler})
+	rt.Route(api.RouteArgs{Pattern: "/:id", Method: "GET", Handler: noopHandler})
 	rt.Default(map[string]string{"lang": "en"})
 	if err := rt.Builder(); err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestDefaultParamsApplied(t *testing.T) {
 
 func TestDefaultParamsConcurrent(t *testing.T) {
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{Pattern: "/:id", Method: "GET", Handler: noopHandler})
+	table.Route(api.RouteArgs{Pattern: "/:id", Method: "GET", Handler: noopHandler})
 
 	seedReq := request.NewApi(httptest.NewRecorder(), httptest.NewRequest("GET", "/en/order/detail/1", nil))
 	NewRouterWithTable(table, seedReq).Default(map[string]string{"lang": "en"})
@@ -145,7 +145,7 @@ func TestDefaultParamsConcurrent(t *testing.T) {
 
 func TestDispatchExact(t *testing.T) {
 	h, params, ok, _ := dispatch("GET", "/en/order/detail/list",
-		apientry.RouteArgs{Pattern: "/list", Method: "GET", Handler: noopHandler})
+		api.RouteArgs{Pattern: "/list", Method: "GET", Handler: noopHandler})
 	if !ok || h == nil {
 		t.Fatal("精确匹配失败")
 	}
@@ -156,7 +156,7 @@ func TestDispatchExact(t *testing.T) {
 
 func TestDispatchParamAndInject(t *testing.T) {
 	_, params, ok, req := dispatch("GET", "/en/order/detail/get/12",
-		apientry.RouteArgs{Pattern: "/get/:id", Method: "GET", Handler: noopHandler})
+		api.RouteArgs{Pattern: "/get/:id", Method: "GET", Handler: noopHandler})
 	if !ok {
 		t.Fatal("参数路由匹配失败")
 	}
@@ -173,7 +173,7 @@ func TestDispatchParamAndInject(t *testing.T) {
 
 func TestDispatchNoMatch(t *testing.T) {
 	_, _, ok, _ := dispatch("GET", "/en/order/detail/nope",
-		apientry.RouteArgs{Pattern: "/list", Method: "GET", Handler: noopHandler})
+		api.RouteArgs{Pattern: "/list", Method: "GET", Handler: noopHandler})
 	if ok {
 		t.Fatal("未注册路径不应命中")
 	}
@@ -181,7 +181,7 @@ func TestDispatchNoMatch(t *testing.T) {
 
 func TestDispatchSuffixTrim(t *testing.T) {
 	_, _, ok, _ := dispatch("GET", "/en/order/detail/class.json",
-		apientry.RouteArgs{Pattern: "/class", Method: "GET", Handler: noopHandler})
+		api.RouteArgs{Pattern: "/class", Method: "GET", Handler: noopHandler})
 	if !ok {
 		t.Fatal("带后缀的路径应命中 /class")
 	}
@@ -189,7 +189,7 @@ func TestDispatchSuffixTrim(t *testing.T) {
 
 func TestDispatchRootRoute(t *testing.T) {
 	_, _, ok, _ := dispatch("GET", "/en/order/detail",
-		apientry.RouteArgs{Pattern: "/", Method: "GET", Handler: noopHandler})
+		api.RouteArgs{Pattern: "/", Method: "GET", Handler: noopHandler})
 	if !ok {
 		t.Fatal("根路由应匹配空的尾部路径")
 	}
@@ -197,7 +197,7 @@ func TestDispatchRootRoute(t *testing.T) {
 
 func TestDispatchMethodMismatch(t *testing.T) {
 	_, _, ok, _ := dispatch("POST", "/en/order/detail/list",
-		apientry.RouteArgs{Pattern: "/list", Method: "GET", Handler: noopHandler})
+		api.RouteArgs{Pattern: "/list", Method: "GET", Handler: noopHandler})
 	if ok {
 		t.Fatal("方法不匹配不应命中")
 	}
@@ -206,7 +206,7 @@ func TestDispatchMethodMismatch(t *testing.T) {
 func TestDispatchCache(t *testing.T) {
 	// 未调用 Cache() 时不应写缓存
 	_, _, _, req := dispatch("GET", "/en/order/detail/list",
-		apientry.RouteArgs{Pattern: "/list", Method: "GET", Handler: noopHandler})
+		api.RouteArgs{Pattern: "/list", Method: "GET", Handler: noopHandler})
 	_ = req
 
 	// 显式 Cache(60) 后, 二次派发应命中缓存且参数一致
@@ -214,7 +214,7 @@ func TestDispatchCache(t *testing.T) {
 	w := httptest.NewRecorder()
 	request2 := request.NewApi(w, r)
 	rt := NewRouter(request2)
-	rt.Route(apientry.RouteArgs{Pattern: "/get/:id", Method: "GET", Handler: noopHandler})
+	rt.Route(api.RouteArgs{Pattern: "/get/:id", Method: "GET", Handler: noopHandler})
 	// 扩展规则必须在 Builder 之前调用
 	rt.Cache(60)
 	if err := rt.Builder(); err != nil {

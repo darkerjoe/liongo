@@ -13,7 +13,7 @@ package mvc_test
 
 import (
 	"errors"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -79,7 +79,7 @@ func newDispatcher(t *testing.T, calls *[]string) *mvc.Dispatcher {
 	return d
 }
 
-func dispatch(d *mvc.Dispatcher, target string) (*httptest.ResponseRecorder, apientry.Response) {
+func dispatch(d *mvc.Dispatcher, target string) (*httptest.ResponseRecorder, api.Response) {
 	recorder := httptest.NewRecorder()
 	req := request.NewApi(recorder, httptest.NewRequest("GET", target, nil))
 	req.InitRawQuery()

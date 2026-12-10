@@ -14,7 +14,7 @@ package mvc
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"reflect"
 	"strconv"
 	"strings"
@@ -25,8 +25,8 @@ import (
 
 // Context 控制器上下文
 type Context struct {
-	Request  apientry.Request
-	Response apientry.Response
+	Request  api.Request
+	Response api.Response
 	// Args 是三段前缀之后的路径参数, 如 /en/order/list/2026 的 ["2026"]
 	Args []string
 

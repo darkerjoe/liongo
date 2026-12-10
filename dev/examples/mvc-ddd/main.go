@@ -5,7 +5,7 @@ import (
 	"embed"
 	"flag"
 	"fmt"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"html/template"
 	"log"
 	"os"
@@ -91,10 +91,10 @@ func main() {
 
 	// 5. 显式路由(优先) + MVC 回退
 	table := liongo.NewRouteTable()
-	table.Route(apientry.RouteArgs{
+	table.Route(api.RouteArgs{
 		Pattern: "/ping",
 		Method:  "GET",
-		Handler: func(req apientry.Request, res apientry.Response) {
+		Handler: func(req api.Request, res api.Response) {
 			_ = res.SetCode(200).SetData("pong").Send()
 		},
 	})

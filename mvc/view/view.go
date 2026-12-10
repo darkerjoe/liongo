@@ -13,22 +13,22 @@ package view
 
 import (
 	"fmt"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 )
 
 // View 视图渲染接口
 // name 是模板名(JSON 视图忽略), data 是控制器返回的数据
 type View interface {
-	Render(req apientry.Request, res apientry.Response, name string, data any) error
+	Render(req api.Request, res api.Response, name string, data any) error
 }
 
 // ErrorRenderer 可选: 统一错误页/错误 JSON
 type ErrorRenderer interface {
-	RenderError(req apientry.Request, res apientry.Response, status int, message string) error
+	RenderError(req api.Request, res api.Response, status int, message string) error
 }
 
 // write 统一写出 header/status/body
-func write(res apientry.Response, status int, contentType, body string) error {
+func write(res api.Response, status int, contentType, body string) error {
 	res.SetHeaders("Content-Type", contentType)
 	res.SetCode(status)
 	res.SetData(body)

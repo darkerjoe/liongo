@@ -2,14 +2,14 @@ package liongo
 
 import (
 	"context"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"os"
 	"testing"
 )
 
 func TestAppEntryHandlers(t *testing.T) {
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(apientry.Request, apientry.Response) {}})
+	table.Route(api.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(api.Request, api.Response) {}})
 	if err := table.Builder(); err != nil {
 		t.Fatal(err)
 	}
@@ -37,10 +37,10 @@ func TestAppEntryHandlers(t *testing.T) {
 
 func TestAppCLI(t *testing.T) {
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{
+	table.Route(api.RouteArgs{
 		Pattern: "/ping",
 		Method:  "GET",
-		Handler: func(_ apientry.Request, res apientry.Response) {
+		Handler: func(_ api.Request, res api.Response) {
 			_ = res.SetCode(200).SetData("pong").Send()
 		},
 	})

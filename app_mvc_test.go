@@ -12,7 +12,7 @@
 package liongo
 
 import (
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"github.com/darkerjoe/liongo/mvc"
 	"github.com/darkerjoe/liongo/mvc/view"
 	"net/http/httptest"
@@ -28,10 +28,10 @@ func (c *fallbackController) List(ctx *mvc.Context) (any, error) {
 
 func TestAppFallbackMVC(t *testing.T) {
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{
+	table.Route(api.RouteArgs{
 		Pattern: "/ping",
 		Method:  "GET",
-		Handler: func(req apientry.Request, res apientry.Response) {
+		Handler: func(req api.Request, res api.Response) {
 			_ = res.SetCode(200).SetData("pong").Send()
 		},
 	})

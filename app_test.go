@@ -14,7 +14,7 @@ package liongo
 import (
 	"context"
 	"encoding/json"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -25,7 +25,7 @@ import (
 	"github.com/darkerjoe/liongo/internal/request"
 )
 
-func newTestApp(t *testing.T, rules []apientry.RouteArgs, mw ...func(http.Handler) http.Handler) *App {
+func newTestApp(t *testing.T, rules []api.RouteArgs, mw ...func(http.Handler) http.Handler) *App {
 	t.Helper()
 	table := NewRouteTable()
 	for _, rule := range rules {
@@ -42,10 +42,10 @@ func newTestApp(t *testing.T, rules []apientry.RouteArgs, mw ...func(http.Handle
 }
 
 func TestAppHandlerFallbackSend(t *testing.T) {
-	app := newTestApp(t, []apientry.RouteArgs{{
+	app := newTestApp(t, []api.RouteArgs{{
 		Pattern: "/ping",
 		Method:  "GET",
-		Handler: func(req apientry.Request, res apientry.Response) {
+		Handler: func(req api.Request, res api.Response) {
 			res.SetCode(http.StatusOK).SetData("pong") // 不调用 Send, 由装配层兜底
 		},
 	}})
@@ -62,10 +62,10 @@ func TestAppHandlerFallbackSend(t *testing.T) {
 }
 
 func TestAppHandlerNotFound(t *testing.T) {
-	app := newTestApp(t, []apientry.RouteArgs{{
+	app := newTestApp(t, []api.RouteArgs{{
 		Pattern: "/ping",
 		Method:  "GET",
-		Handler: func(apientry.Request, apientry.Response) {},
+		Handler: func(api.Request, api.Response) {},
 	}})
 
 	w := httptest.NewRecorder()
@@ -77,10 +77,10 @@ func TestAppHandlerNotFound(t *testing.T) {
 }
 
 func TestAppHandlerPanicRecovered(t *testing.T) {
-	app := newTestApp(t, []apientry.RouteArgs{{
+	app := newTestApp(t, []api.RouteArgs{{
 		Pattern: "/boom",
 		Method:  "GET",
-		Handler: func(apientry.Request, apientry.Response) {
+		Handler: func(api.Request, api.Response) {
 			panic("boom")
 		},
 	}})
@@ -98,10 +98,10 @@ func TestAppHandlerBodyTooLarge(t *testing.T) {
 	request.SetMaxBodySize(16)
 	defer request.SetMaxBodySize(old)
 
-	app := newTestApp(t, []apientry.RouteArgs{{
+	app := newTestApp(t, []api.RouteArgs{{
 		Pattern: "/create",
 		Method:  "POST",
-		Handler: func(apientry.Request, apientry.Response) {
+		Handler: func(api.Request, api.Response) {
 			t.Error("超限请求不应进入 handler")
 		},
 	}})
@@ -119,10 +119,10 @@ func TestAppHandlerBodyTooLarge(t *testing.T) {
 }
 
 func TestAppErrorEnvelope(t *testing.T) {
-	app := newTestApp(t, []apientry.RouteArgs{{
+	app := newTestApp(t, []api.RouteArgs{{
 		Pattern: "/ping",
 		Method:  "GET",
-		Handler: func(apientry.Request, apientry.Response) {},
+		Handler: func(api.Request, api.Response) {},
 	}})
 
 	req := httptest.NewRequest("GET", "/en/app/demo/nope", nil)
@@ -143,10 +143,10 @@ func TestAppErrorEnvelope(t *testing.T) {
 }
 
 func TestAppPanicEnvelope(t *testing.T) {
-	app := newTestApp(t, []apientry.RouteArgs{{
+	app := newTestApp(t, []api.RouteArgs{{
 		Pattern: "/boom",
 		Method:  "GET",
-		Handler: func(apientry.Request, apientry.Response) {
+		Handler: func(api.Request, api.Response) {
 			panic("boom")
 		},
 	}})
@@ -168,10 +168,10 @@ func TestAppBodyTooLargeEnvelope(t *testing.T) {
 	request.SetMaxBodySize(16)
 	defer request.SetMaxBodySize(old)
 
-	app := newTestApp(t, []apientry.RouteArgs{{
+	app := newTestApp(t, []api.RouteArgs{{
 		Pattern: "/create",
 		Method:  "POST",
-		Handler: func(apientry.Request, apientry.Response) {
+		Handler: func(api.Request, api.Response) {
 			t.Error("超限请求不应进入 handler")
 		},
 	}})
@@ -199,10 +199,10 @@ func TestAppErrorEnvelopeLocalized(t *testing.T) {
 	}
 
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{
+	table.Route(api.RouteArgs{
 		Pattern: "/ping",
 		Method:  "GET",
-		Handler: func(apientry.Request, apientry.Response) {},
+		Handler: func(api.Request, api.Response) {},
 	})
 	if err := table.Builder(); err != nil {
 		t.Fatal(err)
@@ -227,10 +227,10 @@ func TestAppErrorEnvelopeLocalized(t *testing.T) {
 }
 
 func TestAppHandlerHealthz(t *testing.T) {
-	app := newTestApp(t, []apientry.RouteArgs{{
+	app := newTestApp(t, []api.RouteArgs{{
 		Pattern: "/ping",
 		Method:  "GET",
-		Handler: func(apientry.Request, apientry.Response) {},
+		Handler: func(api.Request, api.Response) {},
 	}})
 
 	w := httptest.NewRecorder()
@@ -246,10 +246,10 @@ func TestAppHandlerHealthz(t *testing.T) {
 
 func TestAppMiddleware(t *testing.T) {
 	app := newTestApp(t,
-		[]apientry.RouteArgs{{
+		[]api.RouteArgs{{
 			Pattern: "/ping",
 			Method:  "GET",
-			Handler: func(apientry.Request, apientry.Response) {},
+			Handler: func(api.Request, api.Response) {},
 		}},
 		func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -269,10 +269,10 @@ func TestAppMiddleware(t *testing.T) {
 
 func TestAppRunShutdown(t *testing.T) {
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{
+	table.Route(api.RouteArgs{
 		Pattern: "/ping",
 		Method:  "GET",
-		Handler: func(apientry.Request, apientry.Response) {},
+		Handler: func(api.Request, api.Response) {},
 	})
 	if err := table.Builder(); err != nil {
 		t.Fatal(err)

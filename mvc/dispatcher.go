@@ -13,7 +13,7 @@ package mvc
 
 import (
 	"fmt"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"net/http"
 	"reflect"
 	"strings"
@@ -243,29 +243,29 @@ func (d *Dispatcher) ensureIndex(meta *controllerMeta, typ reflect.Type) *contro
 }
 
 // Handler 返回可挂到 App.Options.Fallback 的处理器
-func (d *Dispatcher) Handler() apientry.Handler {
-	return func(req apientry.Request, res apientry.Response) {
+func (d *Dispatcher) Handler() api.Handler {
+	return func(req api.Request, res api.Response) {
 		d.Dispatch(req, res)
 	}
 }
 
 // HandlerFor 返回固定 controller/action 的 handler，供路由 target 使用。
-func (d *Dispatcher) HandlerFor(controller, action string) apientry.Handler {
+func (d *Dispatcher) HandlerFor(controller, action string) api.Handler {
 	controller = strings.ToLower(strings.TrimSpace(controller))
 	action = strings.ToLower(strings.TrimSpace(action))
-	return func(req apientry.Request, res apientry.Response) {
+	return func(req api.Request, res api.Response) {
 		d.dispatch(req, res, controller, action)
 	}
 }
 
 // Dispatch 按三段前缀派发: entry/controller/action/args...
-func (d *Dispatcher) Dispatch(req apientry.Request, res apientry.Response) {
+func (d *Dispatcher) Dispatch(req api.Request, res api.Response) {
 	controllerName := strings.ToLower(trimSuffix(req, req.ControllerName()))
 	actionName := strings.ToLower(trimSuffix(req, req.ActionName()))
 	d.dispatch(req, res, controllerName, actionName)
 }
 
-func (d *Dispatcher) dispatch(req apientry.Request, res apientry.Response, controllerName, actionName string) {
+func (d *Dispatcher) dispatch(req api.Request, res api.Response, controllerName, actionName string) {
 	defer func() {
 		if rec := recover(); rec != nil {
 			if d.logger != nil {
@@ -379,7 +379,7 @@ func callAction(action actionMeta, instance reflect.Value, ctx *Context) (any, e
 	return result, nil
 }
 
-func (d *Dispatcher) render(req apientry.Request, res apientry.Response, name string, result any) {
+func (d *Dispatcher) render(req api.Request, res api.Response, name string, result any) {
 	switch value := result.(type) {
 	case nil:
 		res.SetCode(http.StatusNoContent)
@@ -418,7 +418,7 @@ func (d *Dispatcher) render(req apientry.Request, res apientry.Response, name st
 	}
 }
 
-func (d *Dispatcher) fail(req apientry.Request, res apientry.Response, status int, err error) {
+func (d *Dispatcher) fail(req api.Request, res api.Response, status int, err error) {
 	locale := ""
 	if req != nil {
 		locale = req.Lang()
@@ -446,7 +446,7 @@ func (d *Dispatcher) fail(req apientry.Request, res apientry.Response, status in
 	if view.WantsJSON(req) {
 		res.SetHeaders("Content-Type", "application/json; charset=utf-8")
 		res.SetCode(status)
-		res.SetData(core.Envelope{Code: status * 100, Message: message, Data: nil, TraceID: core.TraceID(req)})
+		res.SetData(core.Envelope{Code: status * 100, Message: message, Data: nil, TraceID: api.TraceID(req)})
 		_ = res.Send()
 		return
 	}
@@ -462,7 +462,7 @@ func statusOf(err error) int {
 }
 
 // trimSuffix 去掉 .json / .html 等 URL 后缀
-func trimSuffix(req apientry.Request, segment string) string {
+func trimSuffix(req api.Request, segment string) string {
 	suffix := req.UrlSuffix()
 	if suffix == "" {
 		return segment
@@ -471,7 +471,7 @@ func trimSuffix(req apientry.Request, segment string) string {
 }
 
 // pathArgs 取第 4 段起的路径参数, 自动去掉 .json/.html 后缀
-func pathArgs(req apientry.Request) []string {
+func pathArgs(req api.Request) []string {
 	path := req.Path()
 	if suffix := req.UrlSuffix(); suffix != "" {
 		path = strings.TrimSuffix(path, "."+suffix)

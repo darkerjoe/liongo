@@ -16,7 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -54,13 +54,13 @@ type Options struct {
 	// CLIUseRoute 让 CLI Entry 走 Route -> Action 链路（默认 false，保持命令注册表）。
 	CLIUseRoute bool
 	// Handlers 路由 handler 注册表；routes.json 的 handler 通过名字引用
-	Handlers map[string]apientry.Handler
+	Handlers map[string]api.Handler
 	// Targets 路由 target 注册表（如 mvc:order/list）；routes.json 的 target 通过名字引用
-	Targets map[string]apientry.Handler
+	Targets map[string]api.Handler
 	// Middlewares 命名中间件注册表；app.json 的 middleware 通过名字引用
 	Middlewares map[string]func(http.Handler) http.Handler
 	// Fallbacks 命名 fallback 注册表；app.json 的 fallback 通过名字引用
-	Fallbacks map[string]apientry.Handler
+	Fallbacks map[string]api.Handler
 	// StrictConfig 严格校验未知配置文件和 app/routes 未知字段
 	StrictConfig bool
 	// Addr 监听地址, 默认 ":8080"
@@ -91,7 +91,7 @@ type Options struct {
 	Tracer core.Tracer
 	// Fallback 路由未命中时的兜底处理器(可选)
 	// 典型用法: mvc.Dispatcher.Handler(), 按三段前缀派发控制器
-	Fallback apientry.Handler
+	Fallback api.Handler
 }
 
 // normalize 补齐默认值并校验

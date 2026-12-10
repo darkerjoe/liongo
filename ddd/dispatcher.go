@@ -14,7 +14,7 @@ package ddd
 import (
 	"context"
 	"fmt"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"net/http"
 	"strings"
 
@@ -46,30 +46,30 @@ func NewDispatcher(registry *Registry, opts ...DispatcherOption) *Dispatcher {
 }
 
 // Handler 返回可作为 App fallback 使用的 handler
-func (d *Dispatcher) Handler() apientry.Handler {
-	return func(req apientry.Request, res apientry.Response) {
+func (d *Dispatcher) Handler() api.Handler {
+	return func(req api.Request, res api.Response) {
 		env, status := d.dispatch(req)
 		d.write(req, res, env, status)
 	}
 }
 
 // HandlerFor 返回固定 context/usecase 的 handler，供路由 target 使用。
-func (d *Dispatcher) HandlerFor(contextName, usecase string) apientry.Handler {
+func (d *Dispatcher) HandlerFor(contextName, usecase string) api.Handler {
 	contextName = strings.ToLower(strings.TrimSpace(contextName))
 	usecase = strings.ToLower(strings.TrimSpace(usecase))
-	return func(req apientry.Request, res apientry.Response) {
+	return func(req api.Request, res api.Response) {
 		env, status := d.dispatchFor(req, contextName, usecase)
 		d.write(req, res, env, status)
 	}
 }
 
-func (d *Dispatcher) write(req apientry.Request, res apientry.Response, env core.Envelope, status int) {
+func (d *Dispatcher) write(req api.Request, res api.Response, env core.Envelope, status int) {
 	if err := dddresponse.Write(res, env, status); err != nil {
 		_ = err
 	}
 }
 
-func (d *Dispatcher) dispatch(req apientry.Request) (env core.Envelope, status int) {
+func (d *Dispatcher) dispatch(req api.Request) (env core.Envelope, status int) {
 	if req == nil {
 		return d.dispatchFor(req, "", "")
 	}
@@ -77,7 +77,7 @@ func (d *Dispatcher) dispatch(req apientry.Request) (env core.Envelope, status i
 	return d.dispatchFor(req, contextName, usecase)
 }
 
-func (d *Dispatcher) dispatchFor(req apientry.Request, contextName, usecase string) (env core.Envelope, status int) {
+func (d *Dispatcher) dispatchFor(req api.Request, contextName, usecase string) (env core.Envelope, status int) {
 	var lang core.Lang
 	if d != nil {
 		lang = d.lang
@@ -129,7 +129,7 @@ func (d *Dispatcher) dispatchFor(req apientry.Request, contextName, usecase stri
 	return env, http.StatusOK
 }
 
-func inputFrom(req apientry.Request, contextName, usecase string) Input {
+func inputFrom(req api.Request, contextName, usecase string) Input {
 	params := req.LawParams()
 	if params == nil {
 		params = make(map[string]any)
@@ -141,7 +141,7 @@ func inputFrom(req apientry.Request, contextName, usecase string) Input {
 	}
 }
 
-func routeParts(req apientry.Request) (string, string) {
+func routeParts(req api.Request) (string, string) {
 	controller := strings.ToLower(strings.TrimSpace(req.ControllerName()))
 	action := strings.ToLower(strings.TrimSpace(req.ActionName()))
 	suffix := strings.TrimSpace(req.UrlSuffix())
@@ -168,7 +168,7 @@ func routeParts(req apientry.Request) (string, string) {
 	return controller, action
 }
 
-func requestArgs(req apientry.Request, contextName, usecase string) []string {
+func requestArgs(req api.Request, contextName, usecase string) []string {
 	segments := pathSegments(req)
 	suffix := strings.TrimSpace(req.UrlSuffix())
 	for i := 0; i+1 < len(segments); i++ {
@@ -193,7 +193,7 @@ func matchSegment(segment, name, suffix string) bool {
 	return strings.EqualFold(segment, name)
 }
 
-func pathSegments(req apientry.Request) []string {
+func pathSegments(req api.Request) []string {
 	path := ""
 	if url := req.LawUrl(); url != nil {
 		path = url.Path
@@ -211,10 +211,10 @@ func pathSegments(req apientry.Request) []string {
 	return segments
 }
 
-func requestMeta(req apientry.Request) Meta {
+func requestMeta(req api.Request) Meta {
 	return Meta{
 		Lang:    req.Lang(),
 		UserID:  req.Username(),
-		TraceID: core.TraceID(req),
+		TraceID: api.TraceID(req),
 	}
 }

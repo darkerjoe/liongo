@@ -9,7 +9,7 @@
 // +----------------------------------------------------------------------
 // | Description: 句柄/处理器定义文件
 // +----------------------------------------------------------------------
-package apientry
+package api
 
 // Handler 用户业务逻辑入口
 type Handler func(request Request, response Response)

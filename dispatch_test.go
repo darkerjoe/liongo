@@ -3,7 +3,7 @@ package liongo
 import (
 	"context"
 	"errors"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -40,7 +40,7 @@ func TestAppRegisterAction(t *testing.T) {
 func newTestAppWithOptions(t *testing.T, opts Options) *App {
 	t.Helper()
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(apientry.Request, apientry.Response) {}})
+	table.Route(api.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(api.Request, api.Response) {}})
 	if err := table.Builder(); err != nil {
 		t.Fatal(err)
 	}

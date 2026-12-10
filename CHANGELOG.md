@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.1.0 (2026-12-11)
+
+### Changed
+
+- HTTP 契约再次下沉到 `internal/entry/api`，删除公共 `apientry`；
+- 门面保留 `liongo.Request/Response/Handler/RouteArgs/Router` 别名；
+- `core` 不再依赖 HTTP 契约。
+
 ## v2.0.0 (2026-12-11)
 
 ### Changed

@@ -2,7 +2,7 @@ package liongo
 
 import (
 	"context"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
@@ -36,7 +36,7 @@ func TestRuntimeFileSystem(t *testing.T) {
 	}}`)
 
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(apientry.Request, apientry.Response) {}})
+	table.Route(api.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(api.Request, api.Response) {}})
 	if err := table.Builder(); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestRuntimeFileCache(t *testing.T) {
 	writeProjectConfig(t, root, "cache.json", `{"default":{"driver":"file","filesystem":"default","prefix":"cache"}}`)
 
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(apientry.Request, apientry.Response) {}})
+	table.Route(api.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(api.Request, api.Response) {}})
 	if err := table.Builder(); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestRuntimeLazyComponents(t *testing.T) {
 	writeProjectConfig(t, root, "notifier.json", `{"default":{"driver":"fake-test"}}`)
 
 	table := NewRouteTable()
-	table.Route(apientry.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(apientry.Request, apientry.Response) {}})
+	table.Route(api.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(api.Request, api.Response) {}})
 	if err := table.Builder(); err != nil {
 		t.Fatal(err)
 	}

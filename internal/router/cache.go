@@ -12,7 +12,7 @@
 package router
 
 import (
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"sync"
 	"time"
 )
@@ -23,7 +23,7 @@ type cache struct {
 }
 type cacheItem struct {
 	expire  time.Time
-	handler apientry.Handler
+	handler api.Handler
 	params  map[string]string
 	pattern string
 }

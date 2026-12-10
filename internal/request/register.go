@@ -12,17 +12,17 @@
 package request
 
 import (
-	"github.com/darkerjoe/liongo/apientry"
+	entryapi "github.com/darkerjoe/liongo/internal/entry/api"
 	"net/http"
 )
 
 func init() {
 	// 注册 API 请求处理类型
-	apientry.RegisterRequest("api", func(r *http.Request, w http.ResponseWriter) (apientry.Request, error) {
+	entryapi.RegisterRequest("api", func(r *http.Request, w http.ResponseWriter) (entryapi.Request, error) {
 		return NewApi(w, r), nil
 	})
 	// 注册 CLI 请求处理类型
-	apientry.RegisterRequest("cli", func(r *http.Request, w http.ResponseWriter) (apientry.Request, error) {
+	entryapi.RegisterRequest("cli", func(r *http.Request, w http.ResponseWriter) (entryapi.Request, error) {
 		return NewCli()
 	})
 }

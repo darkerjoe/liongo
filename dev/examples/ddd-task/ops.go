@@ -2,13 +2,13 @@ package main
 
 import (
 	"crypto/subtle"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"strings"
 )
 
 // opsAllowed 运维端点访问控制:
 // 配置 token 时必须匹配; 未配置时仅允许本机回环地址
-func opsAllowed(req apientry.Request, token string) bool {
+func opsAllowed(req api.Request, token string) bool {
 	if req == nil {
 		return false
 	}

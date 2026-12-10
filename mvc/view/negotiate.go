@@ -13,7 +13,7 @@ package view
 
 import (
 	"encoding/json"
-	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"strings"
 
 	"github.com/darkerjoe/liongo/core"
@@ -31,7 +31,7 @@ func NewNegotiator(jsonView, htmlView View) *Negotiator {
 }
 
 // Render 选择视图并渲染
-func (n *Negotiator) Render(req apientry.Request, res apientry.Response, name string, data any) error {
+func (n *Negotiator) Render(req api.Request, res api.Response, name string, data any) error {
 	if n.choose(req) == n.HTML && n.HTML != nil {
 		return n.HTML.Render(req, res, name, data)
 	}
@@ -39,7 +39,7 @@ func (n *Negotiator) Render(req apientry.Request, res apientry.Response, name st
 }
 
 // RenderError 按协商结果输出错误
-func (n *Negotiator) RenderError(req apientry.Request, res apientry.Response, status int, message string) error {
+func (n *Negotiator) RenderError(req api.Request, res api.Response, status int, message string) error {
 	target := n.JSON
 	if n.choose(req) == n.HTML && n.HTML != nil {
 		target = n.HTML
@@ -52,7 +52,7 @@ func (n *Negotiator) RenderError(req apientry.Request, res apientry.Response, st
 			Code:    status * 100,
 			Message: message,
 			Data:    nil,
-			TraceID: core.TraceID(req),
+			TraceID: api.TraceID(req),
 		})
 		if err != nil {
 			return err
@@ -62,7 +62,7 @@ func (n *Negotiator) RenderError(req apientry.Request, res apientry.Response, st
 	return write(res, status, "text/plain; charset=utf-8", message)
 }
 
-func (n *Negotiator) choose(req apientry.Request) View {
+func (n *Negotiator) choose(req api.Request) View {
 	if n.HTML == nil {
 		return n.JSON
 	}
@@ -83,7 +83,7 @@ func (n *Negotiator) choose(req apientry.Request) View {
 }
 
 // WantsJSON 判断请求是否期望 JSON
-func WantsJSON(req apientry.Request) bool {
+func WantsJSON(req api.Request) bool {
 	if strings.EqualFold(req.UrlSuffix(), "json") {
 		return true
 	}
