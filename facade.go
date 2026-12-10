@@ -152,6 +152,26 @@ type (
 	TenantInput    = authztenant.Input
 )
 
+// 入口门面类型。
+type (
+	Entry           = core.Entry
+	EntryFactory    = core.EntryFactory
+	Dispatcher      = core.Dispatcher
+	DispatchHandler = core.DispatchHandler
+	Invocation      = core.Invocation
+	Reply           = core.Reply
+)
+
+// RegisterEntry 注册入口驱动。
+func RegisterEntry(name string, factory core.EntryFactory) {
+	core.RegisterEntry(name, factory)
+}
+
+// NewEntry 按名称创建入口驱动。
+func NewEntry(name string, config map[string]any) (core.Entry, error) {
+	return core.NewEntry(name, config)
+}
+
 // NewFileSystemCollector 创建 FileSystem 指标采集器。
 func NewFileSystemCollector(driver string, fs core.FileSystem) core.MetricsCollector {
 	return collector.NewFileSystem(driver, fs)
