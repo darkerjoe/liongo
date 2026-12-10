@@ -19,6 +19,8 @@ import (
 	"github.com/darkerjoe/liongo/core"
 	_ "github.com/darkerjoe/liongo/internal/entry/api"
 	_ "github.com/darkerjoe/liongo/internal/entry/cli"
+	_ "github.com/darkerjoe/liongo/internal/entry/grpc"
+	_ "github.com/darkerjoe/liongo/internal/entry/mq"
 )
 
 // Runner 绑定一个 Entry；保留为兼容门面。

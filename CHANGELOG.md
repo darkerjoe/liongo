@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.15.0 (2026-12-11)
+
+### Added
+
+- 官方 gRPC Entry shell：`internal/entry/grpc`；
+- 官方 MQ Entry shell：`internal/entry/mq`；
+- gRPC/MQ Entry 单元测试。
+
 ## v0.14.1 (2026-12-11)
 
 ### Added
