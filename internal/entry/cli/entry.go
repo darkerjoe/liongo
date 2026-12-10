@@ -83,8 +83,8 @@ func commandFromArgs(args []string) (string, []string) {
 	return "", args
 }
 
-func parseArgs(args []string) map[string]any {
-	payload := make(map[string]any)
+func parseArgs(args []string) map[string]string {
+	payload := make(map[string]string)
 	for _, arg := range args {
 		arg = strings.TrimLeft(arg, "-")
 		key, value, ok := strings.Cut(arg, "=")

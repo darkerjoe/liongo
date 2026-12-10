@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.17.0 (unreleased)
+
+### Added
+
+- `core.RouteRequest` / `Route` / `RouteMatch` / `Guard` / `Projector`；
+- `core.RouteSpec` 与 `internal/route.Registry`；
+- `App.RegisterRoute` / `MatchRoute` / `DispatchRoute`；
+- `core/apientry.Projector`；
+- `internal/entry/cli.Projector`（支持旧 `-url` 投影）。
+
 ## v0.16.1 (2026-12-11)
 
 ### Added

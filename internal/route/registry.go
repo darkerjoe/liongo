@@ -1,0 +1,58 @@
+// Package route provides the default transport-neutral Route registry.
+package route
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+
+	"github.com/darkerjoe/liongo/core"
+)
+
+// Registry is an in-memory RouteRegistry.
+type Registry struct {
+	mu     sync.RWMutex
+	routes []core.Route
+	names  map[string]bool
+}
+
+func New() *Registry {
+	return &Registry{names: make(map[string]bool)}
+}
+
+func (r *Registry) Register(route core.Route) error {
+	if route == nil {
+		return errors.New("route: route is nil")
+	}
+	if route.Name() == "" {
+		return errors.New("route: name is required")
+	}
+	if route.Action() == "" {
+		return fmt.Errorf("route %q: action is required", route.Name())
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.names[route.Name()] {
+		return fmt.Errorf("route %q already registered", route.Name())
+	}
+	r.names[route.Name()] = true
+	r.routes = append(r.routes, route)
+	return nil
+}
+
+func (r *Registry) Match(ctx context.Context, request core.RouteRequest) (core.RouteMatch, bool, error) {
+	r.mu.RLock()
+	routes := append([]core.Route(nil), r.routes...)
+	r.mu.RUnlock()
+	for _, route := range routes {
+		match, ok, err := route.Match(ctx, request)
+		if err != nil {
+			return core.RouteMatch{}, false, err
+		}
+		if ok {
+			return match, true, nil
+		}
+	}
+	return core.RouteMatch{}, false, nil
+}

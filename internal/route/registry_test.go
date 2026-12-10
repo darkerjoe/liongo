@@ -1,0 +1,44 @@
+package route
+
+import (
+	"context"
+	"testing"
+
+	"github.com/darkerjoe/liongo/core"
+)
+
+func TestRegistryMatch(t *testing.T) {
+	registry := New()
+	if err := registry.Register(&core.RouteSpec{
+		RouteName: "task.read", ActionName: "task.read",
+		Protocols: []string{"http"}, Operations: []string{"GET"},
+		Target: "/task/{id}",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	match, ok, err := registry.Match(context.Background(), core.RouteRequest{
+		Protocol: "http", Operation: "GET", Target: "/task/1",
+	})
+	if err != nil || !ok {
+		t.Fatalf("match=%v ok=%v err=%v", match, ok, err)
+	}
+	if match.Params["id"] != "1" {
+		t.Fatalf("params=%v", match.Params)
+	}
+	if _, ok, err := registry.Match(context.Background(), core.RouteRequest{
+		Protocol: "grpc", Operation: "GET", Target: "/task/1",
+	}); err != nil || ok {
+		t.Fatalf("unexpected match: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestRegistryDuplicate(t *testing.T) {
+	registry := New()
+	route := &core.RouteSpec{RouteName: "a", ActionName: "a"}
+	if err := registry.Register(route); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(route); err == nil {
+		t.Fatal("duplicate route should fail")
+	}
+}

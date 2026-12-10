@@ -19,22 +19,7 @@ func (a *App) Dispatch(ctx context.Context, invocation core.Invocation) (core.Re
 		return core.Reply{}, errors.New("liongo: dispatcher is nil")
 	}
 	if invocation.Entry != "api" && invocation.Entry != "cli" {
-		var err error
-		ctx, invocation, err = a.authorizeInvocation(ctx, invocation)
-		if err != nil {
-			return core.Reply{}, err
-		}
-		start := time.Now()
-		reply, err := a.dispatcher.Dispatch(ctx, invocation)
-		if a.opts.Metrics != nil {
-			tags := map[string]string{"entry": invocation.Entry, "action": invocation.Action}
-			a.opts.Metrics.Counter("liongo_dispatch_requests_total", 1, tags)
-			a.opts.Metrics.Histogram("liongo_dispatch_duration_seconds", time.Since(start).Seconds(), tags)
-			if err != nil {
-				a.opts.Metrics.Counter("liongo_dispatch_errors_total", 1, tags)
-			}
-		}
-		return reply, err
+		return a.dispatchGeneric(ctx, invocation)
 	}
 	if invocation.Entry == "cli" {
 		var err error
@@ -78,6 +63,25 @@ func (a *App) Dispatch(ctx context.Context, invocation core.Invocation) (core.Re
 		return core.Reply{}, nil
 	}
 	return a.dispatcher.Dispatch(ctx, invocation)
+}
+
+func (a *App) dispatchGeneric(ctx context.Context, invocation core.Invocation) (core.Reply, error) {
+	var err error
+	ctx, invocation, err = a.authorizeInvocation(ctx, invocation)
+	if err != nil {
+		return core.Reply{}, err
+	}
+	start := time.Now()
+	reply, err := a.dispatcher.Dispatch(ctx, invocation)
+	if a.opts.Metrics != nil {
+		tags := map[string]string{"entry": invocation.Entry, "action": invocation.Action}
+		a.opts.Metrics.Counter("liongo_dispatch_requests_total", 1, tags)
+		a.opts.Metrics.Histogram("liongo_dispatch_duration_seconds", time.Since(start).Seconds(), tags)
+		if err != nil {
+			a.opts.Metrics.Counter("liongo_dispatch_errors_total", 1, tags)
+		}
+	}
+	return reply, err
 }
 
 // RegisterCommand 注册 CLI 命令；CLI 命令与 HTTP 路由分离。

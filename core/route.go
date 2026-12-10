@@ -1,0 +1,158 @@
+package core
+
+import (
+	"context"
+	"fmt"
+	"strings"
+)
+
+// RouteRequest is the transport-neutral input to a Route.
+type RouteRequest struct {
+	Entry      string
+	Authority  string
+	Protocol   string
+	Operation  string
+	Target     string
+	Format     string
+	Metadata   map[string][]string
+	Params     map[string]string
+	Attributes map[string]any
+}
+
+// RouteMatch is the result of a successful Route match.
+type RouteMatch struct {
+	Route  Route
+	Params map[string]string
+}
+
+// Guard runs after Route matching and before Action execution.
+type Guard interface {
+	Check(ctx context.Context, request RouteRequest, match RouteMatch) error
+}
+
+// Route matches a transport-neutral request and names the Action to execute.
+type Route interface {
+	Name() string
+	Action() string
+	Match(ctx context.Context, request RouteRequest) (RouteMatch, bool, error)
+	Guards() []Guard
+}
+
+// Projector maps a transport request to RouteRequest.
+type Projector interface {
+	Project(ctx context.Context, raw any) (RouteRequest, error)
+}
+
+// RouteRegistry stores and matches Routes.
+type RouteRegistry interface {
+	Register(route Route) error
+	Match(ctx context.Context, request RouteRequest) (RouteMatch, bool, error)
+}
+
+// RouteSpec is the default Route implementation.
+type RouteSpec struct {
+	RouteName   string
+	ActionName  string
+	Authority   []string
+	Protocols   []string
+	Operations  []string
+	Target      string
+	Formats     []string
+	DenyFormats []string
+	Metadata    map[string]string
+	Attributes  map[string]string
+	RouteGuards []Guard
+}
+
+func (r *RouteSpec) Name() string    { return r.RouteName }
+func (r *RouteSpec) Action() string  { return r.ActionName }
+func (r *RouteSpec) Guards() []Guard { return r.RouteGuards }
+
+func (r *RouteSpec) Match(_ context.Context, request RouteRequest) (RouteMatch, bool, error) {
+	if r == nil || r.RouteName == "" || r.ActionName == "" {
+		return RouteMatch{}, false, fmt.Errorf("route: name/action is required")
+	}
+	if !matchValue(r.Authority, request.Authority) ||
+		!matchValue(r.Protocols, request.Protocol) ||
+		!matchValue(r.Operations, request.Operation) ||
+		!matchFormat(r.Formats, r.DenyFormats, request.Format) {
+		return RouteMatch{}, false, nil
+	}
+	for key, want := range r.Metadata {
+		if !containsValue(request.Metadata[key], want) {
+			return RouteMatch{}, false, nil
+		}
+	}
+	for key, want := range r.Attributes {
+		if fmt.Sprint(request.Attributes[key]) != want {
+			return RouteMatch{}, false, nil
+		}
+	}
+	params, ok := matchTarget(r.Target, request.Target)
+	if !ok {
+		return RouteMatch{}, false, nil
+	}
+	merged := make(map[string]string, len(request.Params)+len(params))
+	for key, value := range request.Params {
+		merged[key] = value
+	}
+	for key, value := range params {
+		merged[key] = value
+	}
+	return RouteMatch{Route: r, Params: merged}, true, nil
+}
+
+func matchValue(values []string, actual string) bool {
+	if len(values) == 0 {
+		return true
+	}
+	for _, value := range values {
+		if value == "*" || value == actual {
+			return true
+		}
+	}
+	return false
+}
+
+func matchFormat(allow, deny []string, actual string) bool {
+	for _, value := range deny {
+		if value == "*" || value == actual {
+			return false
+		}
+	}
+	return matchValue(allow, actual)
+}
+
+func containsValue(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+func matchTarget(pattern, actual string) (map[string]string, bool) {
+	if pattern == "" {
+		return map[string]string{}, true
+	}
+	patternParts := strings.Split(strings.Trim(pattern, "/"), "/")
+	actualParts := strings.Split(strings.Trim(actual, "/"), "/")
+	if len(patternParts) != len(actualParts) {
+		return nil, false
+	}
+	params := make(map[string]string)
+	for i, part := range patternParts {
+		if strings.HasPrefix(part, "{") && strings.HasSuffix(part, "}") && len(part) > 2 {
+			params[part[1:len(part)-1]] = actualParts[i]
+			continue
+		}
+		if part == "*" {
+			continue
+		}
+		if part != actualParts[i] {
+			return nil, false
+		}
+	}
+	return params, true
+}

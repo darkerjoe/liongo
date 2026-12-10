@@ -26,6 +26,7 @@ import (
 	"github.com/darkerjoe/liongo/core"
 	entrycli "github.com/darkerjoe/liongo/internal/entry/cli"
 	requestdriver "github.com/darkerjoe/liongo/internal/request"
+	"github.com/darkerjoe/liongo/internal/route"
 	"github.com/darkerjoe/liongo/internal/x/netx"
 )
 
@@ -129,6 +130,7 @@ type App struct {
 	runtime    *Runtime
 	dispatcher core.Dispatcher
 	commands   *entrycli.Registry
+	routes     *route.Registry
 	inFlight   atomic.Int64
 }
 
