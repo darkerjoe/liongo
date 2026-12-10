@@ -37,6 +37,17 @@ func (r *Registry) Register(route core.Route) error {
 	if r.names[route.Name()] {
 		return fmt.Errorf("route %q already registered", route.Name())
 	}
+	if keyer, ok := route.(core.BindingKeyer); ok {
+		for _, existing := range r.routes {
+			other, otherOK := existing.(core.BindingKeyer)
+			if !otherOK || priority(existing) != priority(route) {
+				continue
+			}
+			if other.BindingKey() == keyer.BindingKey() {
+				return fmt.Errorf("route %q conflicts with %q at priority %d", route.Name(), existing.Name(), priority(route))
+			}
+		}
+	}
 	r.names[route.Name()] = true
 	r.routes = append(r.routes, route)
 	sort.SliceStable(r.routes, func(i, j int) bool {

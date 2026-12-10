@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -48,6 +49,11 @@ type Prioritized interface {
 	Priority() int
 }
 
+// BindingKeyer is an optional exact-binding identity used for conflict checks.
+type BindingKeyer interface {
+	BindingKey() string
+}
+
 // RouteRegistry stores and matches Routes.
 type RouteRegistry interface {
 	Register(route Route) error
@@ -74,6 +80,39 @@ func (r *RouteSpec) Name() string    { return r.RouteName }
 func (r *RouteSpec) Action() string  { return r.ActionName }
 func (r *RouteSpec) Guards() []Guard { return r.RouteGuards }
 func (r *RouteSpec) Priority() int   { return r.RoutePriority }
+
+// BindingKey returns a canonical key for exact binding conflict checks.
+func (r *RouteSpec) BindingKey() string {
+	if r == nil {
+		return ""
+	}
+	return strings.Join([]string{
+		strings.Join(r.Authority, ","),
+		strings.Join(r.Protocols, ","),
+		strings.Join(r.Operations, ","),
+		r.Target,
+		strings.Join(r.Formats, ","),
+		strings.Join(r.DenyFormats, ","),
+		metadataKey(r.Metadata),
+		metadataKey(r.Attributes),
+	}, "|")
+}
+
+func metadataKey(values map[string]string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, key := range keys {
+		parts = append(parts, key+"="+values[key])
+	}
+	return strings.Join(parts, ";")
+}
 
 func (r *RouteSpec) Match(_ context.Context, request RouteRequest) (RouteMatch, bool, error) {
 	if r == nil || r.RouteName == "" || r.ActionName == "" {

@@ -32,6 +32,28 @@ func TestRegistryMatch(t *testing.T) {
 	}
 }
 
+func TestRegistryConflict(t *testing.T) {
+	registry := New()
+	if err := registry.Register(&core.RouteSpec{
+		RouteName: "a", ActionName: "a",
+		Protocols: []string{"http"}, Operations: []string{"GET"}, Target: "/task",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(&core.RouteSpec{
+		RouteName: "same-priority", ActionName: "same-priority",
+		Protocols: []string{"http"}, Operations: []string{"GET"}, Target: "/task",
+	}); err == nil {
+		t.Fatal("same priority conflict should fail")
+	}
+	if err := registry.Register(&core.RouteSpec{
+		RouteName: "higher", ActionName: "higher", RoutePriority: 10,
+		Protocols: []string{"http"}, Operations: []string{"GET"}, Target: "/task",
+	}); err != nil {
+		t.Fatalf("higher priority should be allowed: %v", err)
+	}
+}
+
 func TestRegistryPriority(t *testing.T) {
 	registry := New()
 	for _, route := range []*core.RouteSpec{
