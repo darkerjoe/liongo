@@ -5,7 +5,8 @@
 ### Added
 
 - CLI Reply `cli.exit_code` 映射为 `core.ExitError`；
-- CLI 命令接入 `DispatchAuthz`。
+- CLI 命令接入 `DispatchAuthz`；
+- 外部 Entry 示例 `examples/entry-custom`。
 
 ## v0.14.0 (2026-12-10)
 
