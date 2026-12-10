@@ -26,5 +26,5 @@ func New(raw map[string]any) (core.Db, error) {
 	if dsn == "" {
 		return nil, fmt.Errorf("db: sqlite dsn is required")
 	}
-	return db.NewSQL("sqlite", dsn, "", dbkit.SQLiteDialect{})
+	return db.NewSQLWithPool("sqlite", dsn, "", dbkit.SQLiteDialect{}, dbkit.PoolConfigFromMap(raw))
 }

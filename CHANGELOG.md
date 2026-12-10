@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.13.0 (unreleased)
+
+### Added
+
+- 四库通用连接池配置：`max_open_conns`、`max_idle_conns`、`conn_max_lifetime_seconds`。
+
 ## v0.12.1 (2026-12-10)
 
 ### Fixed

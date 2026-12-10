@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/dbkit"
@@ -119,12 +120,22 @@ func (m *Mysql) open() (*Mysql, error) {
 	if err != nil {
 		return nil, err
 	}
+	dbkit.ApplyPool(db, dbkit.PoolConfig{
+		MaxOpenConns:    m.opts.MaxOpenConns,
+		MaxIdleConns:    m.opts.MaxIdleConns,
+		ConnMaxLifetime: time.Duration(m.opts.ConnMaxLifetimeSeconds) * time.Second,
+	})
 	m.Db = db
 	return m, nil
 }
 
 // 测试架构函数 - 1
 func NewSQL(driverName, dsn, schema string, dialect dbkit.Dialect) (*Mysql, error) {
+	return NewSQLWithPool(driverName, dsn, schema, dialect, dbkit.PoolConfig{})
+}
+
+// NewSQLWithPool 创建通用 database/sql 驱动并应用连接池配置。
+func NewSQLWithPool(driverName, dsn, schema string, dialect dbkit.Dialect, pool dbkit.PoolConfig) (*Mysql, error) {
 	if driverName == "" || dsn == "" || dialect == nil {
 		return nil, errors.New("db: driverName, dsn and dialect are required")
 	}
@@ -132,6 +143,7 @@ func NewSQL(driverName, dsn, schema string, dialect dbkit.Dialect) (*Mysql, erro
 	if err != nil {
 		return nil, err
 	}
+	dbkit.ApplyPool(db, pool)
 	ins := &Mysql{
 		opts:       &internal.MysqlOpts{DSN: dsn, Database: schema},
 		dialect:    dialect,

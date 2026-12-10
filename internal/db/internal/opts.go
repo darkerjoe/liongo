@@ -21,4 +21,8 @@ type MysqlOpts struct {
 	Hostport string   `json:"hostport,omitempty"` // 数据库端口
 	Prefix   string   `json:"prefix,omitempty"`   // 数据库表前缀
 	Parames  []string `json:"parames,omitempty"`  // 扩展参数
+
+	MaxOpenConns           int `json:"max_open_conns,omitempty"`
+	MaxIdleConns           int `json:"max_idle_conns,omitempty"`
+	ConnMaxLifetimeSeconds int `json:"conn_max_lifetime_seconds,omitempty"`
 }

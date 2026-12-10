@@ -75,5 +75,5 @@ func New(raw map[string]any) (core.Db, error) {
 		u.RawQuery = q.Encode()
 		dsn = u.String()
 	}
-	return db.NewSQL("sqlserver", dsn, cfg.Schema, dbkit.SQLServerDialect{})
+	return db.NewSQLWithPool("sqlserver", dsn, cfg.Schema, dbkit.SQLServerDialect{}, dbkit.PoolConfigFromMap(raw))
 }

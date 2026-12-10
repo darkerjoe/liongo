@@ -78,5 +78,5 @@ func New(raw map[string]any) (core.Db, error) {
 		u.RawQuery = q.Encode()
 		dsn = u.String()
 	}
-	return db.NewSQL("pgx", dsn, cfg.Schema, dbkit.PostgresDialect{})
+	return db.NewSQLWithPool("pgx", dsn, cfg.Schema, dbkit.PostgresDialect{}, dbkit.PoolConfigFromMap(raw))
 }
