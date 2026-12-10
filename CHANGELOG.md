@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.0 (2026-12-11)
+
+### Added
+
+- Entry / Dispatcher / Route / Invocation / Reply 公共 API 冻结；
+- v1.0 兼容策略：`core.Request/Response` 保留 Deprecated，v2.0 删除。
+
 ## v1.0.0-rc.2 (2026-12-11)
 
 ### Added
