@@ -7,14 +7,14 @@ import (
 	"github.com/darkerjoe/liongo/core"
 )
 
-// Projector maps command-line arguments to RouteRequest.
-type Projector struct {
+// Requester maps command-line arguments to RouteRequest.
+type Requester struct {
 	// ProjectAPI enables the legacy HTTP projection for -url commands.
 	ProjectAPI bool
 }
 
 // Project implements core.Projector.
-func (p Projector) Project(_ context.Context, raw any) (core.RouteRequest, error) {
+func (p Requester) Project(_ context.Context, raw any) (core.RouteRequest, error) {
 	args, _ := raw.([]string)
 	command, rest := commandFromArgs(args)
 	params := parseArgs(rest)

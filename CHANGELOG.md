@@ -7,8 +7,8 @@
 - `core.RouteRequest` / `Route` / `RouteMatch` / `Guard` / `Projector`；
 - `core.RouteSpec` 与 `internal/route.Registry`；
 - `App.RegisterRoute` / `MatchRoute` / `DispatchRoute`；
-- `internal/entry/api.Projector`；
-- `internal/entry/cli.Projector`（支持旧 `-url` 投影）。
+- `internal/entry/api.Requester`；
+- `internal/entry/cli.Requester`（支持旧 `-url` 投影）。
 
 ## v0.16.1 (2026-12-11)
 

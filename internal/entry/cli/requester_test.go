@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-func TestProjectorCommand(t *testing.T) {
-	projected, err := (Projector{}).Project(context.Background(), []string{"task:read", "--id=1"})
+func TestRequesterCommand(t *testing.T) {
+	projected, err := (Requester{}).Project(context.Background(), []string{"task:read", "--id=1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -16,8 +16,8 @@ func TestProjectorCommand(t *testing.T) {
 	}
 }
 
-func TestProjectorLegacyAPI(t *testing.T) {
-	projected, err := (Projector{ProjectAPI: true}).Project(context.Background(),
+func TestRequesterLegacyAPI(t *testing.T) {
+	projected, err := (Requester{ProjectAPI: true}).Project(context.Background(),
 		[]string{"-url", "http://example.com/task/1", "-method", "GET"})
 	if err != nil {
 		t.Fatal(err)

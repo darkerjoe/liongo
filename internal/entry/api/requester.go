@@ -1,4 +1,4 @@
-// Package api contains the HTTP/API entry and route projector.
+// Package api contains the HTTP/API entry and route requester.
 package api
 
 import (
@@ -11,14 +11,14 @@ import (
 	"github.com/darkerjoe/liongo/core"
 )
 
-// Projector maps an HTTP request to RouteRequest.
-type Projector struct{}
+// Requester maps an HTTP request to RouteRequest.
+type Requester struct{}
 
 // Project implements core.Projector.
-func (Projector) Project(_ context.Context, raw any) (core.RouteRequest, error) {
+func (Requester) Project(_ context.Context, raw any) (core.RouteRequest, error) {
 	request, ok := raw.(*http.Request)
 	if !ok || request == nil {
-		return core.RouteRequest{}, errors.New("apientry: *http.Request is required")
+		return core.RouteRequest{}, errors.New("api: *http.Request is required")
 	}
 	protocol := request.URL.Scheme
 	if protocol == "" {

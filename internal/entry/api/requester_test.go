@@ -9,7 +9,7 @@ import (
 func TestProject(t *testing.T) {
 	request := httptest.NewRequest("GET", "https://example.com/task/1.json?id=2", nil)
 	request.Header.Set("X-Requested-With", "XMLHttpRequest")
-	projected, err := (Projector{}).Project(context.Background(), request)
+	projected, err := (Requester{}).Project(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestProject(t *testing.T) {
 }
 
 func TestProjectRejectsNonHTTP(t *testing.T) {
-	if _, err := (Projector{}).Project(context.Background(), "x"); err == nil {
+	if _, err := (Requester{}).Project(context.Background(), "x"); err == nil {
 		t.Fatal("non-http request should fail")
 	}
 }
