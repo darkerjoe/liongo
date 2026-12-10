@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.16.1 (2026-12-11)
+
+### Added
+
+- 根目录布局守卫 `TestRootLayout`；
+- `dev/README.md`、`ops/README.md`。
+
 ## v0.16.0 (2026-12-11)
 
 ### Changed
