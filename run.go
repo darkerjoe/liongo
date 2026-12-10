@@ -80,8 +80,9 @@ func (a *App) entryConfig(entryName, requestName string) map[string]any {
 		}
 	case "cli":
 		return map[string]any{
-			"commands": a.commands,
-			"legacy":   func(context.Context) error { return a.runCLIRequest() },
+			"commands":  a.commands,
+			"legacy":    func(context.Context) error { return a.runCLIRequest() },
+			"use_route": a.opts.CLIUseRoute,
 		}
 	default:
 		if configured, ok := a.opts.Entries[entryName]; ok {

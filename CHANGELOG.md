@@ -10,7 +10,8 @@
 - `internal/entry/api.Requester`；
 - `internal/entry/cli.Requester`（支持旧 `-url` 投影）；
 - `internal/entry/api.Responder`（Reply -> HTTP）；
-- `Options.APIUseRoute`：API Entry 可选走 Route -> Action。
+- `Options.APIUseRoute`：API Entry 可选走 Route -> Action；
+- `Options.CLIUseRoute`：CLI Entry 可选走 Route -> Action。
 
 ## v0.16.1 (2026-12-11)
 

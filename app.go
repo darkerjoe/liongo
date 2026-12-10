@@ -50,6 +50,8 @@ type Options struct {
 	DispatchAuthz *DispatchAuthz
 	// APIUseRoute 让 API Entry 走 Route -> Action 链路（默认 false，保持旧 HTTP 路由）。
 	APIUseRoute bool
+	// CLIUseRoute 让 CLI Entry 走 Route -> Action 链路（默认 false，保持命令注册表）。
+	CLIUseRoute bool
 	// Handlers 路由 handler 注册表；routes.json 的 handler 通过名字引用
 	Handlers map[string]core.Handler
 	// Targets 路由 target 注册表（如 mvc:order/list）；routes.json 的 target 通过名字引用
