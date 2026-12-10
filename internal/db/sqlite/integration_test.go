@@ -59,4 +59,14 @@ func TestSQLiteCRUDAndORM(t *testing.T) {
 	if task.Id == 0 {
 		t.Fatal("orm id was not written back")
 	}
+	ids, err := database.Table("app_tasks").Inserts([]map[string]any{
+		{"title": "batch1"},
+		{"title": "batch2"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 2 || ids[0] == 0 || ids[1] == 0 {
+		t.Fatalf("batch ids=%v", ids)
+	}
 }
