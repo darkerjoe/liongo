@@ -9,10 +9,14 @@ import (
 
 type fakeConsumer struct {
 	message Message
+	ack     bool
+	retry   bool
 }
 
-func (f fakeConsumer) Consume(ctx context.Context, handler Handler) error {
-	_, _, err := handler(ctx, f.message)
+func (f *fakeConsumer) Consume(ctx context.Context, handler Handler) error {
+	ack, retry, err := handler(ctx, f.message)
+	f.ack = ack
+	f.retry = retry
 	return err
 }
 
@@ -23,9 +27,10 @@ func TestNewRequiresConsumer(t *testing.T) {
 }
 
 func TestRunDispatches(t *testing.T) {
-	entry, err := New(map[string]any{"consumer": fakeConsumer{message: Message{
+	consumer := &fakeConsumer{message: Message{
 		ID: "m1", Topic: "tasks", Action: "task.created", Payload: "p",
-	}}})
+	}}
+	entry, err := New(map[string]any{"consumer": consumer})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,6 +47,26 @@ func TestRunDispatches(t *testing.T) {
 	}
 	if !called {
 		t.Fatal("dispatcher was not called")
+	}
+	if !consumer.ack || consumer.retry {
+		t.Fatalf("ack=%v retry=%v", consumer.ack, consumer.retry)
+	}
+}
+
+func TestRunRetry(t *testing.T) {
+	consumer := &fakeConsumer{message: Message{ID: "m2", Action: "task.created"}}
+	entry, err := New(map[string]any{"consumer": consumer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = entry.Run(context.Background(), dispatcherFunc(func(context.Context, core.Invocation) (core.Reply, error) {
+		return core.Reply{Code: "retry", Attributes: map[string]any{"mq.ack": 0, "mq.retry": 1}}, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if consumer.ack || !consumer.retry {
+		t.Fatalf("ack=%v retry=%v", consumer.ack, consumer.retry)
 	}
 }
 

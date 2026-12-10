@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.15.1 (unreleased)
+
+### Tests
+
+- gRPC Entry health service 端到端测试；
+- MQ Entry ack/retry 语义测试。
+
 ## v0.15.0 (2026-12-11)
 
 ### Added
