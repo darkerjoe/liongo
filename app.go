@@ -40,6 +40,8 @@ type Options struct {
 	FileSystem core.FileSystem
 	// MaxBodySize 请求体上限；0 保持 request 默认值
 	MaxBodySize int64
+	// Entries 自定义入口驱动配置，key 为 Entry 名称。
+	Entries map[string]map[string]any
 	// Handlers 路由 handler 注册表；routes.json 的 handler 通过名字引用
 	Handlers map[string]core.Handler
 	// Targets 路由 target 注册表（如 mvc:order/list）；routes.json 的 target 通过名字引用

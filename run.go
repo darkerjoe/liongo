@@ -7,127 +7,131 @@
 // +----------------------------------------------------------------------
 // | Author: gzxuchao@163.com
 // +----------------------------------------------------------------------
-// | Description: 应用入口 Runner（API / CLI / 自定义 request driver）
+// | Description: 应用入口 Runner（Entry 兼容门面）
 // +----------------------------------------------------------------------
 package liongo
 
 import (
 	"context"
 	"errors"
-	"fmt"
-	"net"
 	"net/http"
+
+	"github.com/darkerjoe/liongo/core"
+	_ "github.com/darkerjoe/liongo/internal/entry/api"
+	_ "github.com/darkerjoe/liongo/internal/entry/cli"
 )
 
-// Runner 绑定一个 request driver 的入口。
+// Runner 绑定一个 Entry；保留为兼容门面。
 type Runner struct {
-	app    *App
-	driver string
+	app         *App
+	entry       core.Entry
+	requestName string
+	httpHandler http.Handler
+	err         error
 }
 
-// API 返回 HTTP 入口；driver 默认 api，可用 Options.RequestName 覆盖。
+// API 返回 HTTP 入口；driver 默认 api，可用 Options.RequestName 覆盖 request driver。
 func (a *App) API() *Runner {
-	driver := a.opts.RequestName
-	if driver == "" {
-		driver = "api"
+	requestName := a.opts.RequestName
+	if requestName == "" {
+		requestName = "api"
 	}
-	return &Runner{app: a, driver: driver}
+	return a.entryRunner("api", requestName)
 }
 
 // CLI 返回 CLI 入口；每次 Run 处理一次命令行请求。
 func (a *App) CLI() *Runner {
-	return &Runner{app: a, driver: "cli"}
+	return a.entryRunner("cli", "")
 }
 
-// Request 返回自定义 request driver 入口。
+// Request 返回 HTTP 入口，但使用自定义 request driver（兼容旧 API）。
 func (a *App) Request(name string) *Runner {
-	return &Runner{app: a, driver: name}
+	return a.entryRunner("api", name)
 }
 
-// Handler 返回该入口的 http.Handler；CLI 入口没有 HTTP handler。
-func (r *Runner) Handler() http.Handler {
-	if r == nil || r.app == nil || r.driver == "cli" {
+// Entry 返回自定义入口驱动。
+func (a *App) Entry(name string) *Runner {
+	return a.entryRunner(name, name)
+}
+
+func (a *App) entryRunner(entryName, requestName string) *Runner {
+	config := a.entryConfig(entryName, requestName)
+	entry, err := core.NewEntry(entryName, config)
+	runner := &Runner{app: a, entry: entry, requestName: requestName, err: err}
+	if entryName == "api" && requestName != "" {
+		runner.httpHandler = a.handlerFor(requestName)
+	}
+	return runner
+}
+
+func (a *App) entryConfig(entryName, requestName string) map[string]any {
+	switch entryName {
+	case "api":
+		return map[string]any{
+			"addr":             a.opts.Addr,
+			"read_timeout":     a.opts.ReadTimeout,
+			"write_timeout":    a.opts.WriteTimeout,
+			"idle_timeout":     a.opts.IdleTimeout,
+			"shutdown_timeout": a.opts.ShutdownTimeout,
+			"handler":          a.handlerFor(requestName),
+		}
+	case "cli":
+		return map[string]any{
+			"run": func(context.Context) error { return a.runCLIRequest() },
+		}
+	default:
+		if configured, ok := a.opts.Entries[entryName]; ok {
+			return configured
+		}
 		return nil
 	}
-	return r.app.handlerFor(r.driver)
 }
 
-// Run 运行入口。API/自定义驱动启动 HTTP 服务；CLI 执行一次请求。
+// Handler 返回该入口的 HTTP handler；非 HTTP 入口返回 nil。
+func (r *Runner) Handler() http.Handler {
+	if r == nil || r.httpHandler == nil {
+		return nil
+	}
+	return r.httpHandler
+}
+
+// Run 运行入口。
 func (r *Runner) Run(ctx context.Context) error {
 	if r == nil || r.app == nil {
 		return errors.New("liongo: runner is nil")
 	}
-	if r.driver == "" {
-		return errors.New("liongo: request driver is empty")
+	if r.err != nil {
+		return r.err
 	}
-	if r.driver == "cli" {
-		return r.runCLI()
-	}
-	return r.runHTTP(ctx)
+	defer func() { _ = r.app.Close() }()
+	return r.entry.Run(ctx, appDispatcher{app: r.app})
 }
 
-func (r *Runner) runHTTP(ctx context.Context) error {
-	if r.driver == "cli" {
-		return errors.New("liongo: cli driver requires app.CLI()")
-	}
-	app := r.app
-	defer func() { _ = app.Close() }()
-
-	server := &http.Server{
-		Addr:         app.opts.Addr,
-		Handler:      app.handlerFor(r.driver),
-		ReadTimeout:  app.opts.ReadTimeout,
-		WriteTimeout: app.opts.WriteTimeout,
-		IdleTimeout:  app.opts.IdleTimeout,
-	}
-	ln, err := net.Listen("tcp", app.opts.Addr)
-	if err != nil {
-		return fmt.Errorf("liongo: listen %s: %w", app.opts.Addr, err)
-	}
-
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- server.Serve(ln)
-	}()
-
-	select {
-	case err := <-errCh:
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
-		}
-		return err
-	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), app.opts.ShutdownTimeout)
-		defer cancel()
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			return fmt.Errorf("liongo: shutdown: %w", err)
-		}
-		return nil
-	}
+type appDispatcher struct {
+	app *App
 }
 
-func (r *Runner) runCLI() error {
-	app := r.app
-	defer func() { _ = app.Close() }()
+func (d appDispatcher) Dispatch(context.Context, core.Invocation) (core.Reply, error) {
+	return core.Reply{}, errors.New("liongo: dispatch is not implemented for this entry yet")
+}
 
+func (a *App) runCLIRequest() error {
 	req, err := NewRequest("cli", nil, nil)
 	if err != nil {
-		return fmt.Errorf("liongo: new cli request: %w", err)
+		return err
 	}
 	req.InitRawQuery()
-
-	router, err := NewRouterWithTable(app.opts.Table, req)
+	router, err := NewRouterWithTable(a.opts.Table, req)
 	if err != nil {
-		return fmt.Errorf("liongo: new cli router: %w", err)
+		return err
 	}
 	handler, _, ok := router.Dispatch()
 	if !ok || handler == nil {
 		return errors.New("liongo: cli route not found")
 	}
-
-	res, err := NewResponse(app.opts.ResponseName, req, nil)
+	res, err := NewResponse(a.opts.ResponseName, req, nil)
 	if err != nil {
-		return fmt.Errorf("liongo: new cli response: %w", err)
+		return err
 	}
 	handler(req, res)
 	return nil

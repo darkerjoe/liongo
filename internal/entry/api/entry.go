@@ -1,0 +1,85 @@
+// Package api provides the built-in HTTP API entry.
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/darkerjoe/liongo/core"
+)
+
+func init() {
+	core.RegisterEntry("api", New)
+}
+
+// Options configures the HTTP API entry.
+type Options struct {
+	Addr            string
+	ReadTimeout     time.Duration
+	WriteTimeout    time.Duration
+	IdleTimeout     time.Duration
+	ShutdownTimeout time.Duration
+	Handler         http.Handler
+}
+
+// Entry is the built-in HTTP API entry.
+type Entry struct {
+	opts Options
+}
+
+// New creates the API entry from an assembly config.
+func New(config map[string]any) (core.Entry, error) {
+	opts := Options{}
+	opts.Addr, _ = config["addr"].(string)
+	opts.ReadTimeout, _ = config["read_timeout"].(time.Duration)
+	opts.WriteTimeout, _ = config["write_timeout"].(time.Duration)
+	opts.IdleTimeout, _ = config["idle_timeout"].(time.Duration)
+	opts.ShutdownTimeout, _ = config["shutdown_timeout"].(time.Duration)
+	opts.Handler, _ = config["handler"].(http.Handler)
+	if opts.Handler == nil {
+		return nil, errors.New("entry api: handler is required")
+	}
+	if opts.Addr == "" {
+		return nil, errors.New("entry api: addr is required")
+	}
+	if opts.ShutdownTimeout <= 0 {
+		opts.ShutdownTimeout = 10 * time.Second
+	}
+	return &Entry{opts: opts}, nil
+}
+
+func (e *Entry) Name() string { return "api" }
+
+func (e *Entry) Run(ctx context.Context, _ core.Dispatcher) error {
+	server := &http.Server{
+		Addr:         e.opts.Addr,
+		Handler:      e.opts.Handler,
+		ReadTimeout:  e.opts.ReadTimeout,
+		WriteTimeout: e.opts.WriteTimeout,
+		IdleTimeout:  e.opts.IdleTimeout,
+	}
+	listener, err := net.Listen("tcp", e.opts.Addr)
+	if err != nil {
+		return fmt.Errorf("entry api: listen %s: %w", e.opts.Addr, err)
+	}
+	errCh := make(chan error, 1)
+	go func() { errCh <- server.Serve(listener) }()
+	select {
+	case err := <-errCh:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), e.opts.ShutdownTimeout)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			return fmt.Errorf("entry api: shutdown: %w", err)
+		}
+		return nil
+	}
+}

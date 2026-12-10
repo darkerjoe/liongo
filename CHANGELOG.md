@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.14.0 (unreleased)
+
+### Added
+
+- `core.Entry` / `Dispatcher` / `Invocation` / `Reply` 公共契约；
+- `internal/entry/api` 与 `internal/entry/cli` 内置 Entry；
+- `app.Entry(name)`；
+- `Options.Entries` 自定义 Entry 配置。
+
+### Changed
+
+- `runHTTP` / `runCLI` 删除，`Runner.Run` 委托 Entry；
+- 默认入口保持 `api`。
+
 ## v0.13.1 (2026-12-10)
 
 ### Tests

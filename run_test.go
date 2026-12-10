@@ -25,6 +25,12 @@ func TestAppEntryHandlers(t *testing.T) {
 	if app.Request("api").Handler() == nil {
 		t.Fatal("request handler is nil")
 	}
+	if app.Entry("api").Handler() == nil {
+		t.Fatal("entry api handler is nil")
+	}
+	if app.Entry("cli").Handler() != nil {
+		t.Fatal("entry cli handler should be nil")
+	}
 	if app.CLI().Handler() != nil {
 		t.Fatal("cli handler should be nil")
 	}
