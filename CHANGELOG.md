@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.12.1 (unreleased)
+
+### Fixed
+
+- 批量 Insert 按数据库参数上限自动分块（SQLite 999、SQL Server 2100、MySQL/PG 65535）。
+
 ## v0.12.0 (2026-12-10)
 
 ### Tests

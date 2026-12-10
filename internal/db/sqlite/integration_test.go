@@ -69,4 +69,15 @@ func TestSQLiteCRUDAndORM(t *testing.T) {
 	if len(ids) != 2 || ids[0] == 0 || ids[1] == 0 {
 		t.Fatalf("batch ids=%v", ids)
 	}
+	large := make([]map[string]any, 1200)
+	for i := range large {
+		large[i] = map[string]any{"title": "large"}
+	}
+	ids, err = database.Table("app_tasks").Inserts(large)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != len(large) {
+		t.Fatalf("large batch ids=%d", len(ids))
+	}
 }

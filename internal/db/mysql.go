@@ -345,8 +345,50 @@ func (m *Mysql) returningColumn() string {
 	return column
 }
 
-// Inserts 批量新增
-func (m *Mysql) Inserts(data []map[string]any) (ids []int64, err error) {
+// Inserts 批量新增；按数据库参数上限自动分块。
+func (m *Mysql) Inserts(data []map[string]any) ([]int64, error) {
+	if len(data) == 0 {
+		return nil, fmt.Errorf("db: no data to insert")
+	}
+	columns := len(data[0])
+	maxRows := m.maxBatchRows(columns)
+	original := m.builder
+	defer func() { m.builder = original }()
+	var ids []int64
+	for start := 0; start < len(data); start += maxRows {
+		end := start + maxRows
+		if end > len(data) {
+			end = len(data)
+		}
+		m.builder = builder.NewBuilder(m.TableInfo, m.dialect)
+		batchIDs, err := m.insertBatchRows(data[start:end])
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, batchIDs...)
+	}
+	return ids, nil
+}
+
+func (m *Mysql) maxBatchRows(columns int) int {
+	if columns <= 0 {
+		return 1
+	}
+	params := 65535
+	switch m.dialect.Name() {
+	case "sqlite":
+		params = 999
+	case "sqlserver":
+		params = 2100
+	}
+	rows := params / columns
+	if rows < 1 {
+		return 1
+	}
+	return rows
+}
+
+func (m *Mysql) insertBatchRows(data []map[string]any) (ids []int64, err error) {
 	m.builder.Inserts(data)
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
