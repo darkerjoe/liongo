@@ -23,6 +23,7 @@ import (
 	authzfield "github.com/darkerjoe/liongo/internal/authz/field"
 	authzmiddleware "github.com/darkerjoe/liongo/internal/authz/middleware"
 	_ "github.com/darkerjoe/liongo/internal/authz/mysql"
+	authzretention "github.com/darkerjoe/liongo/internal/authz/retention"
 	authzscope "github.com/darkerjoe/liongo/internal/authz/scope"
 	authzsess "github.com/darkerjoe/liongo/internal/authz/session"
 	authztenant "github.com/darkerjoe/liongo/internal/authz/tenant"
@@ -134,22 +135,23 @@ func RequireFieldWrite(fields core.FieldSet, names []string) error {
 
 // 权限门面类型。
 type (
-	Principal      = core.Principal
-	Subject        = core.Subject
-	Resource       = core.Resource
-	AuthzRequest   = core.AuthzRequest
-	AccessScope    = core.AccessScope
-	FieldSet       = core.FieldSet
-	Decision       = core.Decision
-	Authorizer     = core.Authorizer
-	PolicyAdmin    = core.PolicyAdmin
-	ResourceLister = core.ResourceLister
-	AuditSink      = core.AuditSink
-	AuditPruner    = core.AuditPruner
-	DecisionRecord = core.DecisionRecord
-	Grant          = core.Grant
-	TenantResolver = authztenant.Resolver
-	TenantInput    = authztenant.Input
+	Principal            = core.Principal
+	Subject              = core.Subject
+	Resource             = core.Resource
+	AuthzRequest         = core.AuthzRequest
+	AccessScope          = core.AccessScope
+	FieldSet             = core.FieldSet
+	Decision             = core.Decision
+	Authorizer           = core.Authorizer
+	PolicyAdmin          = core.PolicyAdmin
+	ResourceLister       = core.ResourceLister
+	AuditSink            = core.AuditSink
+	AuditPruner          = core.AuditPruner
+	DecisionRecord       = core.DecisionRecord
+	Grant                = core.Grant
+	TenantResolver       = authztenant.Resolver
+	TenantInput          = authztenant.Input
+	AuthzRetentionPolicy = authzretention.Policy
 )
 
 // 入口门面类型。
