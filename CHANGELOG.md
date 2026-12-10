@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.13.1 (unreleased)
+
+### Tests
+
+- 新增连接池并发 Find 基准 `bench/pool_bench_test.go`。
+
 ## v0.13.0 (2026-12-10)
 
 ### Added
