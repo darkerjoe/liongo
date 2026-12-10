@@ -19,7 +19,10 @@ import (
 	"time"
 )
 
-// Request 请求组件接口
+// Request 请求组件接口。
+//
+// Deprecated: HTTP 专用适配器；v0.14 起不应进入通用 Entry/Dispatcher 链路，
+// 新代码使用 Invocation/Reply。计划在 v1.0 物理移除或迁移到 HTTP 专用包。
 type Request interface {
 	// HR 返回 *http.Request 实例
 	HR() *http.Request

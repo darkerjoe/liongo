@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.14.0 (unreleased)
+## v0.14.0 (2026-12-10)
 
 ### Added
 
@@ -14,7 +14,8 @@
 - 新增 HTTP Invocation 分发测试；
 - CLI Command Registry 与 `app.RegisterCommand`；
 - `DispatchAuthz` 统一鉴权与 dispatch metrics；
-- 外部 Entry 端到端测试。
+- 外部 Entry 端到端测试；
+- `core.Request` 标记 Deprecated（v1.0 移除）。
 
 ### Changed
 
