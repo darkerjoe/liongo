@@ -60,6 +60,11 @@ type RouteRegistry interface {
 	Match(ctx context.Context, request RouteRequest) (RouteMatch, bool, error)
 }
 
+// RouteDispatcher executes a RouteRequest through the Route pipeline.
+type RouteDispatcher interface {
+	DispatchRoute(ctx context.Context, request RouteRequest) (Reply, error)
+}
+
 // RouteSpec is the default Route implementation.
 type RouteSpec struct {
 	RouteName     string

@@ -17,7 +17,7 @@ func (f routeDispatcher) DispatchRoute(ctx context.Context, request core.RouteRe
 }
 
 func TestDispatch(t *testing.T) {
-	reply, err := Dispatch(context.Background(), routeDispatcher(func(_ context.Context, request core.RouteRequest) (core.Reply, error) {
+	reply, err := DispatchRoute(context.Background(), routeDispatcher(func(_ context.Context, request core.RouteRequest) (core.Reply, error) {
 		if request.Operation != "/task.Task/Read" {
 			t.Fatalf("request=%+v", request)
 		}

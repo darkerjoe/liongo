@@ -21,7 +21,7 @@
 - `Options.APIUseRoute`：API Entry 可选走 Route -> Action；
 - `Options.CLIUseRoute`：CLI Entry 可选走 Route -> Action；
 - MQ `use_route` 模式；
-- gRPC `Dispatch` Route helper。
+- gRPC `DispatchRoute` Route helper。
 
 ## v0.16.1 (2026-12-11)
 

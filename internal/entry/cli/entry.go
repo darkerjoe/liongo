@@ -22,10 +22,8 @@ type Options struct {
 	UseRoute bool
 }
 
-// RouteDispatcher is implemented by an application that supports Route dispatch.
-type RouteDispatcher interface {
-	DispatchRoute(ctx context.Context, request core.RouteRequest) (core.Reply, error)
-}
+// RouteDispatcher is kept as an alias for compatibility inside this entry.
+type RouteDispatcher = core.RouteDispatcher
 
 // Entry is the built-in one-shot CLI entry.
 type Entry struct {
