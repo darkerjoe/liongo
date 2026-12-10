@@ -8,7 +8,8 @@
 - `core.RouteSpec` 与 `internal/route.Registry`；
 - `App.RegisterRoute` / `MatchRoute` / `DispatchRoute`；
 - `internal/entry/api.Requester`；
-- `internal/entry/cli.Requester`（支持旧 `-url` 投影）。
+- `internal/entry/cli.Requester`（支持旧 `-url` 投影）；
+- `internal/entry/api.Responder`（Reply -> HTTP）。
 
 ## v0.16.1 (2026-12-11)
 
