@@ -355,56 +355,50 @@ func (m *Mysql) Inserts(data []map[string]any) (ids []int64, err error) {
 	if err != nil {
 		return nil, err
 	}
+	args := m.builder.GetPreArgs()
 	column := m.returningColumn()
-	returning := false
 	if column != "" {
 		if updated, ok := m.insertReturningQuery(query, column); ok {
 			query = updated
-			returning = true
+			var rows *sql.Rows
+			if m.Ctx != nil {
+				rows, err = m.conn().QueryContext(m.Ctx, query, args...)
+			} else {
+				rows, err = m.conn().Query(query, args...)
+			}
+			if err != nil {
+				return nil, err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var id int64
+				if err := rows.Scan(&id); err != nil {
+					return nil, err
+				}
+				ids = append(ids, id)
+			}
+			return ids, rows.Err()
 		}
 	}
-	// 执行预处理
-	var stmt *sql.Stmt
+	var result sql.Result
 	if m.Ctx != nil {
-		stmt, err = m.conn().PrepareContext(m.Ctx, query)
+		result, err = m.conn().ExecContext(m.Ctx, query, args...)
 	} else {
-		stmt, err = m.conn().Prepare(query)
+		result, err = m.conn().Exec(query, args...)
 	}
 	if err != nil {
 		return nil, err
 	}
-	defer stmt.Close()
-	// 循环入值
-	for _, item := range m.builder.GetPreArgs() {
-		assertItem := item.([]any)
-		if returning {
-			var id int64
-			var row *sql.Row
-			if m.Ctx != nil {
-				row = stmt.QueryRowContext(m.Ctx, assertItem...)
-			} else {
-				row = stmt.QueryRow(assertItem...)
-			}
-			if err := row.Scan(&id); err != nil {
-				return nil, err
-			}
-			ids = append(ids, id)
-			continue
-		}
-		var result sql.Result
-		if m.Ctx != nil {
-			result, err = stmt.ExecContext(m.Ctx, assertItem...)
-		} else {
-			result, err = stmt.Exec(assertItem...)
-		}
-		if err != nil {
-			return nil, err
-		}
-		id, err := result.LastInsertId()
-		if err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
+	first, err := result.LastInsertId()
+	if err != nil {
+		return nil, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	for i := int64(0); i < affected; i++ {
+		ids = append(ids, first+i)
 	}
 	return ids, nil
 }

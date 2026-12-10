@@ -364,19 +364,30 @@ func (b *MysqlBuilder) Inserts(data []map[string]any) core.DbBuilder {
 	preKeysToStr := strings.Join(preKeys, ", ")
 	preHoldToStr := strings.Join(preHold, ", ")
 	preSqlCondis := "( " + preKeysToStr + " ) VALUES ( " + preHoldToStr + " )"
-	b.Recorder.Const.Condis = append(b.Recorder.Const.Condis, preSqlCondis)
-	// 安全有序取值
+	_ = preSqlCondis
+	rows := make([]string, 0, len(data))
 	for _, item := range data {
-		var items []any
-		for _, column := range b.TableInfo.Columns {
-			if val, ok := item[column.Name]; ok {
-				items = append(items, val)
+		for _, key := range preKeys {
+			if _, ok := item[key]; !ok {
+				b.Recorder.Error = append(b.Recorder.Error, fmt.Errorf("missing column %q in batch row", key))
+				return b
 			}
 		}
-		b.Recorder.Const.Params = append(b.Recorder.Const.Params, items)
-		statemKeys := "( " + preKeysToStr + " )"
-		statemVals := "VALUES ( " + literalValues(items) + " )"
-		b.Recorder.Const.Statem = append(b.Recorder.Const.Statem, statemKeys+statemVals)
+		rows = append(rows, "( "+preHoldToStr+" )")
+		for _, key := range preKeys {
+			b.Recorder.Const.Params = append(b.Recorder.Const.Params, item[key])
+		}
+	}
+	b.Recorder.Const.Condis = append(b.Recorder.Const.Condis,
+		"( "+preKeysToStr+" ) VALUES "+strings.Join(rows, ", "))
+	b.Recorder.Const.Statem = append(b.Recorder.Const.Statem,
+		"( "+preKeysToStr+" )")
+	for _, item := range data {
+		items := make([]any, 0, len(preKeys))
+		for _, key := range preKeys {
+			items = append(items, item[key])
+		}
+		b.Recorder.Const.Statem = append(b.Recorder.Const.Statem, "VALUES ( "+literalValues(items)+" )")
 	}
 
 	b.IsRender = true

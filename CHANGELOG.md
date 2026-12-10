@@ -8,6 +8,10 @@
 - 新增四库 authz Authorize 基准 `bench/authz_bench_test.go`；
 - 新增批量 Insert 与并发 Find 基准。
 
+### Changed
+
+- `Inserts` 改为单条多值 INSERT，批量写入不再逐条往返。
+
 ## v0.11.1 (2026-12-10)
 
 ### Fixed

@@ -205,9 +205,9 @@ func TestInserts(t *testing.T) {
 		{
 			"get Inserts()",
 			len(builder.GetPreArgs()),
-			3,
+			9,
 			strings.Join(builder.GetPreStmt(), " "),
-			"INSERT INTO task ( id, title, status ) VALUES ( ?, ?, ? )",
+			"INSERT INTO task ( id, title, status ) VALUES ( ?, ?, ? ), ( ?, ?, ? ), ( ?, ?, ? )",
 		},
 	}
 	for _, item := range tests {
