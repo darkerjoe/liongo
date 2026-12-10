@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.0-rc.1 (2026-12-11)
+
+### Added
+
+- v1.0 Entry / Dispatcher / Route 公共 API 冻结；
+- API surface 编译期校验。
+
 ## v0.19.0 (2026-12-11)
 
 ### Added

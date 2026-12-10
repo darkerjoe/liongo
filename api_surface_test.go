@@ -30,4 +30,20 @@ var (
 	_ func(liongo.AuthzMiddlewareOptions, http.Handler) http.Handler                           = liongo.AuthzMiddleware
 	_ func(context.Context) (core.AccessScope, error)                                          = liongo.ScopeFromContext
 	_ func(liongo.AuthzAdminStore) http.Handler                                                = liongo.NewAuthzAdminHandler
+	_ func(liongo.AuthzAdminGuardOptions, http.Handler) http.Handler                           = liongo.AuthzAdminMiddleware
+)
+
+// v1.0.0-rc public contracts.
+var (
+	_ core.Entry           = nil
+	_ core.Dispatcher      = nil
+	_ core.DispatchHandler = nil
+	_ core.Invocation      = core.Invocation{}
+	_ core.Reply           = core.Reply{}
+	_ core.Route           = (*core.RouteSpec)(nil)
+	_ core.Prioritized     = (*core.RouteSpec)(nil)
+	_ core.BindingKeyer    = (*core.RouteSpec)(nil)
+	_ core.Projector       = nil
+	_ core.RouteRequest    = core.RouteRequest{}
+	_ core.RouteMatch      = core.RouteMatch{}
 )
