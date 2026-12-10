@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.13.1 (unreleased)
+## v0.13.1 (2026-12-10)
 
 ### Tests
 
