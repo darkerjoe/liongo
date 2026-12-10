@@ -1,11 +1,12 @@
 # Changelog
 
-## v0.19.0 (unreleased)
+## v0.19.0 (2026-12-11)
 
 ### Added
 
 - 审计保留调度器 `AuthzRetentionPolicy`；
-- 启动即清理，之后按 Interval 周期执行。
+- 启动即清理，之后按 Interval 周期执行；
+- 管理 API 专用鉴权中间件 `AuthzAdminMiddleware`。
 
 ## v0.18.0 (2026-12-11)
 

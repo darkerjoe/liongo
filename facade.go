@@ -91,6 +91,14 @@ func NewAuthzAdminHandler(store AuthzAdminStore) http.Handler {
 	return authzadmin.New(store)
 }
 
+// AuthzAdminGuardOptions 配置管理 API 鉴权。
+type AuthzAdminGuardOptions = authzadmin.GuardOptions
+
+// AuthzAdminMiddleware 保护管理 API；默认 action=authz:admin。
+func AuthzAdminMiddleware(opts AuthzAdminGuardOptions, next http.Handler) http.Handler {
+	return authzadmin.Middleware(opts, next)
+}
+
 // AuthzMiddlewareOptions 授权中间件配置。
 type AuthzMiddlewareOptions = authzmiddleware.Options
 
