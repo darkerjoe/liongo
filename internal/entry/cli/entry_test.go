@@ -64,6 +64,30 @@ func TestRegistryCommand(t *testing.T) {
 	}
 }
 
+func TestCommandExitCode(t *testing.T) {
+	registry := NewRegistry()
+	if err := registry.Register("fail", func(context.Context, core.Invocation) (core.Reply, error) {
+		return core.Reply{Code: "failed", Attributes: map[string]any{"cli.exit_code": 2}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	entry, err := New(map[string]any{"commands": registry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldArgs := os.Args
+	defer func() { os.Args = oldArgs }()
+	os.Args = []string{"app", "fail"}
+	err = entry.Run(context.Background(), dispatcherFunc(func(_ context.Context, invocation core.Invocation) (core.Reply, error) {
+		handler, _ := registry.Lookup(invocation.StringAttr("cli.command"))
+		return handler(context.Background(), invocation)
+	}))
+	var exit *core.ExitError
+	if !errors.As(err, &exit) || exit.Code != 2 {
+		t.Fatalf("err=%v", err)
+	}
+}
+
 func TestLegacyError(t *testing.T) {
 	want := errors.New("boom")
 	entry, err := New(map[string]any{

@@ -66,3 +66,24 @@ func (r Reply) Attr(key string) (any, bool) {
 	value, ok := r.Attributes[key]
 	return value, ok
 }
+
+// IntAttr 返回 Reply Attributes 中的整数值。
+func (r Reply) IntAttr(key string) int {
+	value, ok := r.Attributes[key]
+	if !ok {
+		return 0
+	}
+	switch typed := value.(type) {
+	case int:
+		return typed
+	case int64:
+		return int(typed)
+	case float64:
+		return int(typed)
+	case string:
+		parsed, _ := strconv.Atoi(typed)
+		return parsed
+	default:
+		return 0
+	}
+}

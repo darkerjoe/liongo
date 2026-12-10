@@ -37,6 +37,11 @@ func (a *App) Dispatch(ctx context.Context, invocation core.Invocation) (core.Re
 		return reply, err
 	}
 	if invocation.Entry == "cli" {
+		var err error
+		ctx, invocation, err = a.authorizeInvocation(ctx, invocation)
+		if err != nil {
+			return core.Reply{}, err
+		}
 		command := invocation.StringAttr("cli.command")
 		handler, ok := a.commands.Lookup(command)
 		if !ok {

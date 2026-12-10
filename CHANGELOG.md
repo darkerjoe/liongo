@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.14.1 (unreleased)
+
+### Added
+
+- CLI Reply `cli.exit_code` 映射为 `core.ExitError`；
+- CLI 命令接入 `DispatchAuthz`。
+
 ## v0.14.0 (2026-12-10)
 
 ### Added

@@ -61,6 +61,9 @@ func (e *Entry) Run(ctx context.Context, app core.Dispatcher) error {
 			if reply.Data != nil {
 				fmt.Fprintln(os.Stdout, reply.Data)
 			}
+			if code := reply.IntAttr("cli.exit_code"); code != 0 {
+				return &core.ExitError{Code: code}
+			}
 			return nil
 		}
 	}
