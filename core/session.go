@@ -11,7 +11,11 @@
 // +----------------------------------------------------------------------
 package core
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/darkerjoe/liongo/apientry"
+)
 
 // Session 会话接口
 // 有状态方案: Cookie 只保存签名后的会话 ID, 数据存服务端
@@ -35,7 +39,7 @@ type Session interface {
 }
 
 // SessionFactory 工厂函数类型: Session 是每请求组件
-type SessionFactory func(req Request, config map[string]any) (Session, error)
+type SessionFactory func(req apientry.Request, config map[string]any) (Session, error)
 
 // sessionStore 组件注册存储
 var sessionStore = make(map[string]SessionFactory)
@@ -49,7 +53,7 @@ func RegisterSession(name string, factory SessionFactory) {
 }
 
 // NewSession 选择 Session 组件并实例化
-func NewSession(name string, req Request, config map[string]any) (Session, error) {
+func NewSession(name string, req apientry.Request, config map[string]any) (Session, error) {
 	if fn, ok := sessionStore[name]; ok {
 		return fn(req, config)
 	}

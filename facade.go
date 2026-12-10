@@ -14,6 +14,7 @@ package liongo
 import (
 	"cmp"
 	"context"
+	"github.com/darkerjoe/liongo/apientry"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
@@ -261,18 +262,18 @@ func ThumbnailImage(fs core.FileSystem, src, dst string, maxWidth, maxHeight int
 
 // ---------- 组件工厂转发
 // NewRequest 选择并实例化请求组件
-func NewRequest(name string, r *http.Request, w http.ResponseWriter) (core.Request, error) {
-	return core.NewRequest(name, r, w)
+func NewRequest(name string, r *http.Request, w http.ResponseWriter) (apientry.Request, error) {
+	return apientry.NewRequest(name, r, w)
 }
 
 // NewResponse 选择并实例化响应组件
-func NewResponse(name string, request core.Request, config map[string]any) (core.Response, error) {
-	return core.NewResponse(name, request, config)
+func NewResponse(name string, request apientry.Request, config map[string]any) (apientry.Response, error) {
+	return apientry.NewResponse(name, request, config)
 }
 
 // NewRouter 选择并实例化路由组件
-func NewRouter(name string, request core.Request) (core.Router, error) {
-	return core.NewRouter(name, request)
+func NewRouter(name string, request apientry.Request) (apientry.Router, error) {
+	return apientry.NewRouter(name, request)
 }
 
 // NewCache 选择并实例化缓存组件
@@ -310,13 +311,13 @@ func NewRouteTable() *RouteTable {
 }
 
 // NewRouterWithTable 绑定路由表创建每请求路由器(不重建树)
-func NewRouterWithTable(table *RouteTable, request core.Request) (core.Router, error) {
+func NewRouterWithTable(table *RouteTable, request apientry.Request) (apientry.Router, error) {
 	return router.NewRouterWithTable(table, request), nil
 }
 
 // ---------- 会话与验证
 // NewSession 选择并实例化会话驱动(memory)
-func NewSession(name string, req core.Request, config map[string]any) (core.Session, error) {
+func NewSession(name string, req apientry.Request, config map[string]any) (core.Session, error) {
 	return core.NewSession(name, req, config)
 }
 

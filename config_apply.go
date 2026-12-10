@@ -14,12 +14,11 @@ package liongo
 import (
 	"errors"
 	"fmt"
+	"github.com/darkerjoe/liongo/apientry"
+	cfgpkg "github.com/darkerjoe/liongo/internal/config"
 	"regexp"
 	"strings"
 	"time"
-
-	"github.com/darkerjoe/liongo/core"
-	cfgpkg "github.com/darkerjoe/liongo/internal/config"
 )
 
 func applyAppConfig(opts *Options, app cfgpkg.AppConfig) error {
@@ -112,7 +111,7 @@ func prepareRouteTable(opts *Options, routes cfgpkg.RoutesFile) (*RouteTable, er
 	return table, nil
 }
 
-func applyRoutes(table *RouteTable, routes cfgpkg.RoutesFile, handlers, targets map[string]core.Handler) error {
+func applyRoutes(table *RouteTable, routes cfgpkg.RoutesFile, handlers, targets map[string]apientry.Handler) error {
 	seen := make(map[string]struct{})
 	for _, route := range routes.Routes {
 		if err := addConfigRoute(table, "", false, nil, route, handlers, targets, seen); err != nil {
@@ -129,7 +128,7 @@ func applyRoutes(table *RouteTable, routes cfgpkg.RoutesFile, handlers, targets 
 	return nil
 }
 
-func addConfigRoute(table *RouteTable, prefix string, groupHTTPS bool, groupDomain []string, spec cfgpkg.RouteSpec, handlers, targets map[string]core.Handler, seen map[string]struct{}) error {
+func addConfigRoute(table *RouteTable, prefix string, groupHTTPS bool, groupDomain []string, spec cfgpkg.RouteSpec, handlers, targets map[string]apientry.Handler, seen map[string]struct{}) error {
 	if strings.TrimSpace(spec.Path) == "" {
 		return fmt.Errorf("config: route %q: path is required", spec.ID)
 	}
@@ -137,7 +136,7 @@ func addConfigRoute(table *RouteTable, prefix string, groupHTTPS bool, groupDoma
 		return fmt.Errorf("config: route %q: handler and target cannot both be set", spec.ID)
 	}
 
-	var handler core.Handler
+	var handler apientry.Handler
 	var ok bool
 	switch {
 	case spec.Handler != "":
@@ -197,12 +196,12 @@ func joinRoutePath(prefix, path string) string {
 	return "/" + prefix + path
 }
 
-func routeOptions(spec cfgpkg.RouteSpec, groupHTTPS bool, groupDomain []string) *core.RouteOptions {
+func routeOptions(spec cfgpkg.RouteSpec, groupHTTPS bool, groupDomain []string) *apientry.RouteOptions {
 	domain := spec.Domain
 	if len(domain) == 0 {
 		domain = groupDomain
 	}
-	return &core.RouteOptions{
+	return &apientry.RouteOptions{
 		ID:      spec.ID,
 		Ext:     spec.Ext,
 		DenyExt: spec.DenyExt,

@@ -1,15 +1,14 @@
 package dto_test
 
 import (
+	"github.com/darkerjoe/liongo/apientry"
+	"github.com/darkerjoe/liongo/dev/examples/ddd-task/task/service/dto"
+	_ "github.com/darkerjoe/liongo/internal/request"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
-
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/dev/examples/ddd-task/task/service/dto"
-	_ "github.com/darkerjoe/liongo/internal/request"
 )
 
 func TestParseForm(t *testing.T) {
@@ -28,7 +27,7 @@ func TestParseJSONRequest(t *testing.T) {
 		strings.NewReader(`{"title":"json task","status":"doing"}`))
 	httpReq.Header.Set("Content-Type", "application/json")
 
-	request, err := core.NewRequest("api", httpReq, httptest.NewRecorder())
+	request, err := apientry.NewRequest("api", httpReq, httptest.NewRecorder())
 	if err != nil {
 		t.Fatal(err)
 	}

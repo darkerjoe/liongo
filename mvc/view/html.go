@@ -14,6 +14,7 @@ package view
 import (
 	"bytes"
 	"fmt"
+	"github.com/darkerjoe/liongo/apientry"
 	"html/template"
 	"io/fs"
 	"os"
@@ -21,8 +22,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-
-	"github.com/darkerjoe/liongo/core"
 )
 
 // HTMLOptions HTML 视图配置
@@ -60,7 +59,7 @@ func NewHTML(opts HTMLOptions) (*HTML, error) {
 }
 
 // Render 渲染模板
-func (h *HTML) Render(req core.Request, res core.Response, name string, data any) error {
+func (h *HTML) Render(req apientry.Request, res apientry.Response, name string, data any) error {
 	body, err := h.render(name, data)
 	if err != nil {
 		return err
@@ -69,7 +68,7 @@ func (h *HTML) Render(req core.Request, res core.Response, name string, data any
 }
 
 // RenderError 渲染错误页, 找不到模板时回退纯文本
-func (h *HTML) RenderError(req core.Request, res core.Response, status int, message string) error {
+func (h *HTML) RenderError(req apientry.Request, res apientry.Response, status int, message string) error {
 	if message == "" {
 		message = statusMessage(status)
 	}

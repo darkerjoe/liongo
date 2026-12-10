@@ -11,10 +11,10 @@
 // +----------------------------------------------------------------------
 package response
 
-import "github.com/darkerjoe/liongo/core"
+import "github.com/darkerjoe/liongo/apientry"
 
 func init() {
-	core.RegisterResponse("text", func(request core.Request, config map[string]any) (core.Response, error) {
+	apientry.RegisterResponse("text", func(request apientry.Request, config map[string]any) (apientry.Response, error) {
 		return NewText(request, config), nil
 	})
 }

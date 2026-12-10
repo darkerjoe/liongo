@@ -12,6 +12,7 @@
 package response
 
 import (
+	"github.com/darkerjoe/liongo/apientry"
 	"net/http"
 
 	"github.com/darkerjoe/liongo/core"
@@ -59,7 +60,7 @@ func FailFor(lang core.Lang, locale string, err error) (core.Envelope, int) {
 }
 
 // Write 写出响应
-func Write(res core.Response, env core.Envelope, status int) error {
+func Write(res apientry.Response, env core.Envelope, status int) error {
 	if res == nil {
 		return nil
 	}

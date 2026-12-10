@@ -12,6 +12,7 @@
 package view_test
 
 import (
+	"github.com/darkerjoe/liongo/apientry"
 	"html/template"
 	"net/http/httptest"
 	"strings"
@@ -119,7 +120,7 @@ func TestJSONPageEnvelope(t *testing.T) {
 
 type plainView struct{}
 
-func (plainView) Render(core.Request, core.Response, string, any) error { return nil }
+func (plainView) Render(apientry.Request, apientry.Response, string, any) error { return nil }
 
 func TestNegotiatorErrorFallbackJSON(t *testing.T) {
 	recorder := httptest.NewRecorder()

@@ -5,6 +5,7 @@ import (
 	"embed"
 	"flag"
 	"fmt"
+	"github.com/darkerjoe/liongo/apientry"
 	"log"
 	"os"
 	"os/signal"
@@ -75,17 +76,17 @@ func main() {
 
 	table := liongo.NewRouteTable()
 	metricsRegistry := prometheus.New()
-	table.Route(core.RouteArgs{
+	table.Route(apientry.RouteArgs{
 		Pattern: "/ping",
 		Method:  "GET",
-		Handler: func(_ core.Request, res core.Response) {
+		Handler: func(_ apientry.Request, res apientry.Response) {
 			_ = res.SetCode(200).SetData("pong").Send()
 		},
 	})
-	table.Route(core.RouteArgs{
+	table.Route(apientry.RouteArgs{
 		Pattern: "/outbox",
 		Method:  "GET",
-		Handler: func(req core.Request, res core.Response) {
+		Handler: func(req apientry.Request, res apientry.Response) {
 			if !opsAllowed(req, *opsToken) {
 				_ = res.SetCode(404).SetData("not found").Send()
 				return
@@ -99,10 +100,10 @@ func main() {
 			_ = res.SetCode(200).SetData(metrics).Send()
 		},
 	})
-	table.Route(core.RouteArgs{
+	table.Route(apientry.RouteArgs{
 		Pattern: "/metrics",
 		Method:  "GET",
-		Handler: func(req core.Request, res core.Response) {
+		Handler: func(req apientry.Request, res apientry.Response) {
 			if !opsAllowed(req, *opsToken) {
 				_ = res.SetCode(404).SetData("not found").Send()
 				return

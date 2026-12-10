@@ -12,7 +12,7 @@
 package response
 
 import (
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/apientry"
 )
 
 type text struct {
@@ -20,7 +20,7 @@ type text struct {
 }
 
 // 架构函数
-func NewText(request core.Request, config map[string]any) *text {
+func NewText(request apientry.Request, config map[string]any) *text {
 	ins := &text{}
 
 	// 初始化

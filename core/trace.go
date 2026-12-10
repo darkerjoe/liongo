@@ -12,6 +12,7 @@
 package core
 
 import (
+	"github.com/darkerjoe/liongo/apientry"
 	"net/http"
 	"strings"
 )
@@ -39,8 +40,8 @@ func TraceIDFromHTTP(r *http.Request) string {
 	return TraceIDFromHeader(r.Header)
 }
 
-// TraceID 从 core.Request 提取链路 ID。
-func TraceID(req Request) string {
+// TraceID 从 apientry.Request 提取链路 ID。
+func TraceID(req apientry.Request) string {
 	if req == nil {
 		return ""
 	}

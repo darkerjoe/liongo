@@ -12,9 +12,8 @@
 package router
 
 import (
+	"github.com/darkerjoe/liongo/apientry"
 	"regexp"
-
-	"github.com/darkerjoe/liongo/core"
 )
 
 func buildEndPoints(root *node, segments []string) []*node {
@@ -32,7 +31,7 @@ func buildEndPoints(root *node, segments []string) []*node {
 			child := &node{
 				segment:  "*",
 				wildcard: true,
-				handlers: make(map[string]core.Handler),
+				handlers: make(map[string]apientry.Handler),
 			}
 			cur.children = append(cur.children, child)
 			cur = child
@@ -56,7 +55,7 @@ func buildEndPoints(root *node, segments []string) []*node {
 				paramName:  paramName,
 				isParam:    isParam,
 				isOptional: isOptional,
-				handlers:   make(map[string]core.Handler),
+				handlers:   make(map[string]apientry.Handler),
 			}
 			if isParam && regexExpr != "" {
 				child.regex = regexp.MustCompile("^" + regexExpr + "$")

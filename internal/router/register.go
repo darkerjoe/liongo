@@ -11,10 +11,10 @@
 // +----------------------------------------------------------------------
 package router
 
-import "github.com/darkerjoe/liongo/core"
+import "github.com/darkerjoe/liongo/apientry"
 
 func init() {
-	core.RegisterRouter("v0.0.1", func(request core.Request) (core.Router, error) {
+	apientry.RegisterRouter("v0.0.1", func(request apientry.Request) (apientry.Router, error) {
 		return NewRouter(request), nil
 	})
 }

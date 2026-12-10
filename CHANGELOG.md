@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.0.0 (2026-12-11)
+
+### Changed
+
+- BREAKING: HTTP 契约从 `core` 移到 `apientry`；
+- BREAKING: `core.Request/Response/Handler/Middleware/RouteArgs/Router` 删除；
+- `apientry` 成为 HTTP/API 专用公共契约包；
+- `core` 只保留 Entry / Dispatcher / Invocation / Reply / Route 等传输无关契约。
+
 ## v1.0.0 (2026-12-11)
 
 ### Added

@@ -13,9 +13,8 @@ package response
 
 import (
 	"errors"
+	"github.com/darkerjoe/liongo/apientry"
 	"net/http"
-
-	"github.com/darkerjoe/liongo/core"
 )
 
 // 子类接口
@@ -25,7 +24,7 @@ type subclass interface {
 }
 
 type base struct {
-	request    core.Request
+	request    apientry.Request
 	code       int         // 状态码
 	data       any         // 响应数据
 	page       int         // 分页
@@ -35,7 +34,7 @@ type base struct {
 }
 
 // 初始化方法
-func (b *base) initialize(request core.Request) {
+func (b *base) initialize(request apientry.Request) {
 	b.request = request
 	b.headers = make(http.Header)
 	b.isRendered = false
@@ -71,7 +70,7 @@ func (b *base) Header(key string) string {
 }
 
 // SetHeaders 设置响应头
-func (b *base) SetHeaders(key, val string) core.Response {
+func (b *base) SetHeaders(key, val string) apientry.Response {
 	// 注意: 原实现用 `val := b.headers.Get(key)` 遮蔽了入参 val, 导致写入空值
 	b.headers.Set(key, val)
 	return b
@@ -83,7 +82,7 @@ func (b *base) Data() any {
 }
 
 // SetData 设置响应数据
-func (b *base) SetData(data any) core.Response {
+func (b *base) SetData(data any) apientry.Response {
 	b.data = data
 	return b
 }
@@ -94,7 +93,7 @@ func (b *base) Code() int {
 }
 
 // SetCode 设置响应码
-func (b *base) SetCode(code int) core.Response {
+func (b *base) SetCode(code int) apientry.Response {
 	b.code = code
 	return b
 }
@@ -105,7 +104,7 @@ func (b *base) Page() int {
 }
 
 // SetPage 设置分页数
-func (b *base) SetPage(page int) core.Response {
+func (b *base) SetPage(page int) apientry.Response {
 	b.page = page
 	return b
 }

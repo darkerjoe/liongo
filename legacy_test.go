@@ -2,6 +2,7 @@ package liongo
 
 import (
 	"context"
+	"github.com/darkerjoe/liongo/apientry"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,10 +11,10 @@ import (
 )
 
 func TestLegacyRoute(t *testing.T) {
-	route, err := LegacyRoute(core.RouteArgs{
+	route, err := LegacyRoute(apientry.RouteArgs{
 		Pattern: "/task/{id}", Method: "GET",
-		Handler: func(core.Request, core.Response) {},
-		Options: &core.RouteOptions{
+		Handler: func(apientry.Request, apientry.Response) {},
+		Options: &apientry.RouteOptions{
 			Domain: []string{"example.com"}, Ext: []string{"json"},
 			Regex: map[string]string{"id": `^\d+$`}, Default: map[string]string{"page": "1"},
 			Append: map[string]string{"sort": "desc"},
@@ -34,7 +35,7 @@ func TestLegacyRoute(t *testing.T) {
 func TestLegacyHandlerAction(t *testing.T) {
 	writer := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/task/1", nil)
-	handler := LegacyHandlerAction(func(_ core.Request, res core.Response) {
+	handler := LegacyHandlerAction(func(_ apientry.Request, res apientry.Response) {
 		_ = res.SetCode(http.StatusAccepted).SetData("ok").Send()
 	})
 	reply, err := handler(context.Background(), core.Invocation{Attributes: map[string]any{

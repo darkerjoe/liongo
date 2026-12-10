@@ -1,19 +1,18 @@
 package main
 
 import (
+	"github.com/darkerjoe/liongo/apientry"
+	_ "github.com/darkerjoe/liongo/internal/request"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/darkerjoe/liongo/core"
-	_ "github.com/darkerjoe/liongo/internal/request"
 )
 
-func testRequest(t *testing.T, remote string) core.Request {
+func testRequest(t *testing.T, remote string) apientry.Request {
 	t.Helper()
 	httpReq := httptest.NewRequest(http.MethodGet, "http://example.com/en/system/health/outbox", nil)
 	httpReq.RemoteAddr = remote
-	req, err := core.NewRequest("api", httpReq, httptest.NewRecorder())
+	req, err := apientry.NewRequest("api", httpReq, httptest.NewRecorder())
 	if err != nil {
 		t.Fatal(err)
 	}

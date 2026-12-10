@@ -1,14 +1,13 @@
 package liongo
 
 import (
+	"github.com/darkerjoe/liongo/apientry"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/darkerjoe/liongo/core"
 )
 
 func writeProjectConfig(t *testing.T, root, name, body string) {
@@ -34,8 +33,8 @@ func TestNewLoadsConfigAndRoutes(t *testing.T) {
 
 	app, err := New(Options{
 		RootDir: root,
-		Handlers: map[string]core.Handler{
-			"ping": func(_ core.Request, res core.Response) {
+		Handlers: map[string]apientry.Handler{
+			"ping": func(_ apientry.Request, res apientry.Response) {
 				_ = res.SetCode(http.StatusOK).SetData("pong").Send()
 			},
 		},
@@ -67,8 +66,8 @@ func TestNewExplicitOptionsOverrideConfig(t *testing.T) {
 	app, err := New(Options{
 		RootDir: root,
 		Addr:    ":9999",
-		Handlers: map[string]core.Handler{
-			"ping": func(core.Request, core.Response) {},
+		Handlers: map[string]apientry.Handler{
+			"ping": func(apientry.Request, apientry.Response) {},
 		},
 	})
 	if err != nil {
@@ -101,7 +100,7 @@ func TestNewNamedMiddlewareAndFallback(t *testing.T) {
 	}`)
 
 	table := NewRouteTable()
-	table.Route(core.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(core.Request, core.Response) {}})
+	table.Route(apientry.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(apientry.Request, apientry.Response) {}})
 	if err := table.Builder(); err != nil {
 		t.Fatal(err)
 	}
@@ -117,8 +116,8 @@ func TestNewNamedMiddlewareAndFallback(t *testing.T) {
 				})
 			},
 		},
-		Fallbacks: map[string]core.Handler{
-			"fb": func(_ core.Request, res core.Response) {
+		Fallbacks: map[string]apientry.Handler{
+			"fb": func(_ apientry.Request, res apientry.Response) {
 				_ = res.SetCode(http.StatusOK).SetData("fallback").Send()
 			},
 		},
@@ -142,7 +141,7 @@ func TestNewMissingNamedMiddleware(t *testing.T) {
 	root := t.TempDir()
 	writeProjectConfig(t, root, "app.json", `{"middleware":["missing"]}`)
 	table := NewRouteTable()
-	table.Route(core.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(core.Request, core.Response) {}})
+	table.Route(apientry.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(apientry.Request, apientry.Response) {}})
 	if err := table.Builder(); err != nil {
 		t.Fatal(err)
 	}
@@ -160,8 +159,8 @@ func TestNewRouteTarget(t *testing.T) {
 
 	app, err := New(Options{
 		RootDir: root,
-		Targets: map[string]core.Handler{
-			"test:target": func(_ core.Request, res core.Response) {
+		Targets: map[string]apientry.Handler{
+			"test:target": func(_ apientry.Request, res apientry.Response) {
 				_ = res.SetCode(http.StatusOK).SetData("target").Send()
 			},
 		},
@@ -182,7 +181,7 @@ func TestNewMissingNamedFallback(t *testing.T) {
 	root := t.TempDir()
 	writeProjectConfig(t, root, "app.json", `{"fallback":"missing"}`)
 	table := NewRouteTable()
-	table.Route(core.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(core.Request, core.Response) {}})
+	table.Route(apientry.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(apientry.Request, apientry.Response) {}})
 	if err := table.Builder(); err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +198,7 @@ func TestNewLoadsLoggerAndLang(t *testing.T) {
 	writeProjectConfig(t, root, "lang.json", `{"default":{"driver":"texter"}}`)
 
 	table := NewRouteTable()
-	table.Route(core.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(core.Request, core.Response) {}})
+	table.Route(apientry.RouteArgs{Pattern: "/ping", Method: "GET", Handler: func(apientry.Request, apientry.Response) {}})
 	if err := table.Builder(); err != nil {
 		t.Fatal(err)
 	}
@@ -228,8 +227,8 @@ func TestNewRouteGroupPrefix(t *testing.T) {
 
 	app, err := New(Options{
 		RootDir: root,
-		Handlers: map[string]core.Handler{
-			"ping": func(_ core.Request, res core.Response) {
+		Handlers: map[string]apientry.Handler{
+			"ping": func(_ apientry.Request, res apientry.Response) {
 				_ = res.SetCode(http.StatusOK).SetData("pong").Send()
 			},
 		},
@@ -261,7 +260,7 @@ func TestNewRouteWithTableHandler(t *testing.T) {
 	writeProjectConfig(t, root, "routes.json", `{"routes":[{"method":"GET","path":"/ping","handler":"ping"}]}`)
 
 	table := NewRouteTable()
-	table.RegisterHandler("ping", func(_ core.Request, res core.Response) {
+	table.RegisterHandler("ping", func(_ apientry.Request, res apientry.Response) {
 		_ = res.SetCode(http.StatusOK).SetData("pong").Send()
 	})
 
@@ -283,10 +282,10 @@ func TestNewRoutesWithBuiltTable(t *testing.T) {
 	writeProjectConfig(t, root, "routes.json", `{"routes":[{"method":"GET","path":"/ping","handler":"ping"}]}`)
 
 	table := NewRouteTable()
-	table.Route(core.RouteArgs{
+	table.Route(apientry.RouteArgs{
 		Pattern: "/x",
 		Method:  "GET",
-		Handler: func(core.Request, core.Response) {},
+		Handler: func(apientry.Request, apientry.Response) {},
 	})
 	if err := table.Builder(); err != nil {
 		t.Fatal(err)

@@ -13,6 +13,7 @@ package mvc
 
 import (
 	"fmt"
+	"github.com/darkerjoe/liongo/apientry"
 	"net/http"
 	"reflect"
 	"strings"
@@ -242,29 +243,29 @@ func (d *Dispatcher) ensureIndex(meta *controllerMeta, typ reflect.Type) *contro
 }
 
 // Handler 返回可挂到 App.Options.Fallback 的处理器
-func (d *Dispatcher) Handler() core.Handler {
-	return func(req core.Request, res core.Response) {
+func (d *Dispatcher) Handler() apientry.Handler {
+	return func(req apientry.Request, res apientry.Response) {
 		d.Dispatch(req, res)
 	}
 }
 
 // HandlerFor 返回固定 controller/action 的 handler，供路由 target 使用。
-func (d *Dispatcher) HandlerFor(controller, action string) core.Handler {
+func (d *Dispatcher) HandlerFor(controller, action string) apientry.Handler {
 	controller = strings.ToLower(strings.TrimSpace(controller))
 	action = strings.ToLower(strings.TrimSpace(action))
-	return func(req core.Request, res core.Response) {
+	return func(req apientry.Request, res apientry.Response) {
 		d.dispatch(req, res, controller, action)
 	}
 }
 
 // Dispatch 按三段前缀派发: entry/controller/action/args...
-func (d *Dispatcher) Dispatch(req core.Request, res core.Response) {
+func (d *Dispatcher) Dispatch(req apientry.Request, res apientry.Response) {
 	controllerName := strings.ToLower(trimSuffix(req, req.ControllerName()))
 	actionName := strings.ToLower(trimSuffix(req, req.ActionName()))
 	d.dispatch(req, res, controllerName, actionName)
 }
 
-func (d *Dispatcher) dispatch(req core.Request, res core.Response, controllerName, actionName string) {
+func (d *Dispatcher) dispatch(req apientry.Request, res apientry.Response, controllerName, actionName string) {
 	defer func() {
 		if rec := recover(); rec != nil {
 			if d.logger != nil {
@@ -378,7 +379,7 @@ func callAction(action actionMeta, instance reflect.Value, ctx *Context) (any, e
 	return result, nil
 }
 
-func (d *Dispatcher) render(req core.Request, res core.Response, name string, result any) {
+func (d *Dispatcher) render(req apientry.Request, res apientry.Response, name string, result any) {
 	switch value := result.(type) {
 	case nil:
 		res.SetCode(http.StatusNoContent)
@@ -417,7 +418,7 @@ func (d *Dispatcher) render(req core.Request, res core.Response, name string, re
 	}
 }
 
-func (d *Dispatcher) fail(req core.Request, res core.Response, status int, err error) {
+func (d *Dispatcher) fail(req apientry.Request, res apientry.Response, status int, err error) {
 	locale := ""
 	if req != nil {
 		locale = req.Lang()
@@ -461,7 +462,7 @@ func statusOf(err error) int {
 }
 
 // trimSuffix 去掉 .json / .html 等 URL 后缀
-func trimSuffix(req core.Request, segment string) string {
+func trimSuffix(req apientry.Request, segment string) string {
 	suffix := req.UrlSuffix()
 	if suffix == "" {
 		return segment
@@ -470,7 +471,7 @@ func trimSuffix(req core.Request, segment string) string {
 }
 
 // pathArgs 取第 4 段起的路径参数, 自动去掉 .json/.html 后缀
-func pathArgs(req core.Request) []string {
+func pathArgs(req apientry.Request) []string {
 	path := req.Path()
 	if suffix := req.UrlSuffix(); suffix != "" {
 		path = strings.TrimSuffix(path, "."+suffix)

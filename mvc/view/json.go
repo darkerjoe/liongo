@@ -13,6 +13,7 @@ package view
 
 import (
 	"encoding/json"
+	"github.com/darkerjoe/liongo/apientry"
 
 	"github.com/darkerjoe/liongo/core"
 )
@@ -31,7 +32,7 @@ func NewJSON() *JSON {
 }
 
 // Render 输出成功响应
-func (j *JSON) Render(req core.Request, res core.Response, name string, data any) error {
+func (j *JSON) Render(req apientry.Request, res apientry.Response, name string, data any) error {
 	body := data
 	if j.Envelope {
 		env := core.Envelope{Code: 0, Message: "ok", Data: data, TraceID: core.TraceID(req)}
@@ -49,7 +50,7 @@ func (j *JSON) Render(req core.Request, res core.Response, name string, data any
 }
 
 // RenderError 输出错误响应
-func (j *JSON) RenderError(req core.Request, res core.Response, status int, message string) error {
+func (j *JSON) RenderError(req apientry.Request, res apientry.Response, status int, message string) error {
 	if message == "" {
 		message = statusMessage(status)
 	}
@@ -57,7 +58,7 @@ func (j *JSON) RenderError(req core.Request, res core.Response, status int, mess
 	return j.writeJSON(res, status, body)
 }
 
-func (j *JSON) writeJSON(res core.Response, status int, body any) error {
+func (j *JSON) writeJSON(res apientry.Response, status int, body any) error {
 	var payload []byte
 	var err error
 	if j.Pretty {

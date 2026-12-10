@@ -3,6 +3,7 @@ package ddd_test
 import (
 	"context"
 	"errors"
+	"github.com/darkerjoe/liongo/apientry"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -28,28 +29,28 @@ func newFakeResponse() *fakeResponse {
 
 func (r *fakeResponse) Header(key string) string { return r.headers.Get(key) }
 
-func (r *fakeResponse) SetHeaders(key, val string) core.Response {
+func (r *fakeResponse) SetHeaders(key, val string) apientry.Response {
 	r.headers.Set(key, val)
 	return r
 }
 
 func (r *fakeResponse) Data() any { return r.data }
 
-func (r *fakeResponse) SetData(data any) core.Response {
+func (r *fakeResponse) SetData(data any) apientry.Response {
 	r.data = data
 	return r
 }
 
 func (r *fakeResponse) Code() int { return r.code }
 
-func (r *fakeResponse) SetCode(code int) core.Response {
+func (r *fakeResponse) SetCode(code int) apientry.Response {
 	r.code = code
 	return r
 }
 
 func (r *fakeResponse) Page() int { return r.page }
 
-func (r *fakeResponse) SetPage(page int) core.Response {
+func (r *fakeResponse) SetPage(page int) apientry.Response {
 	r.page = page
 	return r
 }
@@ -59,10 +60,10 @@ func (r *fakeResponse) Send() error {
 	return nil
 }
 
-func newAPIRequest(t *testing.T, path string) core.Request {
+func newAPIRequest(t *testing.T, path string) apientry.Request {
 	t.Helper()
 	httpReq := httptest.NewRequest(http.MethodGet, "http://example.com"+path, nil)
-	request, err := core.NewRequest("api", httpReq, httptest.NewRecorder())
+	request, err := apientry.NewRequest("api", httpReq, httptest.NewRecorder())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,6 +18,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/darkerjoe/liongo/apientry"
 	"net/http"
 	"strconv"
 	"strings"
@@ -74,7 +75,7 @@ var defaultSecret = func() string {
 }()
 
 type memorySession struct {
-	req    core.Request
+	req    apientry.Request
 	store  *Store
 	cfg    config
 	secret string
@@ -84,7 +85,7 @@ type memorySession struct {
 }
 
 // New 架构函数
-func New(req core.Request, rawConfig map[string]any) (core.Session, error) {
+func New(req apientry.Request, rawConfig map[string]any) (core.Session, error) {
 	if req == nil {
 		return nil, errors.New("session.memory: request is nil")
 	}

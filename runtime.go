@@ -14,6 +14,7 @@ package liongo
 import (
 	"context"
 	"fmt"
+	"github.com/darkerjoe/liongo/apientry"
 	"strings"
 	"sync"
 
@@ -250,7 +251,7 @@ func (r *Runtime) Cache(name string) (core.Cache, error) {
 }
 
 // Session 按请求创建会话；name 为空时使用 app.components.session。
-func (r *Runtime) Session(name string, req core.Request) (core.Session, error) {
+func (r *Runtime) Session(name string, req apientry.Request) (core.Session, error) {
 	if name == "" {
 		name = defaultComponent(r.appComponents.Session)
 	}

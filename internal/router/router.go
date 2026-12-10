@@ -12,18 +12,17 @@
 package router
 
 import (
+	"github.com/darkerjoe/liongo/apientry"
 	"regexp"
 	"strings"
-
-	"github.com/darkerjoe/liongo/core"
 )
 
 // Router 路由器的每请求视图
 // 路由规则与树由进程级 RouteTable 持有, 本结构只保存本次请求的匹配状态
 type Router struct {
 	table        *RouteTable
-	request      core.Request
-	matchHandler core.Handler
+	request      apientry.Request
+	matchHandler apientry.Handler
 	matchParams  map[string]string
 	matchPattern string
 }
@@ -38,7 +37,7 @@ var prefixRegex = func() *regexp.Regexp {
 }()
 
 // NewRouterWithTable 绑定进程级路由表创建路由器
-func NewRouterWithTable(table *RouteTable, request core.Request) *Router {
+func NewRouterWithTable(table *RouteTable, request apientry.Request) *Router {
 	if table == nil {
 		table = NewRouteTable()
 	}
@@ -49,18 +48,18 @@ func NewRouterWithTable(table *RouteTable, request core.Request) *Router {
 }
 
 // 路由器架构函数: 自带独立路由表(适合单测与一次性使用)
-func NewRouter(request core.Request) *Router {
+func NewRouter(request apientry.Request) *Router {
 	return NewRouterWithTable(NewRouteTable(), request)
 }
 
 // Route 添加路由
-func (r *Router) Route(rule core.RouteArgs) core.Router {
+func (r *Router) Route(rule apientry.RouteArgs) apientry.Router {
 	r.table.Route(rule)
 	return r
 }
 
 // Group 添加组别路由
-func (r *Router) Group(name string, rules ...core.RouteArgs) core.Router {
+func (r *Router) Group(name string, rules ...apientry.RouteArgs) apientry.Router {
 	r.table.Group(name, rules...)
 	return r
 }
@@ -71,7 +70,7 @@ func (r *Router) Builder() error {
 }
 
 // Dispatch 路由匹配调度
-func (r *Router) Dispatch() (core.Handler, map[string]string, bool) {
+func (r *Router) Dispatch() (apientry.Handler, map[string]string, bool) {
 	if cache, ok := r.table.routeCache().Get(r.buildCacheKey()); ok {
 		params := cloneParams(cache.params)
 		r.matchHandler = cache.handler

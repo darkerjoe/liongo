@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/darkerjoe/liongo/apientry"
 	"net/http"
 	"strconv"
 	"strings"
@@ -58,7 +59,7 @@ type doer interface {
 }
 
 type redisSession struct {
-	req    core.Request
+	req    apientry.Request
 	client doer
 	cfg    config
 	secret string
@@ -82,7 +83,7 @@ var defaultSecret = func() string {
 }()
 
 // New 架构函数
-func New(req core.Request, rawConfig map[string]any) (core.Session, error) {
+func New(req apientry.Request, rawConfig map[string]any) (core.Session, error) {
 	if req == nil {
 		return nil, errors.New("session.redis: request is nil")
 	}
