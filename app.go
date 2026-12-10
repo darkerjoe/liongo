@@ -96,10 +96,10 @@ type Options struct {
 
 // normalize 补齐默认值并校验
 func (o *Options) normalize() error {
-	if o.Table == nil {
-		return errors.New("liongo: Options.Table is required")
+	if o.Table == nil && !o.APIUseRoute && !o.CLIUseRoute {
+		return errors.New("liongo: Options.Table or a Route mode is required")
 	}
-	if !o.Table.IsBuilt() {
+	if o.Table != nil && !o.Table.IsBuilt() {
 		return errors.New("liongo: RouteTable must be built before New()")
 	}
 	if o.Addr == "" {

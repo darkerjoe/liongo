@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.2.0 (2026-12-11)
+
+### Added
+
+- Route-first App：无需 `Options.Table`，仅用 Route/Action 启动；
+- 空路由表 `BuildEmpty`；
+- `Options.APIUseRoute` / `CLIUseRoute` 可独立启用。
+
 ## v2.1.0 (2026-12-11)
 
 ### Changed

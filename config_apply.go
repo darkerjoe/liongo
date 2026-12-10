@@ -87,10 +87,14 @@ func prepareRouteTable(opts *Options, routes cfgpkg.RoutesFile) (*RouteTable, er
 	table := opts.Table
 
 	if table == nil {
-		if !hasRoutes {
+		if !hasRoutes && !opts.APIUseRoute && !opts.CLIUseRoute {
 			return nil, errors.New("liongo: Options.Table is required")
 		}
 		table = NewRouteTable()
+		if !hasRoutes {
+			table.BuildEmpty()
+			return table, nil
+		}
 	}
 
 	if table.IsBuilt() {

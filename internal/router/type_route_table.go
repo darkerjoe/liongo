@@ -129,6 +129,14 @@ func (t *RouteTable) IsBuilt() bool {
 	return t.built
 }
 
+// BuildEmpty marks an empty table as built for Route-only applications.
+func (t *RouteTable) BuildEmpty() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.rules = nil
+	t.built = true
+}
+
 // processAddition 处理新增: 为所有候选终点注册 handler
 func (t *RouteTable) processAddition(rule Rule) {
 	segments := strings.Split(strings.Trim(rule.pattern, "/"), "/")
