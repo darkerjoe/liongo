@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -77,6 +78,9 @@ type RouteSpec struct {
 	DenyFormats   []string
 	Metadata      map[string]string
 	Attributes    map[string]string
+	Regex         map[string]string
+	Defaults      map[string]string
+	Append        map[string]string
 	RouteGuards   []Guard
 	RoutePriority int
 }
@@ -100,6 +104,9 @@ func (r *RouteSpec) BindingKey() string {
 		strings.Join(r.DenyFormats, ","),
 		metadataKey(r.Metadata),
 		metadataKey(r.Attributes),
+		metadataKey(r.Regex),
+		metadataKey(r.Defaults),
+		metadataKey(r.Append),
 	}, "|")
 }
 
@@ -149,6 +156,23 @@ func (r *RouteSpec) Match(_ context.Context, request RouteRequest) (RouteMatch, 
 	}
 	for key, value := range params {
 		merged[key] = value
+	}
+	for key, value := range r.Defaults {
+		if _, ok := merged[key]; !ok {
+			merged[key] = value
+		}
+	}
+	for key, value := range r.Append {
+		merged[key] = value
+	}
+	for key, pattern := range r.Regex {
+		matched, err := regexp.MatchString(pattern, merged[key])
+		if err != nil {
+			return RouteMatch{}, false, fmt.Errorf("route %q: invalid regex for %s: %w", r.RouteName, key, err)
+		}
+		if !matched {
+			return RouteMatch{}, false, nil
+		}
 	}
 	return RouteMatch{Route: r, Params: merged}, true, nil
 }

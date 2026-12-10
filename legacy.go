@@ -82,6 +82,24 @@ func LegacyRoute(rule core.RouteArgs, action string) (*core.RouteSpec, error) {
 			spec.Metadata[key] = value
 		}
 	}
+	if len(options.Regex) > 0 {
+		spec.Regex = make(map[string]string, len(options.Regex))
+		for key, value := range options.Regex {
+			spec.Regex[key] = value
+		}
+	}
+	if len(options.Default) > 0 {
+		spec.Defaults = make(map[string]string, len(options.Default))
+		for key, value := range options.Default {
+			spec.Defaults[key] = value
+		}
+	}
+	if len(options.Append) > 0 {
+		spec.Append = make(map[string]string, len(options.Append))
+		for key, value := range options.Append {
+			spec.Append[key] = value
+		}
+	}
 	if options.Ajax || options.Pjax || options.JSON {
 		spec.Attributes = make(map[string]string)
 		if options.Ajax {

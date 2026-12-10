@@ -1,11 +1,12 @@
 # Changelog
 
-## v1.0.0-rc.2 (unreleased)
+## v1.0.0-rc.2 (2026-12-11)
 
 ### Added
 
 - `LegacyRoute` / `LegacyHandlerAction` / `App.RegisterLegacyRoute`：旧 HTTP RouteArgs 接入 Route/Action；
-- API UseRoute 支持 `api.handled` 旧 handler 直写响应。
+- API UseRoute 支持 `api.handled` 旧 handler 直写响应；
+- 旧 RouteOptions 的 Regex / Default / Append 迁移。
 
 ## v1.0.0-rc.1 (2026-12-11)
 

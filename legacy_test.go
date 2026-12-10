@@ -13,7 +13,11 @@ func TestLegacyRoute(t *testing.T) {
 	route, err := LegacyRoute(core.RouteArgs{
 		Pattern: "/task/{id}", Method: "GET",
 		Handler: func(core.Request, core.Response) {},
-		Options: &core.RouteOptions{Domain: []string{"example.com"}, Ext: []string{"json"}},
+		Options: &core.RouteOptions{
+			Domain: []string{"example.com"}, Ext: []string{"json"},
+			Regex: map[string]string{"id": `^\d+$`}, Default: map[string]string{"page": "1"},
+			Append: map[string]string{"sort": "desc"},
+		},
 	}, "legacy.task")
 	if err != nil {
 		t.Fatal(err)
@@ -21,6 +25,9 @@ func TestLegacyRoute(t *testing.T) {
 	if route.Target != "/task/{id}" || route.Protocols[0] != "http" ||
 		route.Authority[0] != "example.com" || route.Formats[0] != "json" {
 		t.Fatalf("route=%+v", route)
+	}
+	if route.Regex["id"] == "" || route.Defaults["page"] != "1" || route.Append["sort"] != "desc" {
+		t.Fatalf("route options=%+v", route)
 	}
 }
 
