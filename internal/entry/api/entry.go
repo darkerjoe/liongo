@@ -107,9 +107,18 @@ func (e *Entry) handler(app core.Dispatcher) http.Handler {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
+			if request.Attributes == nil {
+				request.Attributes = make(map[string]any)
+			}
+			request.Attributes["api.request"] = r
+			request.Attributes["api.response"] = w
+			request.Attributes["api.request_name"] = e.opts.RequestName
 			reply, err := routeApp.DispatchRoute(r.Context(), request)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			if handled, _ := reply.Attr("api.handled"); handled == true {
 				return
 			}
 			if err := (Responder{}).Respond(r.Context(), w, reply); err != nil {
