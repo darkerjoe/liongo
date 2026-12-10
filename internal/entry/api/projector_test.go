@@ -1,4 +1,4 @@
-package apientry
+package api
 
 import (
 	"context"

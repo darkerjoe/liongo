@@ -1,5 +1,5 @@
-// Package apientry contains the HTTP/API route projector.
-package apientry
+// Package api contains the HTTP/API entry and route projector.
+package api
 
 import (
 	"context"
