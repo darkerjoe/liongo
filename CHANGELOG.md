@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.16.0 (2026-12-11)
+
+### Changed
+
+- 开发辅助集中到 `dev/`：`dev/bench`、`dev/examples`、`dev/scripts`；
+- 部署资产集中到 `ops/migrations/`；
+- `cmd/migrate` 默认目录改为 `ops/migrations`，保留旧路径回退。
+
 ## v0.15.1 (2026-12-11)
 
 ### Tests
@@ -21,7 +29,7 @@
 
 - CLI Reply `cli.exit_code` 映射为 `core.ExitError`；
 - CLI 命令接入 `DispatchAuthz`；
-- 外部 Entry 示例 `examples/entry-custom`。
+- 外部 Entry 示例 `dev/examples/entry-custom`。
 
 ## v0.14.0 (2026-12-10)
 
@@ -49,8 +57,8 @@
 
 ### Tests
 
-- 新增连接池并发 Find 基准 `bench/pool_bench_test.go`；
-- 新增池尺寸 4/8/16 预热后基准 `bench/pool_size_bench_test.go`。
+- 新增连接池并发 Find 基准 `dev/bench/pool_bench_test.go`；
+- 新增池尺寸 4/8/16 预热后基准 `dev/bench/pool_size_bench_test.go`。
 
 ## v0.13.0 (2026-12-10)
 
@@ -68,8 +76,8 @@
 
 ### Tests
 
-- 新增四库 CRUD/事务基准 `bench/db_bench_test.go`（SQL Server 需显式 DSN）；
-- 新增四库 authz Authorize 基准 `bench/authz_bench_test.go`；
+- 新增四库 CRUD/事务基准 `dev/bench/db_bench_test.go`（SQL Server 需显式 DSN）；
+- 新增四库 authz Authorize 基准 `dev/bench/authz_bench_test.go`；
 - 新增批量 Insert 与并发 Find 基准。
 
 ### Changed
@@ -121,11 +129,11 @@
 - `liongo.NewAuthorizer` / `liongo.NewTenantResolver` 门面；
 - Session Principal 加载、HTTP 授权中间件、AccessScope/FieldSet 上下文与过滤助手；
 - 字段策略 `fields_json` 与真实 MySQL 集成测试；
-- `examples/authz-task` DDD Service → Authorizer → AccessScope → Repository → FieldSet 示例；
-- 权限管理 API 骨架与 `migrations/authz/001_authz_init`；
+- `dev/examples/authz-task` DDD Service → Authorizer → AccessScope → Repository → FieldSet 示例；
+- 权限管理 API 骨架与 `ops/migrations/authz/001_authz_init`；
 - 角色分配 API、MySQL `AuditSink`、授权 metrics（decisions/duration/errors）；
 - 角色更新/删除、审计查询 API、MySQL CI 集成覆盖；
-- `examples/authz-task/httpapi` HTTP 端到端示例；
+- `dev/examples/authz-task/httpapi` HTTP 端到端示例；
 - 权限失败关闭/安全验收测试与 benchmark；
 - 权限更新/删除 API、审计保留 `PruneAudit`、TenantAdmin 示例、扩展路线图；
 - 角色继承管理 API 与 Authz Grafana 面板。

@@ -9,7 +9,7 @@ import (
 
 	liongo "github.com/darkerjoe/liongo"
 	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/examples/ddd-task/task/infra"
+	"github.com/darkerjoe/liongo/dev/examples/ddd-task/task/infra"
 	"github.com/darkerjoe/liongo/internal/x/envx"
 )
 

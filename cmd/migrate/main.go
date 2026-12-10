@@ -20,13 +20,22 @@ import (
 func main() {
 	var (
 		dsn      = flag.String("dsn", "", "MySQL DSN; fallback to LIONGO_MYSQL_DSN / LIONGO_MYSQL_USER")
-		dir      = flag.String("dir", "migrations", "migration SQL directory")
+		dir      = flag.String("dir", "ops/migrations", "migration SQL directory")
 		table    = flag.String("table", "schema_migrations", "version table")
 		steps    = flag.Int("steps", 1, "rollback steps for down")
 		lockWait = flag.Duration("lock-timeout", 10*time.Second, "migration lock timeout")
 		asJSON   = flag.Bool("json", false, "print status as JSON")
 	)
 	flag.Parse()
+	// 兼容旧目录：一个版本内允许未显式指定 -dir 时回退。
+	if *dir == "ops/migrations" {
+		if _, err := os.Stat(*dir); os.IsNotExist(err) {
+			if _, legacyErr := os.Stat("migrations"); legacyErr == nil {
+				*dir = "migrations"
+				log.Printf("migration dir: fallback to legacy %q", *dir)
+			}
+		}
+	}
 
 	command := "status"
 	raw := os.Args[1:]

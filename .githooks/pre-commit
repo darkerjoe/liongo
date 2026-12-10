@@ -6,7 +6,7 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 
 # Windows 下优先复用 PowerShell 脚本(与手动检查行为一致)
 if command -v powershell.exe >/dev/null 2>&1; then
-    exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root/scripts/pre-commit.ps1"
+    exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root/dev/scripts/pre-commit.ps1"
 fi
 
 files=$(git diff --cached --name-only --diff-filter=ACM -- '*.go')

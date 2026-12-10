@@ -63,7 +63,7 @@ jobs:
           LIONGO_MYSQL_DSN: root@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=UTC
           LIONGO_POSTGRES_DSN: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
         run: |
-          pkgs=$(go list ./... | grep -v '/examples/')
+          pkgs=$(go list ./... | grep -v '/dev/examples/')
           go test $pkgs -coverprofile=coverage.out -count=1 -timeout 300s
           total=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%","",$3); print $3}')
           if [ -z "$total" ]; then echo "coverage total not found"; exit 1; fi
