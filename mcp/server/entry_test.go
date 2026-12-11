@@ -229,3 +229,65 @@ func TestMCPSSENotification(t *testing.T) {
 	}
 	t.Fatal("notification not received")
 }
+
+func TestOAuthRejectsInvalidToken(t *testing.T) {
+	server, _ := testServer(t)
+	entry, err := New(map[string]any{
+		"transport": "http",
+		"oauth": &OAuthConfig{
+			Verify: func(context.Context, string) error { return errors.New("expired") },
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`))
+	request.Header.Set("Authorization", "Bearer expired")
+	recorder := httptest.NewRecorder()
+	entry.(*Entry).httpHandler(server).ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("status=%d", recorder.Code)
+	}
+	if !strings.Contains(recorder.Header().Get("WWW-Authenticate"), "resource_metadata=") {
+		t.Fatalf("challenge=%q", recorder.Header().Get("WWW-Authenticate"))
+	}
+}
+
+func TestMCPSSEMultipleClients(t *testing.T) {
+	server, _ := testServer(t)
+	entry, err := New(map[string]any{"transport": "http"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(entry.(*Entry).httpHandler(server))
+	defer httpServer.Close()
+	client := &http.Client{Timeout: 2 * time.Second}
+	first, err := client.Get(httpServer.URL + "/mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Body.Close()
+	second, err := client.Get(httpServer.URL + "/mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Body.Close()
+	server.Publish("notifications/resources/list_changed", nil)
+	for i, response := range []*http.Response{first, second} {
+		reader := bufio.NewReader(response.Body)
+		found := false
+		for lineNo := 0; lineNo < 3; lineNo++ {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				t.Fatalf("client %d: %v", i, err)
+			}
+			if strings.Contains(line, "notifications/resources/list_changed") {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("client %d did not receive notification", i)
+		}
+	}
+}
