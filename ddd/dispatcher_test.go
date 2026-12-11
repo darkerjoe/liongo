@@ -92,7 +92,7 @@ func TestDispatcherSuccess(t *testing.T) {
 	request := newAPIRequest(t, "/en/task/create/42")
 	request.HR().Header.Set("X-Request-Id", "trace-1")
 	response := newFakeResponse()
-	ddd.NewDispatcher(registry).Handler()(request, response)
+	ddd.NewDispatcher(registry).Dispatch(request, response)
 
 	if !response.sent || response.code != http.StatusOK {
 		t.Fatalf("sent=%v code=%d", response.sent, response.code)
@@ -106,7 +106,7 @@ func TestDispatcherSuccess(t *testing.T) {
 	}
 }
 
-func TestDispatcherHandlerFor(t *testing.T) {
+func TestDispatcherDispatchFor(t *testing.T) {
 	registry := ddd.NewRegistry()
 	registry.MustRegister("task", "create", func() ddd.Service {
 		return serviceFunc(func(context.Context, ddd.Input) (any, error) {
@@ -114,7 +114,7 @@ func TestDispatcherHandlerFor(t *testing.T) {
 		})
 	})
 	response := newFakeResponse()
-	ddd.NewDispatcher(registry).HandlerFor("task", "create")(
+	ddd.NewDispatcher(registry).DispatchFor("task", "create",
 		newAPIRequest(t, "/en/app/demo/ignored"), response,
 	)
 	env := envelopeOf(t, response)
@@ -138,14 +138,14 @@ func TestDispatcherPageAndError(t *testing.T) {
 
 	dispatcher := ddd.NewDispatcher(registry)
 	response := newFakeResponse()
-	dispatcher.Handler()(newAPIRequest(t, "/en/task/list"), response)
+	dispatcher.Dispatch(newAPIRequest(t, "/en/task/list"), response)
 	env := envelopeOf(t, response)
 	if env.Meta == nil || env.Meta.Total != 5 || env.Meta.Pages != 3 {
 		t.Fatalf("meta = %+v", env.Meta)
 	}
 
 	response = newFakeResponse()
-	dispatcher.Handler()(newAPIRequest(t, "/en/task/fail"), response)
+	dispatcher.Dispatch(newAPIRequest(t, "/en/task/fail"), response)
 	env = envelopeOf(t, response)
 	if response.code != http.StatusBadRequest || env.Code != 40000 || env.Message != "bad input" {
 		t.Fatalf("status=%d env=%+v", response.code, env)
@@ -160,7 +160,7 @@ func TestDispatcherLocalizedNotFound(t *testing.T) {
 	dispatcher := ddd.NewDispatcher(ddd.NewRegistry(), ddd.WithLang(texter))
 
 	response := newFakeResponse()
-	dispatcher.Handler()(newAPIRequest(t, "/en/task/missing?ml=zh-CN"), response)
+	dispatcher.Dispatch(newAPIRequest(t, "/en/task/missing?ml=zh-CN"), response)
 	env := envelopeOf(t, response)
 	if response.code != http.StatusNotFound || env.Code != 40400 || env.Message != "服务不存在" {
 		t.Fatalf("status=%d env=%+v", response.code, env)
@@ -181,7 +181,7 @@ func TestDispatcherLocalizedInternal(t *testing.T) {
 	dispatcher := ddd.NewDispatcher(registry, ddd.WithLang(texter))
 
 	response := newFakeResponse()
-	dispatcher.Handler()(newAPIRequest(t, "/en/task/fail500?ml=zh-CN"), response)
+	dispatcher.Dispatch(newAPIRequest(t, "/en/task/fail500?ml=zh-CN"), response)
 	env := envelopeOf(t, response)
 	if response.code != http.StatusInternalServerError || env.Code != 50000 || env.Message != "服务器内部错误" {
 		t.Fatalf("status=%d env=%+v", response.code, env)
@@ -201,14 +201,14 @@ func TestDispatcherNotFoundAndPanic(t *testing.T) {
 	dispatcher := ddd.NewDispatcher(registry)
 
 	response := newFakeResponse()
-	dispatcher.Handler()(newAPIRequest(t, "/en/task/missing"), response)
+	dispatcher.Dispatch(newAPIRequest(t, "/en/task/missing"), response)
 	env := envelopeOf(t, response)
 	if response.code != http.StatusNotFound || env.Code != 40400 {
 		t.Fatalf("status=%d env=%+v", response.code, env)
 	}
 
 	response = newFakeResponse()
-	dispatcher.Handler()(newAPIRequest(t, "/en/task/panic"), response)
+	dispatcher.Dispatch(newAPIRequest(t, "/en/task/panic"), response)
 	env = envelopeOf(t, response)
 	if response.code != http.StatusInternalServerError || env.Code != 50000 {
 		t.Fatalf("status=%d env=%+v", response.code, env)
@@ -226,7 +226,7 @@ func TestDispatcherSuffixArgs(t *testing.T) {
 	})
 
 	response := newFakeResponse()
-	ddd.NewDispatcher(registry).Handler()(newAPIRequest(t, "/en/task/create/42.json"), response)
+	ddd.NewDispatcher(registry).Dispatch(newAPIRequest(t, "/en/task/create/42.json"), response)
 	if response.code != http.StatusOK {
 		t.Fatalf("code = %d, env = %+v", response.code, response.data)
 	}

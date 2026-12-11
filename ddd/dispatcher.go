@@ -48,11 +48,9 @@ func NewDispatcher(registry *Registry, opts ...DispatcherOption) *Dispatcher {
 }
 
 // Handler 返回可作为 App fallback 使用的 handler
-func (d *Dispatcher) Handler() api.Handler {
-	return func(req api.Request, res api.Response) {
-		env, status := d.dispatch(req)
-		d.write(req, res, env, status)
-	}
+func (d *Dispatcher) Dispatch(req api.Request, res api.Response) {
+	env, status := d.dispatch(req)
+	d.write(req, res, env, status)
 }
 
 // ServeHTTP implements http.Handler for new applications.
@@ -69,13 +67,11 @@ func (d *Dispatcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandlerFor 返回固定 context/usecase 的 handler，供路由 target 使用。
-func (d *Dispatcher) HandlerFor(contextName, usecase string) api.Handler {
+func (d *Dispatcher) DispatchFor(contextName, usecase string, req api.Request, res api.Response) {
 	contextName = strings.ToLower(strings.TrimSpace(contextName))
 	usecase = strings.ToLower(strings.TrimSpace(usecase))
-	return func(req api.Request, res api.Response) {
-		env, status := d.dispatchFor(req, contextName, usecase)
-		d.write(req, res, env, status)
-	}
+	env, status := d.dispatchFor(req, contextName, usecase)
+	d.write(req, res, env, status)
 }
 
 func (d *Dispatcher) write(req api.Request, res api.Response, env core.Envelope, status int) {

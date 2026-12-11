@@ -14,7 +14,6 @@ package liongo
 import (
 	"cmp"
 	"context"
-	"github.com/darkerjoe/liongo/internal/entry/api"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
@@ -260,20 +259,6 @@ func ThumbnailImage(fs core.FileSystem, src, dst string, maxWidth, maxHeight int
 }
 
 // ---------- 组件工厂转发
-// NewRequest 选择并实例化请求组件
-func NewRequest(name string, r *http.Request, w http.ResponseWriter) (api.Request, error) {
-	return api.NewRequest(name, r, w)
-}
-
-// NewResponse 选择并实例化响应组件
-func NewResponse(name string, request api.Request, config map[string]any) (api.Response, error) {
-	return api.NewResponse(name, request, config)
-}
-
-// NewRouter 选择并实例化路由组件
-func NewRouter(name string, request api.Request) (api.Router, error) {
-	return api.NewRouter(name, request)
-}
 
 // NewCache 选择并实例化缓存组件
 func NewCache(name string, config map[string]any) (core.Cache, error) {
@@ -301,18 +286,6 @@ func NewLogger(name string, ctx context.Context, config map[string]any) (core.Lo
 }
 
 // ---------- 会话与验证
-// NewSession 选择并实例化会话驱动(memory)
-func NewSession(name string, req api.Request, config map[string]any) (core.Session, error) {
-	return api.NewSession(name, req, config)
-}
-
-// FieldErrors 字段校验错误
-type FieldErrors = core.FieldErrors
-
-// NewValidate 选择并实例化验证器(default)
-func NewValidate(name string, config map[string]any) (core.Validate, error) {
-	return core.NewValidate(name, config)
-}
 
 // ---------- 通知与日志钩子// NewNotifier 选择并实例化通知渠道(email/webhook)
 func NewNotifier(name string, config map[string]any) (core.Notifier, error) {

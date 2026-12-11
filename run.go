@@ -35,7 +35,7 @@ type Runner struct {
 
 // API 返回 HTTP 入口；driver 默认 api，可用 Options.RequestName 覆盖 request driver。
 func (a *App) API() *Runner {
-	requestName := a.opts.RequestName
+	requestName := "api"
 	if requestName == "" {
 		requestName = "api"
 	}

@@ -37,16 +37,6 @@ func applyAppConfig(opts *Options, app cfgpkg.AppConfig) error {
 		return err
 	}
 
-	if opts.RequestName == "" {
-		opts.RequestName = app.Components.Request
-	}
-	if opts.ResponseName == "" {
-		opts.ResponseName = app.Components.Response
-	}
-	if opts.RouterName == "" {
-		opts.RouterName = app.Components.Router
-	}
-
 	if len(opts.Middleware) == 0 && len(app.Middleware) > 0 {
 		for _, name := range app.Middleware {
 			middleware, ok := opts.Middlewares[name]

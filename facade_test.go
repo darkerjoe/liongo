@@ -12,23 +12,12 @@
 package liongo
 
 import (
-	"net/http/httptest"
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
 )
 
 func TestFacadeRegistersBuiltins(t *testing.T) {
-	r := httptest.NewRequest("GET", "/app/order/list", nil)
-	w := httptest.NewRecorder()
-
-	req, err := NewRequest("api", r, w)
-	if err != nil {
-		t.Fatalf("NewRequest(api) error: %v", err)
-	}
-	if _, err := NewResponse("text", req, nil); err != nil {
-		t.Fatalf("NewResponse(text) error: %v", err)
-	}
 	if _, err := NewCache("smap", nil); err != nil {
 		t.Fatalf("NewCache(smap) error: %v", err)
 	}

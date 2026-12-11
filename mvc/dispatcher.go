@@ -245,11 +245,6 @@ func (d *Dispatcher) ensureIndex(meta *controllerMeta, typ reflect.Type) *contro
 }
 
 // Handler 返回可挂到 App.Options.Fallback 的处理器
-func (d *Dispatcher) Handler() api.Handler {
-	return func(req api.Request, res api.Response) {
-		d.Dispatch(req, res)
-	}
-}
 
 // ServeHTTP implements http.Handler for new applications.
 func (d *Dispatcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -264,12 +259,10 @@ func (d *Dispatcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandlerFor 返回固定 controller/action 的 handler，供路由 target 使用。
-func (d *Dispatcher) HandlerFor(controller, action string) api.Handler {
+func (d *Dispatcher) DispatchFor(controller, action string, req api.Request, res api.Response) {
 	controller = strings.ToLower(strings.TrimSpace(controller))
 	action = strings.ToLower(strings.TrimSpace(action))
-	return func(req api.Request, res api.Response) {
-		d.dispatch(req, res, controller, action)
-	}
+	d.dispatch(req, res, controller, action)
 }
 
 // Dispatch 按三段前缀派发: entry/controller/action/args...

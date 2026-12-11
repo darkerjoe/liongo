@@ -1,5 +1,16 @@
 # Changelog
 
+## v3.0.0 (unreleased)
+
+### Changed
+
+- BREAKING: 删除旧 HTTP 路由表、`Options.Table/Handlers/Targets`；
+- BREAKING: 删除 `RouteTable/RouteArgs/Router` 公共 API；
+- BREAKING: 删除 `mvc/ddd.Handler/HandlerFor`，改用 `Dispatch/DispatchFor/ServeHTTP`；
+- BREAKING: 删除旧 routes.json 映射；
+- 新增 Route-first 示例 `dev/examples/route-only`；
+- 运维命令改用 `internal/ops`，不再依赖示例包。
+
 ## v2.5.0 (2026-12-11)
 
 ### Changed

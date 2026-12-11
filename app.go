@@ -59,12 +59,6 @@ type Options struct {
 	StrictConfig bool
 	// Addr 监听地址, 默认 ":8080"
 	Addr string
-	// RequestName API 入口的 request driver；空="api"；CLI 入口固定 "cli"
-	RequestName string
-	// ResponseName 响应组件名, 默认 "text"
-	ResponseName string
-	// RouterName 路由组件名, 默认 "v0.0.1"
-	RouterName string
 	// Logger 可选日志组件
 	Logger core.Logger
 	// Lang 可选多语言组件；为空时自动使用内置 texter（en/zh）
@@ -90,15 +84,6 @@ type Options struct {
 func (o *Options) normalize() error {
 	if o.Addr == "" {
 		o.Addr = ":8080"
-	}
-	if o.RequestName == "" {
-		o.RequestName = "api"
-	}
-	if o.ResponseName == "" {
-		o.ResponseName = "text"
-	}
-	if o.RouterName == "" {
-		o.RouterName = "v0.0.1"
 	}
 	if o.ShutdownTimeout <= 0 {
 		o.ShutdownTimeout = 10 * time.Second
