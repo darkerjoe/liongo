@@ -1,5 +1,15 @@
 # Changelog
 
+## v7.4.0 (2026-12-12)
+
+### Added
+
+- MCP Client HTTP 超时；
+- 安全方法自动重试，`tools/call` 不重试；
+- Session 上限确定性淘汰；
+- Session 上限与重试测试；
+- sampling/roots/elicitation 边界评估。
+
 ## v7.3.0 (2026-12-12)
 
 ### Added

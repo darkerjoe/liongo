@@ -14,27 +14,67 @@ package client
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
+	"time"
 )
 
 type HTTPTransport struct {
-	Endpoint  string
-	Client    *http.Client
-	mu        sync.Mutex
-	sessionID string
+	Endpoint     string
+	Client       *http.Client
+	Timeout      time.Duration
+	MaxRetries   int
+	RetryBackoff time.Duration
+	mu           sync.Mutex
+	sessionID    string
 }
 
 func NewHTTP(endpoint string) *HTTPTransport {
-	return &HTTPTransport{Endpoint: endpoint, Client: http.DefaultClient}
+	return &HTTPTransport{
+		Endpoint:     endpoint,
+		Client:       &http.Client{Timeout: 30 * time.Second},
+		Timeout:      30 * time.Second,
+		MaxRetries:   2,
+		RetryBackoff: 50 * time.Millisecond,
+	}
 }
 
 func (t *HTTPTransport) RoundTrip(ctx context.Context, payload []byte) ([]byte, error) {
+	method := requestMethod(payload)
+	safe := isSafeMethod(method)
+	attempts := 1
+	if safe && t.MaxRetries > 0 {
+		attempts += t.MaxRetries
+	}
+	var lastErr error
+	for attempt := 0; attempt < attempts; attempt++ {
+		if attempt > 0 && t.RetryBackoff > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(t.RetryBackoff * time.Duration(attempt)):
+			}
+		}
+		body, retry, err := t.roundTripOnce(ctx, payload)
+		if err == nil {
+			return body, nil
+		}
+		lastErr = err
+		if !retry || !safe {
+			return nil, err
+		}
+	}
+	return nil, lastErr
+}
+
+func (t *HTTPTransport) roundTripOnce(ctx context.Context, payload []byte) ([]byte, bool, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, t.Endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json, text/event-stream")
@@ -45,19 +85,43 @@ func (t *HTTPTransport) RoundTrip(ctx context.Context, payload []byte) ([]byte, 
 	t.mu.Unlock()
 	response, err := t.Client.Do(request)
 	if err != nil {
-		return nil, err
+		return nil, true, err
 	}
 	defer response.Body.Close()
+	if response.StatusCode >= 500 {
+		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
+		return nil, true, fmt.Errorf("mcpclient: http %d: %s", response.StatusCode, body)
+	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-		return nil, fmt.Errorf("mcpclient: http %d: %s", response.StatusCode, body)
+		return nil, false, fmt.Errorf("mcpclient: http %d: %s", response.StatusCode, body)
 	}
 	if session := response.Header.Get("Mcp-Session-Id"); session != "" {
 		t.mu.Lock()
 		t.sessionID = session
 		t.mu.Unlock()
 	}
-	return io.ReadAll(io.LimitReader(response.Body, 8<<20))
+	body, err := io.ReadAll(io.LimitReader(response.Body, 8<<20))
+	return body, false, err
 }
 
 func (t *HTTPTransport) Close() error { return nil }
+
+func requestMethod(payload []byte) string {
+	var request struct {
+		Method string `json:"method"`
+	}
+	_ = json.Unmarshal(payload, &request)
+	return request.Method
+}
+
+func isSafeMethod(method string) bool {
+	return method == "initialize" ||
+		method == "ping" ||
+		method == "tools/list" ||
+		method == "resources/list" ||
+		method == "resources/read" ||
+		method == "prompts/list" ||
+		method == "prompts/get" ||
+		strings.HasSuffix(method, "/list")
+}

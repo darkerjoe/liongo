@@ -291,3 +291,25 @@ func TestMCPSSEMultipleClients(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTPSessionLimit(t *testing.T) {
+	server, _ := testServer(t)
+	entry, err := New(map[string]any{"transport": "http", "max_sessions": 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := entry.(*Entry).httpHandler(server)
+	ids := make([]string, 0, 3)
+	for i := 0; i < 3; i++ {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`)))
+		ids = append(ids, recorder.Header().Get("Mcp-Session-Id"))
+	}
+	request := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
+	request.Header.Set("Mcp-Session-Id", ids[0])
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("oldest session should be evicted, status=%d", recorder.Code)
+	}
+}

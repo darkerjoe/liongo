@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHTTPClientInitializeAndCall(t *testing.T) {
@@ -127,5 +128,38 @@ func TestClientResourcesAndPrompts(t *testing.T) {
 	messages, err := client.GetPrompt(context.Background(), "summarize", map[string]string{"text": "hello"})
 	if err != nil || len(messages) != 1 || messages[0].Content.Text != "hello" {
 		t.Fatalf("messages=%+v err=%v", messages, err)
+	}
+}
+
+func TestHTTPTransportRetriesSafeCallsOnly(t *testing.T) {
+	var attempts int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		if attempts == 1 {
+			http.Error(w, "temporary", http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{}}}`))
+	}))
+	defer server.Close()
+	transport := NewHTTP(server.URL + "/mcp")
+	transport.RetryBackoff = time.Millisecond
+	client := New(transport)
+	if _, err := client.Initialize(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if attempts != 2 {
+		t.Fatalf("safe attempts=%d", attempts)
+	}
+	attempts = 0
+	server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		http.Error(w, "temporary", http.StatusInternalServerError)
+	})
+	if _, err := client.CallTool(context.Background(), "ping", nil); err == nil {
+		t.Fatal("unsafe call should fail")
+	}
+	if attempts != 1 {
+		t.Fatalf("unsafe attempts=%d", attempts)
 	}
 }

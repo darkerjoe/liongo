@@ -272,10 +272,15 @@ func (e *Entry) createSession() string {
 		}
 	}
 	if e.opts.MaxSessions > 0 && len(e.sessions) >= e.opts.MaxSessions {
-		for key := range e.sessions {
-			delete(e.sessions, key)
-			break
+		var oldest string
+		var oldestExpiry time.Time
+		for key, expires := range e.sessions {
+			if oldest == "" || expires.Before(oldestExpiry) {
+				oldest = key
+				oldestExpiry = expires
+			}
 		}
+		delete(e.sessions, oldest)
 	}
 	e.sessions[id] = now.Add(e.opts.SessionTTL)
 	e.mu.Unlock()
