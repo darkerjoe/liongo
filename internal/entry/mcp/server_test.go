@@ -1,0 +1,103 @@
+// +----------------------------------------------------------------------
+// | darkerjoe [ TheNightGaveMeBlackEyes,ButIUseThemToSearchForLight ]
+// +----------------------------------------------------------------------
+// | Copyright (c) 2026 darkerjoe
+// +----------------------------------------------------------------------
+// | Licensed ( MIT )
+// +----------------------------------------------------------------------
+// | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
+// +----------------------------------------------------------------------
+// | Description: MCP JSON-RPC Server 测试
+// +----------------------------------------------------------------------
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/darkerjoe/liongo/core"
+	coremcp "github.com/darkerjoe/liongo/core/mcp"
+)
+
+type fakeProvider struct{ tools []coremcp.Tool }
+
+func (p fakeProvider) MCPTools() []coremcp.Tool         { return p.tools }
+func (p fakeProvider) MCPResources() []coremcp.Resource { return nil }
+func (p fakeProvider) MCPPrompts() []coremcp.Prompt     { return nil }
+
+type fakeApp struct {
+	reply  core.Reply
+	err    error
+	called core.Invocation
+}
+
+func (f *fakeApp) Dispatch(context.Context, core.Invocation) (core.Reply, error) {
+	return f.reply, f.err
+}
+func (f *fakeApp) DispatchRoute(_ context.Context, request core.RouteRequest) (core.Reply, error) {
+	f.called = core.Invocation{Action: request.Operation, Payload: request.Payload}
+	return f.reply, f.err
+}
+
+func testServer(t *testing.T) (*Server, *fakeApp) {
+	t.Helper()
+	app := &fakeApp{reply: core.Reply{Data: map[string]any{"ok": true}}}
+	provider := fakeProvider{tools: []coremcp.Tool{{
+		Name: "task.read", Description: "read", Action: "task.read",
+		InputSchema: []byte(`{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}}`),
+	}}}
+	return NewServer(app, provider, "test", "1.0.0"), app
+}
+
+func TestServerInitializeAndList(t *testing.T) {
+	server, _ := testServer(t)
+	response := server.Handle(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`))
+	if response == nil || response.Error != nil {
+		t.Fatalf("response=%+v", response)
+	}
+	response = server.Handle(context.Background(), []byte(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
+	if response == nil || response.Error != nil {
+		t.Fatalf("response=%+v", response)
+	}
+}
+
+func TestServerToolCall(t *testing.T) {
+	server, app := testServer(t)
+	raw := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task.read","arguments":{"id":"1"}}}`)
+	response := server.Handle(context.Background(), raw)
+	if response == nil || response.Error != nil {
+		t.Fatalf("response=%+v message=%s", response, response.Error.Message)
+	}
+	if app.called.Action != "task.read" || app.called.Payload == nil {
+		t.Fatalf("called=%+v", app.called)
+	}
+}
+
+func TestServerRejectsInvalidArguments(t *testing.T) {
+	server, _ := testServer(t)
+	raw := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task.read","arguments":{}}}`)
+	response := server.Handle(context.Background(), raw)
+	if response == nil || response.Error == nil || response.Error.Code != codeInvalidParams {
+		t.Fatalf("response=%+v", response)
+	}
+}
+
+func TestServerNotificationIsSilent(t *testing.T) {
+	server, _ := testServer(t)
+	raw := []byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)
+	if response := server.Handle(context.Background(), raw); response != nil {
+		t.Fatalf("notification response=%+v", response)
+	}
+}
+
+func TestServerInvalidJSON(t *testing.T) {
+	server, _ := testServer(t)
+	response := server.Handle(context.Background(), []byte(`{`))
+	var encoded map[string]any
+	if response == nil {
+		t.Fatal("expected error")
+	}
+	data, _ := json.Marshal(response)
+	_ = json.Unmarshal(data, &encoded)
+}

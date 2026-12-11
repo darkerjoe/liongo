@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/darkerjoe/liongo/internal/entry/api"
+	mcpregistry "github.com/darkerjoe/liongo/internal/mcp"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -107,13 +108,14 @@ func requestLocale(r *http.Request) string {
 
 // App 装配后的应用
 type App struct {
-	opts       Options
-	handler    http.Handler
-	runtime    *Runtime
-	dispatcher core.Dispatcher
-	commands   *entrycli.Registry
-	routes     *route.Registry
-	inFlight   atomic.Int64
+	opts        Options
+	handler     http.Handler
+	runtime     *Runtime
+	dispatcher  core.Dispatcher
+	commands    *entrycli.Registry
+	routes      *route.Registry
+	mcpRegistry *mcpregistry.Registry
+	inFlight    atomic.Int64
 }
 
 // New 创建应用；配置加载/根目录解析见 Bootstrap。

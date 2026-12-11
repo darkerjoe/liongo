@@ -1,5 +1,16 @@
 # Changelog
 
+## v6.0.0 (2026-12-12)
+
+### Added
+
+- `core/mcp` Tool/Resource/Prompt 公共契约；
+- MCP Entry：stdio + Streamable HTTP；
+- JSON-RPC initialize/tools/list/tools/call；
+- JSON Schema 校验；
+- `App.RegisterTool/RegisterResource/RegisterPrompt`；
+- `dev/examples/mcp-server`。
+
 ## v5.0.2 (2026-12-12)
 
 ### Fixed

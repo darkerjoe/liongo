@@ -22,6 +22,7 @@ import (
 	cfgpkg "github.com/darkerjoe/liongo/internal/config"
 	"github.com/darkerjoe/liongo/internal/dispatch"
 	entrycli "github.com/darkerjoe/liongo/internal/entry/cli"
+	mcpregistry "github.com/darkerjoe/liongo/internal/mcp"
 	"github.com/darkerjoe/liongo/internal/route"
 )
 
@@ -91,7 +92,7 @@ func Bootstrap(opts Options) (*Runtime, error) {
 
 	app := &App{
 		opts: opts, runtime: runtime, dispatcher: opts.Dispatcher,
-		commands: entrycli.NewRegistry(), routes: route.New(),
+		commands: entrycli.NewRegistry(), routes: route.New(), mcpRegistry: mcpregistry.NewRegistry(),
 	}
 	if app.dispatcher == nil {
 		app.dispatcher = dispatch.New()
