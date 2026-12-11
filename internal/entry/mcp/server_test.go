@@ -125,3 +125,22 @@ func TestServerInitializeVersion(t *testing.T) {
 		t.Fatalf("result=%+v", result)
 	}
 }
+
+func TestServerToolPagination(t *testing.T) {
+	tools := make([]coremcp.Tool, 0, 60)
+	for i := 0; i < 60; i++ {
+		tools = append(tools, coremcp.Tool{Name: "tool.", Action: "action"})
+	}
+	app := &fakeApp{}
+	server := NewServer(app, fakeProvider{tools: tools}, "test", "1.0.0")
+	first := server.Handle(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	firstResult := first.Result.(map[string]any)
+	if len(firstResult["tools"].([]map[string]any)) != 50 || firstResult["nextCursor"] != "50" {
+		t.Fatalf("first=%+v", firstResult)
+	}
+	second := server.Handle(context.Background(), []byte(`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"cursor":"50"}}`))
+	secondResult := second.Result.(map[string]any)
+	if len(secondResult["tools"].([]map[string]any)) != 10 || secondResult["nextCursor"] != nil {
+		t.Fatalf("second=%+v", secondResult)
+	}
+}

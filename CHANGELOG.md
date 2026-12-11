@@ -1,5 +1,13 @@
 # Changelog
 
+## v6.1.1 (2026-12-12)
+
+### Added
+
+- MCP tools/resources/prompts 分页 cursor；
+- Tool `readOnlyHint` 注解；
+- 分页测试。
+
 ## v6.1.0 (2026-12-12)
 
 ### Added

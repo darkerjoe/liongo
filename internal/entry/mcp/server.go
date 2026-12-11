@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -92,9 +93,20 @@ func (s *Server) Handle(ctx context.Context, raw []byte) *rpcResponse {
 			if len(tool.InputSchema) > 0 {
 				item["inputSchema"] = json.RawMessage(tool.InputSchema)
 			}
+			if tool.ReadOnly {
+				item["annotations"] = map[string]any{"readOnlyHint": true}
+			}
 			tools = append(tools, item)
 		}
-		return resultResponse(request.ID, map[string]any{"tools": tools})
+		page, next, err := pageItems(tools, request.Params)
+		if err != nil {
+			return errorResponse(request.ID, codeInvalidParams, err.Error())
+		}
+		result := map[string]any{"tools": page}
+		if next != "" {
+			result["nextCursor"] = next
+		}
+		return resultResponse(request.ID, result)
 	case "tools/call":
 		return s.callTool(ctx, request.ID, request.Params)
 	case "resources/list":
@@ -105,7 +117,15 @@ func (s *Server) Handle(ctx context.Context, raw []byte) *rpcResponse {
 				"description": resource.Description, "mimeType": resource.MimeType,
 			})
 		}
-		return resultResponse(request.ID, map[string]any{"resources": resources})
+		page, next, err := pageItems(resources, request.Params)
+		if err != nil {
+			return errorResponse(request.ID, codeInvalidParams, err.Error())
+		}
+		result := map[string]any{"resources": page}
+		if next != "" {
+			result["nextCursor"] = next
+		}
+		return resultResponse(request.ID, result)
 	case "resources/read":
 		return s.readResource(ctx, request.ID, request.Params)
 	case "prompts/list":
@@ -121,7 +141,15 @@ func (s *Server) Handle(ctx context.Context, raw []byte) *rpcResponse {
 				"name": prompt.Name, "description": prompt.Description, "arguments": args,
 			})
 		}
-		return resultResponse(request.ID, map[string]any{"prompts": prompts})
+		page, next, err := pageItems(prompts, request.Params)
+		if err != nil {
+			return errorResponse(request.ID, codeInvalidParams, err.Error())
+		}
+		result := map[string]any{"prompts": page}
+		if next != "" {
+			result["nextCursor"] = next
+		}
+		return resultResponse(request.ID, result)
 	case "prompts/get":
 		return s.getPrompt(request.ID, request.Params)
 	default:
@@ -267,4 +295,37 @@ func (s *Server) validate(tool coremcp.Tool, args map[string]any) error {
 		return errors.New("arguments do not match inputSchema: " + err.Error())
 	}
 	return nil
+}
+
+const listPageSize = 50
+
+func pageItems[T any](items []T, params json.RawMessage) ([]T, string, error) {
+	var input struct {
+		Cursor string `json:"cursor"`
+	}
+	if len(params) > 0 {
+		if err := json.Unmarshal(params, &input); err != nil {
+			return nil, "", errors.New("invalid pagination params")
+		}
+	}
+	start := 0
+	if input.Cursor != "" {
+		parsed, err := strconv.Atoi(input.Cursor)
+		if err != nil || parsed < 0 {
+			return nil, "", errors.New("invalid cursor")
+		}
+		start = parsed
+	}
+	if start >= len(items) {
+		return []T{}, "", nil
+	}
+	end := start + listPageSize
+	if end > len(items) {
+		end = len(items)
+	}
+	next := ""
+	if end < len(items) {
+		next = strconv.Itoa(end)
+	}
+	return items[start:end], next, nil
 }
