@@ -13,6 +13,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -104,5 +105,46 @@ func TestHTTPAuthAndOrigin(t *testing.T) {
 	entry.(*Entry).httpHandler(server).ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("origin status=%d", recorder.Code)
+	}
+}
+
+func TestOAuthChallengeAndMetadata(t *testing.T) {
+	server, _ := testServer(t)
+	entry, err := New(map[string]any{
+		"transport": "http",
+		"oauth": &OAuthConfig{
+			AuthorizationServers: []string{"https://id.example"},
+			Scopes:               []string{"mcp:read"},
+			Verify: func(_ context.Context, token string) error {
+				if token != "good" {
+					return errors.New("bad token")
+				}
+				return nil
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := entry.(*Entry).httpHandler(server)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`)))
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("status=%d", recorder.Code)
+	}
+	if !strings.Contains(recorder.Header().Get("WWW-Authenticate"), "resource_metadata=") {
+		t.Fatalf("challenge=%q", recorder.Header().Get("WWW-Authenticate"))
+	}
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource", nil))
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "https://id.example") {
+		t.Fatalf("metadata status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	request := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"initialize"}`))
+	request.Header.Set("Authorization", "Bearer good")
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("authorized status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 }

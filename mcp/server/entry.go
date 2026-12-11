@@ -39,6 +39,7 @@ type Options struct {
 	AllowedOrigins []string
 	Auth           func(*http.Request) error
 	ToolTimeout    time.Duration
+	OAuth          *OAuthConfig
 }
 
 // Entry is the built-in MCP server entry.
@@ -73,6 +74,12 @@ func New(config map[string]any) (core.Entry, error) {
 	}
 	if timeout, ok := config["tool_timeout"].(time.Duration); ok && timeout > 0 {
 		opts.ToolTimeout = timeout
+	}
+	if oauth, ok := config["oauth"].(*OAuthConfig); ok {
+		if oauth.Verify == nil {
+			return nil, fmt.Errorf("entry mcp: oauth verifier is required")
+		}
+		opts.OAuth = oauth
 	}
 	return &Entry{opts: opts, sessions: make(map[string]struct{})}, nil
 }
@@ -138,8 +145,16 @@ func (e *Entry) runHTTP(ctx context.Context, server *Server) error {
 
 func (e *Entry) httpHandler(server *Server) http.Handler {
 	mux := http.NewServeMux()
+	if e.opts.OAuth != nil {
+		mux.HandleFunc("/.well-known/oauth-protected-resource", e.oauthMetadata)
+	}
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
-		if e.opts.Auth != nil {
+		if e.opts.OAuth != nil {
+			if err := e.authorizeOAuth(r); err != nil {
+				e.oauthChallenge(w, r)
+				return
+			}
+		} else if e.opts.Auth != nil {
 			if err := e.opts.Auth(r); err != nil {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return

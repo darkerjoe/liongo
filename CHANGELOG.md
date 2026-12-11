@@ -1,5 +1,15 @@
 # Changelog
 
+## v7.2.0 (2026-12-12)
+
+### Added
+
+- MCP OAuth Resource Server 接入；
+- Bearer token verifier；
+- 401 `WWW-Authenticate` challenge；
+- `/.well-known/oauth-protected-resource`；
+- OAuth 测试。
+
 ## v7.1.0 (2026-12-12)
 
 ### Added
