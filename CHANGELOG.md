@@ -1,5 +1,13 @@
 # Changelog
 
+## v5.0.2 (2026-12-12)
+
+### Fixed
+
+- 恢复 `TableInfo.HasUid`：uid 是 DDD 领域主键；
+- 恢复 `TableInfo.ColumnLeng`：数据库列长度校验入口；
+- 补充 TableInfo 测试。
+
 ## v5.0.1 (2026-12-12)
 
 ### Removed

@@ -101,6 +101,26 @@ func (ti *TableInfo) IsPid(key string) bool {
 	return key == ti.Pid
 }
 
+// HasUid 检查是否存在 uid 字段；uid 是 DDD 的领域主键。
+func (ti *TableInfo) HasUid() bool {
+	for _, item := range ti.Columns {
+		if item.Name == "uid" && item.IsId {
+			return true
+		}
+	}
+	return false
+}
+
+// ColumnLeng 返回字段长度；用于入库前的数据库长度约束判断。
+func (ti *TableInfo) ColumnLeng(name string) (int, bool) {
+	for _, column := range ti.Columns {
+		if column.Name == name {
+			return column.Leng, true
+		}
+	}
+	return 0, false
+}
+
 // Column 返回表字段列表
 func (ti *TableInfo) Column() string {
 	var result string
