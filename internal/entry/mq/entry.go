@@ -1,3 +1,15 @@
+// +----------------------------------------------------------------------
+// | darkerjoe [ TheNightGaveMeBlackEyes,ButIUseThemToSearchForLight ]
+// +----------------------------------------------------------------------
+// | Copyright (c) 2026 darkerjoe
+// +----------------------------------------------------------------------
+// | Licensed ( MIT )
+// +----------------------------------------------------------------------
+// | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
+// +----------------------------------------------------------------------
+// | Description: Package mq provides the built-in message queue entry shell.
+// +----------------------------------------------------------------------
+
 // Package mq provides the built-in message queue entry shell.
 package mq
 

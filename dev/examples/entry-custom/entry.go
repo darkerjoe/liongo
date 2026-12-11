@@ -1,3 +1,15 @@
+// +----------------------------------------------------------------------
+// | darkerjoe [ TheNightGaveMeBlackEyes,ButIUseThemToSearchForLight ]
+// +----------------------------------------------------------------------
+// | Copyright (c) 2026 darkerjoe
+// +----------------------------------------------------------------------
+// | Licensed ( MIT )
+// +----------------------------------------------------------------------
+// | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
+// +----------------------------------------------------------------------
+// | Description: Package entrycustom demonstrates an external Entry that only imports core.
+// +----------------------------------------------------------------------
+
 // Package entrycustom demonstrates an external Entry that only imports core.
 //
 // It intentionally does not import the liongo root package or internal/**.

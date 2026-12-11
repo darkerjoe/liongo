@@ -1,14 +1,15 @@
 // +----------------------------------------------------------------------
 // | darkerjoe [ TheNightGaveMeBlackEyes,ButIUseThemToSearchForLight ]
 // +----------------------------------------------------------------------
-// | Copyright (c) 2019~2026 darkerjoe
+// | Copyright (c) 2026 darkerjoe
 // +----------------------------------------------------------------------
 // | Licensed ( MIT )
 // +----------------------------------------------------------------------
-// | Author: darkerjoe <darkerjoe@proton.me>
+// | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
 // +----------------------------------------------------------------------
 // | Description: Constructor SQL构造器
 // +----------------------------------------------------------------------
+
 package internal
 
 type Constructor struct {

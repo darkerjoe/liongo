@@ -1,3 +1,15 @@
+// +----------------------------------------------------------------------
+// | darkerjoe [ TheNightGaveMeBlackEyes,ButIUseThemToSearchForLight ]
+// +----------------------------------------------------------------------
+// | Copyright (c) 2026 darkerjoe
+// +----------------------------------------------------------------------
+// | Licensed ( MIT )
+// +----------------------------------------------------------------------
+// | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
+// +----------------------------------------------------------------------
+// | Description: Package dbkit defines the public SQL dialect contract for Liongo DB drivers.
+// +----------------------------------------------------------------------
+
 // Package dbkit defines the public SQL dialect contract for Liongo DB drivers.
 //
 // Driver modules can implement Dialect and a core.Db factory without importing

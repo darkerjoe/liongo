@@ -1,14 +1,15 @@
 // +----------------------------------------------------------------------
 // | darkerjoe [ TheNightGaveMeBlackEyes,ButIUseThemToSearchForLight ]
 // +----------------------------------------------------------------------
-// | Copyright (c) 2019~2026 darkerjoe
+// | Copyright (c) 2026 darkerjoe
 // +----------------------------------------------------------------------
 // | Licensed ( MIT )
 // +----------------------------------------------------------------------
-// | Author: darkerjoe <darkerjoe@proton.me>
+// | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
 // +----------------------------------------------------------------------
 // | Description: [已废弃] 原 BuilderExpir 运算符片段映射
 // +----------------------------------------------------------------------
+
 package internal
 
 // Deprecated: 本文件原本定义 BuilderExpir 运算符片段映射, 但从未被任何代码引用。
