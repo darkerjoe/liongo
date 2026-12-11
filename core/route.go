@@ -237,11 +237,15 @@ func matchTarget(pattern, actual string) (map[string]string, bool) {
 	}
 	patternParts := strings.Split(strings.Trim(pattern, "/"), "/")
 	actualParts := strings.Split(strings.Trim(actual, "/"), "/")
-	if len(patternParts) != len(actualParts) {
-		return nil, false
-	}
 	params := make(map[string]string)
 	for i, part := range patternParts {
+		if part == "**" {
+			params["**"] = strings.Join(actualParts[i:], "/")
+			return params, true
+		}
+		if i >= len(actualParts) {
+			return nil, false
+		}
 		if strings.HasPrefix(part, "{") && strings.HasSuffix(part, "}") && len(part) > 2 {
 			params[part[1:len(part)-1]] = actualParts[i]
 			continue
@@ -252,6 +256,9 @@ func matchTarget(pattern, actual string) (map[string]string, bool) {
 		if part != actualParts[i] {
 			return nil, false
 		}
+	}
+	if len(patternParts) != len(actualParts) {
+		return nil, false
 	}
 	return params, true
 }
