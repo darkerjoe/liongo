@@ -24,6 +24,8 @@ import (
 	"golang.org/x/text/message/catalog"
 )
 
+var _ core.Lang = (*Texter)(nil)
+
 type Texter struct {
 	mu               sync.Mutex
 	translationFiles []embed.FS                        // L10n 翻译文件

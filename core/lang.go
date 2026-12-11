@@ -21,6 +21,8 @@ type Lang interface {
 	// AutoSwitch() error
 	// Translate 翻译
 	Translate(key string, args ...any) string
+	// TranslateFor 按指定 locale 翻译，不改变全局 currentLang
+	TranslateFor(locale, key string, args ...any) string
 	// UseLang 语种切换
 	// 参数 lang 必须符合 BCP 47 语言标签, 如 zh-CN
 	UseLang(lang string) error
@@ -29,12 +31,6 @@ type Lang interface {
 	// AddSupportedLang 添加支持语种
 	// 参数 lang 必须符合 BCP 47 语言标签, 如 zh-CN
 	AddSupportedLang(lang string) Lang
-}
-
-// LocaleTranslator 可选接口：按指定 locale 翻译，不影响全局 currentLang。
-// 内置 Texter 已实现；第三方 Lang 驱动可按需实现。
-type LocaleTranslator interface {
-	TranslateFor(locale, key string, args ...any) string
 }
 
 // ----- 注册多语言组件

@@ -254,9 +254,9 @@ func (v *Validator) message(locale, rule, param, field string) string {
 
 	msg := custom
 	if msg == "" && v.lang != nil {
-		if translator, ok := v.lang.(core.LocaleTranslator); ok {
+		if v.lang != nil {
 			key := "validate." + rule
-			if translated := translator.TranslateFor(locale, key, param); translated != "" && translated != key {
+			if translated := v.lang.TranslateFor(locale, key, param); translated != "" && translated != key {
 				msg = translated
 			}
 		}

@@ -1,5 +1,13 @@
 # Changelog
 
+## v4.0.0 (2026-12-12)
+
+### Breaking
+
+- `TranslateFor` 并入 `core.Lang`；
+- 删除 `core.LocaleTranslator`；
+- 所有自定义 Lang 必须实现 `TranslateFor`。
+
 ## v3.1.11 (2026-12-12)
 
 ### Changed

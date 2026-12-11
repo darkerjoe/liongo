@@ -210,10 +210,8 @@ func TranslateKey(lang Lang, locale, key, fallback string, args ...any) string {
 		locale = "en"
 	}
 	if lang != nil {
-		if translator, ok := lang.(LocaleTranslator); ok {
-			if text := translator.TranslateFor(locale, key, args...); text != "" && text != key {
-				return text
-			}
+		if text := lang.TranslateFor(locale, key, args...); text != "" && text != key {
+			return text
 		}
 	}
 	return fallback
