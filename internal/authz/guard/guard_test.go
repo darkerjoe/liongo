@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/authz/tenant"
 )
 
 type fakeAuthorizer struct {
@@ -40,6 +41,26 @@ func TestGuardAllowAndInject(t *testing.T) {
 	}
 	if tenant, ok := core.TenantFrom(ctx); !ok || tenant != "t1" {
 		t.Fatalf("tenant=%q ok=%v", tenant, ok)
+	}
+}
+
+func TestGuardResolvesTenant(t *testing.T) {
+	guard := New(Options{
+		Authorizer: fakeAuthorizer{allow: true},
+		Principal: func(context.Context, core.RouteRequest) (core.Principal, error) {
+			return core.Principal{
+				SubjectID: "u1", HomeTenantID: "t1", TenantIDs: []string{"t1", "t2"},
+			}, nil
+		},
+		Resolver: tenant.Resolver{},
+		Selector: func(core.RouteRequest) string { return "t2" },
+	})
+	ctx, err := guard.CheckContext(context.Background(), core.RouteRequest{}, routeMatch())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if selected, ok := core.TenantFrom(ctx); !ok || selected != "t2" {
+		t.Fatalf("tenant=%q ok=%v", selected, ok)
 	}
 }
 

@@ -76,4 +76,7 @@ func TestRouteHandlerMethodNotAllowed(t *testing.T) {
 	if recorder.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status=%d", recorder.Code)
 	}
+	if allow := recorder.Header().Get("Allow"); allow != "GET" {
+		t.Fatalf("Allow=%q", allow)
+	}
 }

@@ -6,12 +6,15 @@ import (
 	"errors"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/authz/tenant"
 )
 
 // Options configures Route authorization.
 type Options struct {
 	Authorizer core.Authorizer
 	Principal  func(context.Context, core.RouteRequest) (core.Principal, error)
+	Resolver   tenant.Resolver
+	Selector   func(core.RouteRequest) string
 	Action     func(core.RouteRequest, core.RouteMatch) string
 	Resource   func(core.RouteRequest, core.RouteMatch) core.Resource
 }
@@ -37,6 +40,19 @@ func (g *Guard) CheckContext(ctx context.Context, request core.RouteRequest, mat
 		return ctx, core.NewAppErrorSpec(core.ErrSpecUnauthorized)
 	}
 	tenantID := principal.HomeTenantID
+	if g.opts.Resolver != (tenant.Resolver{}) || g.opts.Selector != nil {
+		selector := ""
+		if g.opts.Selector != nil {
+			selector = g.opts.Selector(request)
+		}
+		resolved, err := g.opts.Resolver.Resolve(tenant.Input{
+			Principal: principal, Selector: selector,
+		})
+		if err != nil {
+			return ctx, core.NewAppErrorSpec(core.ErrSpecForbidden)
+		}
+		tenantID = resolved
+	}
 	if tenantID == "" {
 		return ctx, core.NewAppErrorSpec(core.ErrSpecForbidden)
 	}

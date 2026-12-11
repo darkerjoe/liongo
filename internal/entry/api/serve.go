@@ -1,0 +1,49 @@
+package api
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/darkerjoe/liongo/core"
+)
+
+// ServeRoute executes the shared Route HTTP pipeline.
+func ServeRoute(ctx context.Context, app core.RouteDispatcher, w http.ResponseWriter, r *http.Request, maxBodySize int64, requestName string, logger core.Logger) {
+	if maxBodySize > 0 {
+		if r.ContentLength > maxBodySize {
+			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, maxBodySize)
+		}
+	}
+	request, err := (Requester{}).Project(ctx, r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if request.Attributes == nil {
+		request.Attributes = make(map[string]any)
+	}
+	request.Attributes["api.request"] = r
+	request.Attributes["api.response"] = w
+	request.Attributes["api.request_name"] = requestName
+	reply, err := app.DispatchRoute(ctx, request)
+	if err != nil {
+		if logger != nil {
+			logger.Error("route dispatch failed", "error", err, "target", request.Target)
+		}
+		WriteError(w, err)
+		return
+	}
+	if handled, _ := reply.Attr("api.handled"); handled == true {
+		return
+	}
+	if err := (Responder{}).Respond(ctx, w, reply); err != nil {
+		if logger != nil {
+			logger.Error("route response failed", "error", err)
+		}
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+	}
+}

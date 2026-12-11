@@ -1,5 +1,16 @@
 # Changelog
 
+## v3.1.9 (2026-12-11)
+
+### Fixed
+
+- 405 响应增加 `Allow` 头；
+- `BindingKey` 对切片顺序不敏感；
+- `AuthzGuard` 支持 TenantResolver/Selector；
+- Route 500 安全化后记录原始错误；
+- API Entry 与 App.RouteHandler 共用同一 HTTP pipeline；
+- Route 协议索引保持 wildcard 优先级。
+
 ## v3.1.8 (2026-12-11)
 
 ### Fixed

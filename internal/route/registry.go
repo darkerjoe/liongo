@@ -118,6 +118,7 @@ func (r *Registry) Match(ctx context.Context, request core.RouteRequest) (core.R
 			return match, true, nil
 		}
 	}
+	allowed := make(map[string]bool)
 	for _, route := range routes {
 		matcher, ok := route.(interface {
 			MatchIgnoringOperation(context.Context, core.RouteRequest) (bool, error)
@@ -129,9 +130,22 @@ func (r *Registry) Match(ctx context.Context, request core.RouteRequest) (core.R
 		if err != nil {
 			return core.RouteMatch{}, false, err
 		}
-		if matched {
-			return core.RouteMatch{}, false, core.ErrMethodNotAllowed
+		if !matched {
+			continue
 		}
+		if operations, ok := route.(core.OperationRoute); ok {
+			for _, operation := range operations.OperationNames() {
+				allowed[operation] = true
+			}
+		}
+	}
+	if len(allowed) > 0 {
+		names := make([]string, 0, len(allowed))
+		for name := range allowed {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		return core.RouteMatch{}, false, &core.MethodNotAllowedError{Allowed: names}
 	}
 	return core.RouteMatch{}, false, core.ErrRouteNotFound
 }

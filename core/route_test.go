@@ -5,6 +5,14 @@ import (
 	"testing"
 )
 
+func TestBindingKeyOrderInsensitive(t *testing.T) {
+	a := &RouteSpec{RouteName: "a", ActionName: "a", Protocols: []string{"http", "cli"}, Operations: []string{"GET", "POST"}}
+	b := &RouteSpec{RouteName: "b", ActionName: "b", Protocols: []string{"cli", "http"}, Operations: []string{"POST", "GET"}}
+	if a.BindingKey() != b.BindingKey() {
+		t.Fatalf("keys differ: %q vs %q", a.BindingKey(), b.BindingKey())
+	}
+}
+
 func TestRouteSpecRestWildcard(t *testing.T) {
 	route := &RouteSpec{RouteName: "files", ActionName: "files", Target: "/files/**"}
 	match, ok, err := route.Match(context.Background(), RouteRequest{Target: "/files/a/b/c"})

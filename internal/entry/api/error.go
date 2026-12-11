@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/darkerjoe/liongo/core"
 )
@@ -16,6 +17,10 @@ func WriteError(w http.ResponseWriter, err error) {
 		status, message = http.StatusNotFound, "not found"
 	case errors.Is(err, core.ErrMethodNotAllowed):
 		status, message = http.StatusMethodNotAllowed, "method not allowed"
+		var methodErr *core.MethodNotAllowedError
+		if errors.As(err, &methodErr) && len(methodErr.Allowed) > 0 {
+			w.Header().Set("Allow", strings.Join(methodErr.Allowed, ", "))
+		}
 	default:
 		var appErr *core.AppError
 		if errors.As(err, &appErr) {

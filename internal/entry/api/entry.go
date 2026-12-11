@@ -26,6 +26,7 @@ type Options struct {
 	RequestName     string
 	UseRoute        bool
 	MaxBodySize     int64
+	Logger          core.Logger
 }
 
 // RouteDispatcher is kept as an alias for compatibility inside this entry.
@@ -50,6 +51,7 @@ func New(config map[string]any) (core.Entry, error) {
 	}
 	opts.UseRoute, _ = config["use_route"].(bool)
 	opts.MaxBodySize, _ = config["max_body_size"].(int64)
+	opts.Logger, _ = config["logger"].(core.Logger)
 	if opts.Addr == "" {
 		return nil, errors.New("entry api: addr is required")
 	}
@@ -99,42 +101,12 @@ func (e *Entry) handler(app core.Dispatcher) http.Handler {
 			return
 		}
 		if e.opts.UseRoute {
-			if e.opts.MaxBodySize > 0 {
-				if r.ContentLength > e.opts.MaxBodySize {
-					http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
-					return
-				}
-				if r.Body != nil {
-					r.Body = http.MaxBytesReader(w, r.Body, e.opts.MaxBodySize)
-				}
-			}
 			routeApp, ok := app.(RouteDispatcher)
 			if !ok {
 				http.Error(w, "entry api: route dispatcher is not available", http.StatusInternalServerError)
 				return
 			}
-			request, err := (Requester{}).Project(r.Context(), r)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			if request.Attributes == nil {
-				request.Attributes = make(map[string]any)
-			}
-			request.Attributes["api.request"] = r
-			request.Attributes["api.response"] = w
-			request.Attributes["api.request_name"] = e.opts.RequestName
-			reply, err := routeApp.DispatchRoute(r.Context(), request)
-			if err != nil {
-				WriteError(w, err)
-				return
-			}
-			if handled, _ := reply.Attr("api.handled"); handled == true {
-				return
-			}
-			if err := (Responder{}).Respond(r.Context(), w, reply); err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-			}
+			ServeRoute(r.Context(), routeApp, w, r, e.opts.MaxBodySize, e.opts.RequestName, e.opts.Logger)
 			return
 		}
 		_, err := app.Dispatch(r.Context(), core.Invocation{

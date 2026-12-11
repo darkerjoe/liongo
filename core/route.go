@@ -16,6 +16,14 @@ var (
 	ErrMethodNotAllowed = errors.New("route method not allowed")
 )
 
+// MethodNotAllowedError carries the operations allowed for a matched target.
+type MethodNotAllowedError struct {
+	Allowed []string
+}
+
+func (e *MethodNotAllowedError) Error() string { return ErrMethodNotAllowed.Error() }
+func (e *MethodNotAllowedError) Unwrap() error { return ErrMethodNotAllowed }
+
 // RouteRequest is the transport-neutral input to a Route.
 type RouteRequest struct {
 	Entry      string
@@ -74,6 +82,11 @@ type ProtocolRoute interface {
 	ProtocolNames() []string
 }
 
+// OperationRoute exposes the operations a Route accepts.
+type OperationRoute interface {
+	OperationNames() []string
+}
+
 // RouteRegistry stores and matches Routes.
 type RouteRegistry interface {
 	Register(route Route) error
@@ -117,24 +130,41 @@ func (r *RouteSpec) ProtocolNames() []string {
 	return r.Protocols
 }
 
+// OperationNames implements OperationRoute.
+func (r *RouteSpec) OperationNames() []string {
+	if r == nil || len(r.Operations) == 0 {
+		return nil
+	}
+	return r.Operations
+}
+
 // BindingKey returns a canonical key for exact binding conflict checks.
 func (r *RouteSpec) BindingKey() string {
 	if r == nil {
 		return ""
 	}
 	return strings.Join([]string{
-		strings.Join(r.Authority, ","),
-		strings.Join(r.Protocols, ","),
-		strings.Join(r.Operations, ","),
+		sortedJoin(r.Authority),
+		sortedJoin(r.Protocols),
+		sortedJoin(r.Operations),
 		r.Target,
-		strings.Join(r.Formats, ","),
-		strings.Join(r.DenyFormats, ","),
+		sortedJoin(r.Formats),
+		sortedJoin(r.DenyFormats),
 		metadataKey(r.Metadata),
 		metadataKey(r.Attributes),
 		metadataKey(r.Regex),
 		metadataKey(r.Defaults),
 		metadataKey(r.Append),
 	}, "|")
+}
+
+func sortedJoin(values []string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	copyValues := append([]string(nil), values...)
+	sort.Strings(copyValues)
+	return strings.Join(copyValues, ",")
 }
 
 func metadataKey(values map[string]string) string {
