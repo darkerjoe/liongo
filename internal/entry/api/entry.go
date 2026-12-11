@@ -25,6 +25,7 @@ type Options struct {
 	ShutdownTimeout time.Duration
 	RequestName     string
 	UseRoute        bool
+	MaxBodySize     int64
 }
 
 // RouteDispatcher is kept as an alias for compatibility inside this entry.
@@ -48,6 +49,7 @@ func New(config map[string]any) (core.Entry, error) {
 		opts.RequestName = "api"
 	}
 	opts.UseRoute, _ = config["use_route"].(bool)
+	opts.MaxBodySize, _ = config["max_body_size"].(int64)
 	if opts.Addr == "" {
 		return nil, errors.New("entry api: addr is required")
 	}
@@ -97,6 +99,15 @@ func (e *Entry) handler(app core.Dispatcher) http.Handler {
 			return
 		}
 		if e.opts.UseRoute {
+			if e.opts.MaxBodySize > 0 {
+				if r.ContentLength > e.opts.MaxBodySize {
+					http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+					return
+				}
+				if r.Body != nil {
+					r.Body = http.MaxBytesReader(w, r.Body, e.opts.MaxBodySize)
+				}
+			}
 			routeApp, ok := app.(RouteDispatcher)
 			if !ok {
 				http.Error(w, "entry api: route dispatcher is not available", http.StatusInternalServerError)
@@ -115,14 +126,7 @@ func (e *Entry) handler(app core.Dispatcher) http.Handler {
 			request.Attributes["api.request_name"] = e.opts.RequestName
 			reply, err := routeApp.DispatchRoute(r.Context(), request)
 			if err != nil {
-				status := http.StatusInternalServerError
-				switch {
-				case errors.Is(err, core.ErrRouteNotFound):
-					status = http.StatusNotFound
-				case errors.Is(err, core.ErrMethodNotAllowed):
-					status = http.StatusMethodNotAllowed
-				}
-				http.Error(w, err.Error(), status)
+				WriteError(w, err)
 				return
 			}
 			if handled, _ := reply.Attr("api.handled"); handled == true {

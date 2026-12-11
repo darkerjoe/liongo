@@ -2,8 +2,10 @@ package liongo
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
@@ -36,6 +38,33 @@ func TestRouteHandlerNotFound(t *testing.T) {
 	app.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/missing", nil))
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status=%d", recorder.Code)
+	}
+}
+
+func TestRouteHandlerDoesNotLeakErrors(t *testing.T) {
+	app, err := New(Options{APIUseRoute: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	if err := app.RegisterAction("fail", func(context.Context, core.Invocation) (core.Reply, error) {
+		return core.Reply{}, errors.New("secret database detail")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RegisterRoute(&core.RouteSpec{
+		RouteName: "fail", ActionName: "fail",
+		Protocols: []string{"http"}, Operations: []string{"GET"}, Target: "/fail",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	recorder := httptest.NewRecorder()
+	app.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/fail", nil))
+	if recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("status=%d", recorder.Code)
+	}
+	if strings.Contains(recorder.Body.String(), "secret") {
+		t.Fatalf("body leaked error: %s", recorder.Body.String())
 	}
 }
 

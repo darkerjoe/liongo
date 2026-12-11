@@ -78,6 +78,7 @@ func (a *App) entryConfig(entryName, requestName string) map[string]any {
 			"shutdown_timeout": a.opts.ShutdownTimeout,
 			"request_name":     requestName,
 			"use_route":        a.opts.APIUseRoute,
+			"max_body_size":    a.opts.MaxBodySize,
 		}
 	case "cli":
 		return map[string]any{

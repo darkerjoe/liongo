@@ -14,7 +14,6 @@ package liongo
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/darkerjoe/liongo/internal/entry/api"
 	"log/slog"
@@ -137,6 +136,15 @@ func (a *App) Handler() http.Handler {
 // RouteHandler 返回完全由 Route/Action 驱动的 http.Handler。
 func (a *App) RouteHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if max := a.opts.MaxBodySize; max > 0 {
+			if r.ContentLength > max {
+				http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+				return
+			}
+			if r.Body != nil {
+				r.Body = http.MaxBytesReader(w, r.Body, max)
+			}
+		}
 		request, err := (api.Requester{}).Project(r.Context(), r)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -149,14 +157,7 @@ func (a *App) RouteHandler() http.Handler {
 		request.Attributes["api.response"] = w
 		reply, err := a.DispatchRoute(r.Context(), request)
 		if err != nil {
-			status := http.StatusInternalServerError
-			switch {
-			case errors.Is(err, core.ErrRouteNotFound):
-				status = http.StatusNotFound
-			case errors.Is(err, core.ErrMethodNotAllowed):
-				status = http.StatusMethodNotAllowed
-			}
-			http.Error(w, err.Error(), status)
+			api.WriteError(w, err)
 			return
 		}
 		if handled, _ := reply.Attr("api.handled"); handled == true {

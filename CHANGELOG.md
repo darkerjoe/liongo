@@ -1,5 +1,15 @@
 # Changelog
 
+## v3.1.8 (2026-12-11)
+
+### Fixed
+
+- Route 500 错误信息泄漏；
+- 协议索引 wildcard 优先级；
+- 自定义 Route 未索引；
+- RouteHandler/API Entry 的 MaxBodySize 413；
+- 补充回归审查测试。
+
 ## v3.1.7 (2026-12-11)
 
 ### Added

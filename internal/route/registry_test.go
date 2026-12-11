@@ -32,6 +32,52 @@ func TestRegistryMatch(t *testing.T) {
 	}
 }
 
+type customRoute struct{}
+
+func (customRoute) Name() string   { return "custom" }
+func (customRoute) Action() string { return "custom" }
+func (customRoute) Guards() []core.Guard {
+	return nil
+}
+func (customRoute) Match(context.Context, core.RouteRequest) (core.RouteMatch, bool, error) {
+	return core.RouteMatch{Route: customRoute{}}, true, nil
+}
+
+func TestCustomRouteWithoutProtocolIndex(t *testing.T) {
+	registry := New()
+	if err := registry.Register(customRoute{}); err != nil {
+		t.Fatal(err)
+	}
+	match, ok, err := registry.Match(context.Background(), core.RouteRequest{Protocol: "http"})
+	if err != nil || !ok || match.Route.Name() != "custom" {
+		t.Fatalf("match=%v ok=%v err=%v", match, ok, err)
+	}
+}
+
+func TestWildcardPriority(t *testing.T) {
+	registry := New()
+	if err := registry.Register(&core.RouteSpec{
+		RouteName: "http", ActionName: "http", Protocols: []string{"http"},
+		Target: "/x", RoutePriority: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(&core.RouteSpec{
+		RouteName: "wild", ActionName: "wild", Target: "/x", RoutePriority: 10,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	match, ok, err := registry.Match(context.Background(), core.RouteRequest{
+		Protocol: "http", Target: "/x",
+	})
+	if err != nil || !ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+	if match.Route.Name() != "wild" {
+		t.Fatalf("route=%s", match.Route.Name())
+	}
+}
+
 func TestRegistryConflict(t *testing.T) {
 	registry := New()
 	if err := registry.Register(&core.RouteSpec{

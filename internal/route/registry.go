@@ -16,6 +16,7 @@ type Registry struct {
 	mu         sync.RWMutex
 	routes     []core.Route
 	byProtocol map[string][]core.Route
+	unindexed  []core.Route
 	names      map[string]bool
 }
 
@@ -60,9 +61,11 @@ func (r *Registry) Register(route core.Route) error {
 
 func (r *Registry) rebuildIndexLocked() {
 	r.byProtocol = make(map[string][]core.Route)
+	r.unindexed = nil
 	for _, route := range r.routes {
 		provider, ok := route.(core.ProtocolRoute)
 		if !ok {
+			r.unindexed = append(r.unindexed, route)
 			continue
 		}
 		names := provider.ProtocolNames()
@@ -82,7 +85,11 @@ func (r *Registry) routesFor(protocol string) []core.Route {
 	if protocol != "" {
 		routes := append([]core.Route(nil), r.byProtocol[protocol]...)
 		routes = append(routes, r.byProtocol[""]...)
+		routes = append(routes, r.unindexed...)
 		if len(routes) > 0 {
+			sort.SliceStable(routes, func(i, j int) bool {
+				return priority(routes[i]) > priority(routes[j])
+			})
 			return routes
 		}
 		return nil
