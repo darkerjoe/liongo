@@ -12,6 +12,7 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -196,4 +197,35 @@ func TestMCPHTTPClientEndToEnd(t *testing.T) {
 	if err != nil || result.IsError || len(result.Content) != 1 {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
+}
+
+func TestMCPSSENotification(t *testing.T) {
+	server, _ := testServer(t)
+	entry, err := New(map[string]any{"transport": "http"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(entry.(*Entry).httpHandler(server))
+	defer httpServer.Close()
+	client := &http.Client{Timeout: 2 * time.Second}
+	response, err := client.Get(httpServer.URL + "/mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	server.Publish("notifications/tools/list_changed", nil)
+	reader := bufio.NewReader(response.Body)
+	for i := 0; i < 3; i++ {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(strings.TrimSpace(line), "data:") {
+			if !strings.Contains(line, "notifications/tools/list_changed") {
+				t.Fatalf("line=%s", line)
+			}
+			return
+		}
+	}
+	t.Fatal("notification not received")
 }

@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -186,5 +187,39 @@ func TestServerToolTimeout(t *testing.T) {
 	result, ok := response.Result.(map[string]any)
 	if !ok || result["isError"] != true {
 		t.Fatalf("result=%+v", response.Result)
+	}
+}
+
+type noopApp struct{}
+
+func (noopApp) Dispatch(context.Context, core.Invocation) (core.Reply, error) {
+	return core.Reply{}, nil
+}
+func (noopApp) DispatchRoute(context.Context, core.RouteRequest) (core.Reply, error) {
+	return core.Reply{Data: map[string]any{"ok": true}}, nil
+}
+
+func TestServerConcurrentToolCalls(t *testing.T) {
+	provider := fakeProvider{tools: []coremcp.Tool{{
+		Name: "ping", Action: "ping", InputSchema: []byte(`{"type":"object"}`),
+	}}}
+	server := NewServer(noopApp{}, provider, "test", "1.0.0")
+	const workers = 50
+	errs := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			raw := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ping","arguments":{}}}`)
+			response := server.Handle(context.Background(), raw)
+			if response == nil || response.Error != nil {
+				errs <- fmt.Errorf("response=%+v", response)
+				return
+			}
+			errs <- nil
+		}()
+	}
+	for i := 0; i < workers; i++ {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
 	}
 }
