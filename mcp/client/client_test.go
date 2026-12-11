@@ -103,3 +103,29 @@ func TestClientRPCError(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+func TestClientResourcesAndPrompts(t *testing.T) {
+	transport := fakeTransport{responses: map[string]string{
+		"resources/list": `{"jsonrpc":"2.0","id":1,"result":{"resources":[{"uri":"task://1","name":"task","mimeType":"application/json"}]}}`,
+		"resources/read": `{"jsonrpc":"2.0","id":2,"result":{"contents":[{"uri":"task://1","mimeType":"application/json","text":"{\"id\":\"1\"}"}]}}`,
+		"prompts/list":   `{"jsonrpc":"2.0","id":3,"result":{"prompts":[{"name":"summarize","description":"summarize"}]}}`,
+		"prompts/get":    `{"jsonrpc":"2.0","id":4,"result":{"messages":[{"role":"user","content":{"type":"text","text":"hello"}}]}}`,
+	}}
+	client := New(transport)
+	resources, err := client.ListResources(context.Background())
+	if err != nil || len(resources) != 1 || resources[0].URI != "task://1" {
+		t.Fatalf("resources=%+v err=%v", resources, err)
+	}
+	contents, err := client.ReadResource(context.Background(), "task://1")
+	if err != nil || len(contents) != 1 || contents[0].Text == "" {
+		t.Fatalf("contents=%+v err=%v", contents, err)
+	}
+	prompts, err := client.ListPrompts(context.Background())
+	if err != nil || len(prompts) != 1 || prompts[0].Name != "summarize" {
+		t.Fatalf("prompts=%+v err=%v", prompts, err)
+	}
+	messages, err := client.GetPrompt(context.Background(), "summarize", map[string]string{"text": "hello"})
+	if err != nil || len(messages) != 1 || messages[0].Content.Text != "hello" {
+		t.Fatalf("messages=%+v err=%v", messages, err)
+	}
+}

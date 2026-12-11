@@ -1,5 +1,13 @@
 # Changelog
 
+## v7.1.0 (2026-12-12)
+
+### Added
+
+- `mcp/client.ListResources` / `ReadResource`；
+- `mcp/client.ListPrompts` / `GetPrompt`；
+- 客户端 resources/prompts 测试。
+
 ## v7.0.0 (2026-12-12)
 
 ### Breaking
