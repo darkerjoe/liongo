@@ -37,11 +37,15 @@ func (a *App) DispatchRoute(ctx context.Context, request core.RouteRequest) (cor
 			return core.Reply{}, err
 		}
 	}
+	payload := request.Payload
+	if payload == nil {
+		payload = match.Params
+	}
 	return a.dispatchGeneric(ctx, core.Invocation{
 		Entry:      request.Entry,
 		Action:     match.Route.Action(),
 		Resource:   request.Target,
-		Payload:    match.Params,
+		Payload:    payload,
 		Metadata:   request.Metadata,
 		Attributes: request.Attributes,
 	})

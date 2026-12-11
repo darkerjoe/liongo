@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.1.2 (2026-12-11)
+
+### Added
+
+- 可运行 `dev/examples/grpc-entry`；
+- 可运行 `dev/examples/mq-entry`。
+
+### Fixed
+
+- `RouteRequest.Payload` 贯通 CLI/gRPC/MQ Requester；
+- MQ `Message.Payload` 不再丢失。
+
 ## v3.1.1 (2026-12-11)
 
 ### Added

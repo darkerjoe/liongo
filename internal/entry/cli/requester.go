@@ -24,6 +24,7 @@ func (p Requester) Project(_ context.Context, raw any) (core.RouteRequest, error
 		Operation:  command,
 		Target:     command,
 		Params:     params,
+		Payload:    params,
 		Attributes: map[string]any{"cli.args": rest},
 	}
 	if p.ProjectAPI {

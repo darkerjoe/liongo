@@ -28,6 +28,7 @@ func (Requester) Project(_ context.Context, raw any) (core.RouteRequest, error) 
 		Protocol:   "mq",
 		Operation:  message.Action,
 		Target:     message.Topic,
+		Payload:    message.Payload,
 		Metadata:   message.Metadata,
 		Attributes: attributes,
 	}, nil

@@ -16,6 +16,7 @@ type RouteRequest struct {
 	Operation  string
 	Target     string
 	Format     string
+	Payload    any
 	Metadata   map[string][]string
 	Params     map[string]string
 	Attributes map[string]any

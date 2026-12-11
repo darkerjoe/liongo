@@ -31,6 +31,7 @@ func (Requester) Project(_ context.Context, raw any) (core.RouteRequest, error) 
 		Protocol:   "grpc",
 		Operation:  request.Method,
 		Target:     request.Method,
+		Payload:    request.Payload,
 		Metadata:   request.Metadata,
 		Params:     nil,
 		Attributes: request.Attributes,
