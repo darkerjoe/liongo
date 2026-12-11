@@ -62,7 +62,7 @@ func (a *App) entryRunner(entryName, requestName string) *Runner {
 	entry, err := core.NewEntry(entryName, config)
 	runner := &Runner{app: a, entry: entry, requestName: requestName, err: err}
 	if entryName == "api" {
-		runner.httpHandler = a.RouteHandler()
+		runner.httpHandler = a.Handler()
 	}
 	return runner
 }

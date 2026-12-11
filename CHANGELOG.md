@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.0.1 (2026-12-11)
+
+### Fixed
+
+- `App.Handler` 走完整 build 链（middleware + recover）；
+- 补充 panic recovery / middleware 测试，覆盖率回到 60% 以上。
+
 ## v3.0.0 (2026-12-11)
 
 ### Changed

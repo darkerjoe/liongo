@@ -121,7 +121,10 @@ func New(opts Options) (*App, error) {
 
 // Handler 返回 http.Handler, 可交给使用方自己的 http.Server
 func (a *App) Handler() http.Handler {
-	return a.RouteHandler()
+	if a.handler != nil {
+		return a.handler
+	}
+	return a.build()
 }
 
 // RouteHandler 返回完全由 Route/Action 驱动的 http.Handler。
