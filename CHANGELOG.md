@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.4.0 (2026-12-11)
+
+### Changed
+
+- `Options.Fallback` 改为标准 `http.Handler`；
+- MVC/DDD 直接作为 Fallback 使用；
+- 删除公共 Fallback 对内部 HTTP Handler 类型的依赖。
+
 ## v2.3.1 (2026-12-11)
 
 ### Added

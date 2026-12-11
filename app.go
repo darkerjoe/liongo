@@ -90,8 +90,8 @@ type Options struct {
 	// Tracer 链路追踪(可选, 传 nil 表示不追踪)
 	Tracer core.Tracer
 	// Fallback 路由未命中时的兜底处理器(可选)
-	// 典型用法: mvc.Dispatcher.Handler(), 按三段前缀派发控制器
-	Fallback api.Handler
+	// 典型用法: mvc.Dispatcher，按三段前缀派发控制器
+	Fallback http.Handler
 }
 
 // normalize 补齐默认值并校验
@@ -237,12 +237,7 @@ func (a *App) serveFor(requestName string, w http.ResponseWriter, r *http.Reques
 	}
 	if !ok || handler == nil {
 		if a.opts.Fallback != nil {
-			res, err := NewResponse(a.opts.ResponseName, req, nil)
-			if err != nil {
-				a.fail(rec, r, http.StatusInternalServerError, err)
-				return
-			}
-			a.opts.Fallback(req, res)
+			a.opts.Fallback.ServeHTTP(rec, r)
 			return
 		}
 		a.fail(rec, r, http.StatusNotFound, nil)

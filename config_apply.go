@@ -16,6 +16,7 @@ import (
 	"fmt"
 	cfgpkg "github.com/darkerjoe/liongo/internal/config"
 	"github.com/darkerjoe/liongo/internal/entry/api"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -65,7 +66,20 @@ func applyAppConfig(opts *Options, app cfgpkg.AppConfig) error {
 		if !ok || fallback == nil {
 			return fmt.Errorf("config: fallback %q is not registered", app.Fallback)
 		}
-		opts.Fallback = fallback
+		opts.Fallback = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			req, err := NewRequest("api", r, w)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			req.InitRawQuery()
+			res, err := NewResponse("text", req, nil)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			fallback(req, res)
+		})
 	}
 	return nil
 }

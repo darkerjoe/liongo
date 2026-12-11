@@ -105,7 +105,7 @@ func main() {
 	app, err := liongo.New(liongo.Options{
 		Addr:            *addr,
 		Table:           table,
-		Fallback:        dispatcher.Handler(),
+		Fallback:        dispatcher,
 		ReadTimeout:     5 * time.Second,
 		WriteTimeout:    10 * time.Second,
 		ShutdownTimeout: 5 * time.Second,

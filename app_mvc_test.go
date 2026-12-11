@@ -42,7 +42,7 @@ func TestAppFallbackMVC(t *testing.T) {
 	dispatcher := mvc.New(mvc.Options{View: view.NewJSON()})
 	dispatcher.Controller("order", &fallbackController{})
 
-	app, err := New(Options{Table: table, Fallback: dispatcher.Handler()})
+	app, err := New(Options{Table: table, Fallback: dispatcher})
 	if err != nil {
 		t.Fatal(err)
 	}

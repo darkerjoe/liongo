@@ -125,7 +125,7 @@ func main() {
 	app, err := liongo.New(liongo.Options{
 		Addr:            *addr,
 		Table:           table,
-		Fallback:        ddd.NewDispatcher(registry).Handler(),
+		Fallback:        ddd.NewDispatcher(registry),
 		Metrics:         metricsRegistry,
 		ReadTimeout:     5 * time.Second,
 		WriteTimeout:    10 * time.Second,
