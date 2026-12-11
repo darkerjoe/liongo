@@ -19,9 +19,6 @@ func writeProjectConfig(t *testing.T, root, name, body string) {
 
 func newTestAppWithOptions(t *testing.T, opts Options) *App {
 	t.Helper()
-	if opts.Table == nil {
-		opts.APIUseRoute = true
-	}
 	app, err := New(opts)
 	if err != nil {
 		t.Fatal(err)

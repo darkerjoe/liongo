@@ -43,7 +43,6 @@ import (
 	"github.com/darkerjoe/liongo/internal/observability/collector"
 	obsOtel "github.com/darkerjoe/liongo/internal/observability/otel"
 	obsPrometheus "github.com/darkerjoe/liongo/internal/observability/prometheus"
-	"github.com/darkerjoe/liongo/internal/router"
 	"github.com/darkerjoe/liongo/internal/x/redisx"
 )
 
@@ -299,20 +298,6 @@ func NewLang(name string, config map[string]any) (core.Lang, error) {
 // NewLogger 选择并实例化日志组件
 func NewLogger(name string, ctx context.Context, config map[string]any) (core.Logger, error) {
 	return core.NewLogger(name, ctx, config)
-}
-
-// ---------- 路由表(进程级)
-// RouteTable 进程级路由表, 启动时构建一次, 之后只读
-type RouteTable = router.RouteTable
-
-// NewRouteTable 创建进程级路由表
-func NewRouteTable() *RouteTable {
-	return router.NewRouteTable()
-}
-
-// NewRouterWithTable 绑定路由表创建每请求路由器(不重建树)
-func NewRouterWithTable(table *RouteTable, request api.Request) (api.Router, error) {
-	return router.NewRouterWithTable(table, request), nil
 }
 
 // ---------- 会话与验证

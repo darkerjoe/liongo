@@ -29,13 +29,6 @@ func TestFacadeRegistersBuiltins(t *testing.T) {
 	if _, err := NewResponse("text", req, nil); err != nil {
 		t.Fatalf("NewResponse(text) error: %v", err)
 	}
-	rt, err := NewRouter("v0.0.1", req)
-	if err != nil {
-		t.Fatalf("NewRouter(v0.0.1) error: %v", err)
-	}
-	if err := rt.Builder(); err == nil {
-		t.Log("Builder() 无规则时本应返回错误, 当前未返回")
-	}
 	if _, err := NewCache("smap", nil); err != nil {
 		t.Fatalf("NewCache(smap) error: %v", err)
 	}

@@ -14,7 +14,6 @@ package liongo
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/darkerjoe/liongo/internal/entry/api"
 	"log/slog"
@@ -26,7 +25,6 @@ import (
 
 	"github.com/darkerjoe/liongo/core"
 	entrycli "github.com/darkerjoe/liongo/internal/entry/cli"
-	requestdriver "github.com/darkerjoe/liongo/internal/request"
 	"github.com/darkerjoe/liongo/internal/route"
 	"github.com/darkerjoe/liongo/internal/x/netx"
 )
@@ -53,10 +51,6 @@ type Options struct {
 	APIUseRoute bool
 	// CLIUseRoute 让 CLI Entry 走 Route -> Action 链路（默认 false，保持命令注册表）。
 	CLIUseRoute bool
-	// Handlers 路由 handler 注册表；routes.json 的 handler 通过名字引用
-	Handlers map[string]api.Handler
-	// Targets 路由 target 注册表（如 mvc:order/list）；routes.json 的 target 通过名字引用
-	Targets map[string]api.Handler
 	// Middlewares 命名中间件注册表；app.json 的 middleware 通过名字引用
 	Middlewares map[string]func(http.Handler) http.Handler
 	// Fallbacks 命名 fallback 注册表；app.json 的 fallback 通过名字引用
@@ -65,8 +59,6 @@ type Options struct {
 	StrictConfig bool
 	// Addr 监听地址, 默认 ":8080"
 	Addr string
-	// Table 进程级路由表；有 routes.json 时可省略
-	Table *RouteTable
 	// RequestName API 入口的 request driver；空="api"；CLI 入口固定 "cli"
 	RequestName string
 	// ResponseName 响应组件名, 默认 "text"
@@ -96,12 +88,6 @@ type Options struct {
 
 // normalize 补齐默认值并校验
 func (o *Options) normalize() error {
-	if o.Table == nil && !o.APIUseRoute && !o.CLIUseRoute {
-		return errors.New("liongo: Options.Table or a Route mode is required")
-	}
-	if o.Table != nil && !o.Table.IsBuilt() {
-		return errors.New("liongo: RouteTable must be built before New()")
-	}
 	if o.Addr == "" {
 		o.Addr = ":8080"
 	}
@@ -187,107 +173,11 @@ func (a *App) Run(ctx context.Context) error {
 
 // build 组装默认入口链路: recover( 应用中间件( serve ) )
 func (a *App) build() http.Handler {
-	return a.handlerFor(a.opts.RequestName)
-}
-
-// handlerFor 为指定 request driver 组装链路。
-func (a *App) handlerFor(requestName string) http.Handler {
-	var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		a.serveFor(requestName, w, r)
-	})
+	var h http.Handler = a.RouteHandler()
 	for i := len(a.opts.Middleware) - 1; i >= 0; i-- {
 		h = a.opts.Middleware[i](h)
 	}
 	return a.recover(h)
-}
-
-// serve 单次请求主流程（默认 request driver）
-func (a *App) serve(w http.ResponseWriter, r *http.Request) {
-	a.serveFor(a.opts.RequestName, w, r)
-}
-
-// serveFor 按指定 request driver 执行单次请求。
-func (a *App) serveFor(requestName string, w http.ResponseWriter, r *http.Request) {
-	r = requestdriver.WithMaxBodySize(r, a.opts.MaxBodySize)
-	start := time.Now()
-	route := ""
-	a.inFlight.Add(1)
-	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-	// 无论走哪条失败分支, 都记录访问日志与指标
-	defer func() {
-		a.accessLog(r, rec.status, start)
-		a.inFlight.Add(-1)
-		a.observe(r, rec.status, start, route)
-	}()
-
-	// 链路追踪(可选)
-	var endSpan func(error)
-	if a.opts.Tracer != nil {
-		var ctx context.Context
-		ctx, endSpan = a.opts.Tracer.Start(r.Context(), "http.request")
-		r = r.WithContext(ctx)
-		defer func() {
-			if endSpan != nil {
-				endSpan(nil)
-			}
-		}()
-	}
-
-	// 健康检查不经过路由(也不要求三段前缀)
-	if r.URL.Path == "/healthz" {
-		rec.Header().Set("Content-Type", "application/json; charset=utf-8")
-		rec.WriteHeader(http.StatusOK)
-		_, _ = rec.Write([]byte(`{"status":"ok"}`))
-		return
-	}
-
-	req, err := NewRequest(requestName, r, rec)
-	if err != nil {
-		a.fail(rec, r, http.StatusInternalServerError, err)
-		return
-	}
-	// 解析参数并检查请求体是否超限
-	req.InitRawQuery()
-	if req.BodyTooLarge() {
-		a.fail(rec, r, http.StatusRequestEntityTooLarge, errors.New("request body too large"))
-		return
-	}
-
-	rt, err := NewRouterWithTable(a.opts.Table, req)
-	if err != nil {
-		a.fail(rec, r, http.StatusInternalServerError, err)
-		return
-	}
-	handler, _, ok := rt.Dispatch()
-	if patternProvider, supported := rt.(interface{ MatchedPattern() string }); supported {
-		route = patternProvider.MatchedPattern()
-	}
-	if !ok || handler == nil {
-		if a.opts.Fallback != nil {
-			a.opts.Fallback.ServeHTTP(rec, r)
-			return
-		}
-		a.fail(rec, r, http.StatusNotFound, nil)
-		return
-	}
-
-	res, err := NewResponse(a.opts.ResponseName, req, nil)
-	if err != nil {
-		a.fail(rec, r, http.StatusInternalServerError, err)
-		return
-	}
-
-	handler(req, res)
-
-	// handler 未输出时兜底: 有数据则自动 Send, 否则 204
-	if !rec.wrote {
-		if res.Data() != nil {
-			_ = res.Send()
-		}
-		if !rec.wrote {
-			rec.WriteHeader(http.StatusNoContent)
-		}
-	}
 }
 
 // observe 上报请求指标(可选)

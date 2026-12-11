@@ -9,7 +9,7 @@ import (
 
 	liongo "github.com/darkerjoe/liongo"
 	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/dev/examples/ddd-task/task/infra"
+	"github.com/darkerjoe/liongo/internal/ops"
 	"github.com/darkerjoe/liongo/internal/x/envx"
 )
 
@@ -38,7 +38,7 @@ func main() {
 	}
 	defer db.Close()
 
-	count, err := infra.PurgeConsumerEvents(context.Background(), db, *table, *days)
+	count, err := ops.PurgeConsumerEvents(context.Background(), db, *table, *days)
 	if err != nil {
 		log.Fatal(err)
 	}

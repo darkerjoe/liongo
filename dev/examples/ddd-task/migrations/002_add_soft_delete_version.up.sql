@@ -1,3 +1,0 @@
-ALTER TABLE ddd_tasks
-    ADD COLUMN deleted_at DATETIME NULL,
-    ADD COLUMN version BIGINT NOT NULL DEFAULT 0;

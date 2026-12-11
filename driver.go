@@ -27,7 +27,6 @@ import (
 	_ "github.com/darkerjoe/liongo/internal/notifier/webhook"
 	_ "github.com/darkerjoe/liongo/internal/request"
 	_ "github.com/darkerjoe/liongo/internal/response"
-	_ "github.com/darkerjoe/liongo/internal/router"
 	_ "github.com/darkerjoe/liongo/internal/session/memory"
 	_ "github.com/darkerjoe/liongo/internal/session/redis"
 	_ "github.com/darkerjoe/liongo/internal/validate"

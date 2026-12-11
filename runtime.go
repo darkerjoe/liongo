@@ -59,12 +59,6 @@ func Bootstrap(opts Options) (*Runtime, error) {
 		return nil, err
 	}
 
-	table, err := prepareRouteTable(&opts, loaded.Routes)
-	if err != nil {
-		return nil, err
-	}
-	opts.Table = table
-
 	runtime := &Runtime{
 		config:        loaded.Config,
 		appComponents: loaded.App.Components,
