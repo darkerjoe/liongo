@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.3.1 (2026-12-11)
+
+### Added
+
+- `mvc.Dispatcher.ServeHTTP`；
+- `ddd.Dispatcher.ServeHTTP`；
+- MVC/DDD 可直接作为标准 `http.Handler` 使用。
+
 ## v2.3.0 (2026-12-11)
 
 ### Changed

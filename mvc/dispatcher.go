@@ -14,6 +14,8 @@ package mvc
 import (
 	"fmt"
 	"github.com/darkerjoe/liongo/internal/entry/api"
+	"github.com/darkerjoe/liongo/internal/request"
+	_ "github.com/darkerjoe/liongo/internal/response"
 	"net/http"
 	"reflect"
 	"strings"
@@ -247,6 +249,18 @@ func (d *Dispatcher) Handler() api.Handler {
 	return func(req api.Request, res api.Response) {
 		d.Dispatch(req, res)
 	}
+}
+
+// ServeHTTP implements http.Handler for new applications.
+func (d *Dispatcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	req := request.NewApi(w, r)
+	req.InitRawQuery()
+	res, err := api.NewResponse("text", req, nil)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	d.Dispatch(req, res)
 }
 
 // HandlerFor 返回固定 controller/action 的 handler，供路由 target 使用。

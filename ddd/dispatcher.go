@@ -15,6 +15,8 @@ import (
 	"context"
 	"fmt"
 	"github.com/darkerjoe/liongo/internal/entry/api"
+	"github.com/darkerjoe/liongo/internal/request"
+	_ "github.com/darkerjoe/liongo/internal/response"
 	"net/http"
 	"strings"
 
@@ -51,6 +53,19 @@ func (d *Dispatcher) Handler() api.Handler {
 		env, status := d.dispatch(req)
 		d.write(req, res, env, status)
 	}
+}
+
+// ServeHTTP implements http.Handler for new applications.
+func (d *Dispatcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	req := request.NewApi(w, r)
+	req.InitRawQuery()
+	res, err := api.NewResponse("text", req, nil)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	env, status := d.dispatch(req)
+	d.write(req, res, env, status)
 }
 
 // HandlerFor 返回固定 context/usecase 的 handler，供路由 target 使用。
