@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.1.11 (2026-12-12)
+
+### Changed
+
+- `core` 错误模型合并为 `error.go` + `error_test.go`；
+- 删除 `errors.go`、`error_spec.go`、`error_message.go` 及对应测试分片。
+
 ## v3.1.10 (2026-12-12)
 
 ### Changed
