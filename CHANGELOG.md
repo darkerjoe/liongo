@@ -1,5 +1,13 @@
 # Changelog
 
+## v7.3.0 (2026-12-12)
+
+### Added
+
+- `dev/examples/mcp-http-server`；
+- `dev/examples/mcp-http-client`；
+- 实机验证 HTTP initialize/tools/list/tools/call。
+
 ## v7.2.4 (2026-12-12)
 
 ### Added
