@@ -13,6 +13,7 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -56,5 +57,52 @@ func TestHTTPHandlerGETStream(t *testing.T) {
 	}
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d", recorder.Code)
+	}
+}
+
+func TestHTTPSessionLifecycle(t *testing.T) {
+	server, _ := testServer(t)
+	entry, _ := New(map[string]any{"transport": "http"})
+	handler := entry.(*Entry).httpHandler(server)
+	initBody := `{"jsonrpc":"2.0","id":1,"method":"initialize"}`
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(initBody)))
+	sessionID := recorder.Header().Get("Mcp-Session-Id")
+	if sessionID == "" {
+		t.Fatal("missing Mcp-Session-Id")
+	}
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)))
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("missing session status=%d", recorder.Code)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
+	request.Header.Set("Mcp-Session-Id", sessionID)
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("session status=%d", recorder.Code)
+	}
+}
+
+func TestHTTPAuthAndOrigin(t *testing.T) {
+	server, _ := testServer(t)
+	entry, _ := New(map[string]any{
+		"transport":       "http",
+		"allowed_origins": []string{"https://allowed.example"},
+		"auth":            func(*http.Request) error { return fmt.Errorf("denied") },
+	})
+	recorder := httptest.NewRecorder()
+	entry.(*Entry).httpHandler(server).ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{}`)))
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("auth status=%d", recorder.Code)
+	}
+	entry, _ = New(map[string]any{"transport": "http", "allowed_origins": []string{"https://allowed.example"}})
+	request := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{}`))
+	request.Header.Set("Origin", "https://evil.example")
+	recorder = httptest.NewRecorder()
+	entry.(*Entry).httpHandler(server).ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("origin status=%d", recorder.Code)
 	}
 }

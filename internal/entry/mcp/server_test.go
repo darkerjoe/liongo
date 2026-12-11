@@ -14,6 +14,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
@@ -100,4 +101,27 @@ func TestServerInvalidJSON(t *testing.T) {
 	}
 	data, _ := json.Marshal(response)
 	_ = json.Unmarshal(data, &encoded)
+}
+
+func TestServerToolErrorIsResult(t *testing.T) {
+	server, app := testServer(t)
+	app.err = errors.New("tool failed")
+	raw := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task.read","arguments":{"id":"1"}}}`)
+	response := server.Handle(context.Background(), raw)
+	if response == nil || response.Error != nil {
+		t.Fatalf("response=%+v", response)
+	}
+	result, ok := response.Result.(map[string]any)
+	if !ok || result["isError"] != true {
+		t.Fatalf("result=%+v", response.Result)
+	}
+}
+
+func TestServerInitializeVersion(t *testing.T) {
+	server, _ := testServer(t)
+	response := server.Handle(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`))
+	result := response.Result.(map[string]any)
+	if result["protocolVersion"] != protocolVersion {
+		t.Fatalf("result=%+v", result)
+	}
 }

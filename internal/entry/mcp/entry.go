@@ -19,8 +19,11 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sync"
+	"time"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/google/uuid"
 )
 
 func init() {
@@ -29,19 +32,24 @@ func init() {
 
 // Options configures the MCP entry.
 type Options struct {
-	Transport     string
-	Addr          string
-	ServerName    string
-	ServerVersion string
+	Transport      string
+	Addr           string
+	ServerName     string
+	ServerVersion  string
+	AllowedOrigins []string
+	Auth           func(*http.Request) error
+	ToolTimeout    time.Duration
 }
 
 // Entry is the built-in MCP server entry.
 type Entry struct {
-	opts Options
+	opts     Options
+	mu       sync.Mutex
+	sessions map[string]struct{}
 }
 
 func New(config map[string]any) (core.Entry, error) {
-	opts := Options{Transport: "stdio", Addr: ":8090", ServerName: "liongo", ServerVersion: "1.0.0"}
+	opts := Options{Transport: "stdio", Addr: ":8090", ServerName: "liongo", ServerVersion: "1.0.0", ToolTimeout: 30 * time.Second}
 	if value, ok := config["transport"].(string); ok && value != "" {
 		opts.Transport = value
 	}
@@ -57,7 +65,16 @@ func New(config map[string]any) (core.Entry, error) {
 	if opts.Transport != "stdio" && opts.Transport != "http" {
 		return nil, fmt.Errorf("entry mcp: unsupported transport %q", opts.Transport)
 	}
-	return &Entry{opts: opts}, nil
+	if origins, ok := config["allowed_origins"].([]string); ok {
+		opts.AllowedOrigins = origins
+	}
+	if auth, ok := config["auth"].(func(*http.Request) error); ok {
+		opts.Auth = auth
+	}
+	if timeout, ok := config["tool_timeout"].(time.Duration); ok && timeout > 0 {
+		opts.ToolTimeout = timeout
+	}
+	return &Entry{opts: opts, sessions: make(map[string]struct{})}, nil
 }
 
 func (e *Entry) Name() string { return "mcp" }
@@ -68,6 +85,7 @@ func (e *Entry) Run(ctx context.Context, app core.Dispatcher) error {
 		return errors.New("entry mcp: dispatcher does not provide MCP tools")
 	}
 	server := NewServer(app, provider, e.opts.ServerName, e.opts.ServerVersion)
+	server.SetToolTimeout(e.opts.ToolTimeout)
 	if e.opts.Transport == "stdio" {
 		return e.runStdio(ctx, server)
 	}
@@ -118,19 +136,28 @@ func (e *Entry) runHTTP(ctx context.Context, server *Server) error {
 func (e *Entry) httpHandler(server *Server) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet {
-			w.Header().Set("Content-Type", "text/event-stream")
-			w.Header().Set("Cache-Control", "no-cache")
-			w.Header().Set("Connection", "keep-alive")
-			w.WriteHeader(http.StatusOK)
-			if flusher, ok := w.(http.Flusher); ok {
-				flusher.Flush()
+		if e.opts.Auth != nil {
+			if err := e.opts.Auth(r); err != nil {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
 			}
-			<-r.Context().Done()
+		}
+		if !e.originAllowed(r) {
+			http.Error(w, "origin not allowed", http.StatusForbidden)
 			return
 		}
-		if r.Method != http.MethodPost {
-			w.Header().Set("Allow", "POST, GET")
+		sessionID := r.Header.Get("Mcp-Session-Id")
+		switch r.Method {
+		case http.MethodGet:
+			e.serveSSE(w, r)
+			return
+		case http.MethodDelete:
+			e.removeSession(sessionID)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		case http.MethodPost:
+		default:
+			w.Header().Set("Allow", "POST, GET, DELETE")
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
@@ -139,13 +166,90 @@ func (e *Entry) httpHandler(server *Server) http.Handler {
 			http.Error(w, "invalid request", http.StatusBadRequest)
 			return
 		}
+		var envelope struct {
+			Method string `json:"method"`
+		}
+		_ = json.Unmarshal(raw, &envelope)
+		if envelope.Method != "initialize" && !e.sessionValid(sessionID) {
+			http.Error(w, "invalid session", http.StatusNotFound)
+			return
+		}
 		response := server.Handle(r.Context(), raw)
 		w.Header().Set("Content-Type", "application/json")
 		if response == nil {
 			w.WriteHeader(http.StatusAccepted)
 			return
 		}
+		if envelope.Method == "initialize" {
+			w.Header().Set("Mcp-Session-Id", e.createSession())
+		}
 		_ = json.NewEncoder(w).Encode(response)
 	})
 	return mux
+}
+
+func (e *Entry) originAllowed(r *http.Request) bool {
+	if len(e.opts.AllowedOrigins) == 0 {
+		return true
+	}
+	origin := r.Header.Get("Origin")
+	for _, allowed := range e.opts.AllowedOrigins {
+		if origin == allowed {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Entry) serveSSE(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.WriteHeader(http.StatusOK)
+	flusher, _ := w.(http.Flusher)
+	if flusher != nil {
+		flusher.Flush()
+	}
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
+				return
+			}
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+	}
+}
+
+func (e *Entry) createSession() string {
+	id := uuid.NewString()
+	e.mu.Lock()
+	e.sessions[id] = struct{}{}
+	e.mu.Unlock()
+	return id
+}
+
+func (e *Entry) sessionValid(id string) bool {
+	if id == "" {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	_, ok := e.sessions[id]
+	return ok
+}
+
+func (e *Entry) removeSession(id string) {
+	if id == "" {
+		return
+	}
+	e.mu.Lock()
+	delete(e.sessions, id)
+	e.mu.Unlock()
 }

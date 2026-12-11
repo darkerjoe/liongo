@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/darkerjoe/liongo/core"
 	coremcp "github.com/darkerjoe/liongo/core/mcp"
@@ -34,12 +35,13 @@ type Provider interface {
 }
 
 type Server struct {
-	app      core.Dispatcher
-	provider Provider
-	name     string
-	version  string
-	mu       sync.Mutex
-	schemas  map[string]*jsonschema.Schema
+	app         core.Dispatcher
+	provider    Provider
+	name        string
+	version     string
+	toolTimeout time.Duration
+	mu          sync.Mutex
+	schemas     map[string]*jsonschema.Schema
 }
 
 func NewServer(app core.Dispatcher, provider Provider, name, version string) *Server {
@@ -47,6 +49,11 @@ func NewServer(app core.Dispatcher, provider Provider, name, version string) *Se
 		app: app, provider: provider, name: name, version: version,
 		schemas: make(map[string]*jsonschema.Schema),
 	}
+}
+
+// SetToolTimeout limits a single tools/call execution.
+func (s *Server) SetToolTimeout(timeout time.Duration) {
+	s.toolTimeout = timeout
 }
 
 func (s *Server) Handle(ctx context.Context, raw []byte) *rpcResponse {
@@ -63,6 +70,10 @@ func (s *Server) Handle(ctx context.Context, raw []byte) *rpcResponse {
 	}
 	switch request.Method {
 	case "initialize":
+		var initializeParams struct {
+			ProtocolVersion string `json:"protocolVersion"`
+		}
+		_ = json.Unmarshal(request.Params, &initializeParams)
 		return resultResponse(request.ID, map[string]any{
 			"protocolVersion": protocolVersion,
 			"capabilities": map[string]any{
@@ -143,12 +154,20 @@ func (s *Server) callTool(ctx context.Context, id json.RawMessage, params json.R
 	if !ok {
 		return errorResponse(id, codeInternalError, "route dispatcher unavailable")
 	}
+	if s.toolTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, s.toolTimeout)
+		defer cancel()
+	}
 	reply, err := routeApp.DispatchRoute(ctx, core.RouteRequest{
 		Entry: "mcp", Protocol: "mcp", Operation: tool.Name, Target: tool.Name,
 		Payload: call.Arguments, Attributes: map[string]any{"mcp.tool": tool.Name},
 	})
 	if err != nil {
-		return errorResponse(id, codeInternalError, err.Error())
+		return resultResponse(id, map[string]any{
+			"content": []any{map[string]any{"type": "text", "text": err.Error()}},
+			"isError": true,
+		})
 	}
 	if reply.Error != nil {
 		return resultResponse(id, map[string]any{

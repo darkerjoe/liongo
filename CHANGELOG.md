@@ -1,5 +1,16 @@
 # Changelog
 
+## v6.1.0 (2026-12-12)
+
+### Added
+
+- MCP HTTP `Mcp-Session-Id` 生命周期；
+- MCP `DELETE /mcp` 会话终止；
+- SSE keepalive；
+- `allowed_origins` / `auth` / `tool_timeout`；
+- Tool 执行错误返回 `isError` result；
+- initialize 协议版本读取。
+
 ## v6.0.0 (2026-12-12)
 
 ### Added
