@@ -1,5 +1,12 @@
 # Changelog
 
+## v5.0.1 (2026-12-12)
+
+### Removed
+
+- `type_table_info.go` 中重复的 MySQL 元数据 SQL；
+- 无引用的 `TableInfo.HasUid` / `ColumnLeng`。
+
 ## v5.0.0 (2026-12-12)
 
 ### Breaking

@@ -101,16 +101,6 @@ func (ti *TableInfo) IsPid(key string) bool {
 	return key == ti.Pid
 }
 
-// HasUid 检查是否存在 uid 字段
-func (ti *TableInfo) HasUid() bool {
-	for _, item := range ti.Columns {
-		if item.Name == "uid" && item.IsId {
-			return true
-		}
-	}
-	return false
-}
-
 // Column 返回表字段列表
 func (ti *TableInfo) Column() string {
 	var result string
@@ -129,38 +119,3 @@ func (ti *TableInfo) ColumnType(name string) (string, bool) {
 	}
 	return "", false
 }
-
-// ColumnLeng 返回字段的长度
-func (ti *TableInfo) ColumnLeng(name string) (int, bool) {
-	for _, column := range ti.Columns {
-		if column.Name == name {
-			return column.Leng, true
-		}
-	}
-	return 0, false
-}
-
-// 组装的 SQL 语句
-var query = `
-SELECT 
-    cols.COLUMN_NAME,
-    cols.DATA_TYPE,
-    CASE WHEN pk.COLUMN_NAME IS NOT NULL THEN 1 ELSE 0 END AS IsPk,
-    CASE WHEN idx.COLUMN_NAME IS NOT NULL THEN 1 ELSE 0 END AS IsId,
-    COALESCE(cols.CHARACTER_MAXIMUM_LENGTH, 
-             cols.NUMERIC_PRECISION, 
-             cols.DATETIME_PRECISION, 
-             0) AS COLUMN_LENGTH
-FROM INFORMATION_SCHEMA.COLUMNS cols
-LEFT JOIN (
-    SELECT COLUMN_NAME 
-    FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE 
-    WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND CONSTRAINT_NAME = 'PRIMARY'
-) pk ON cols.COLUMN_NAME = pk.COLUMN_NAME
-LEFT JOIN (
-    SELECT DISTINCT COLUMN_NAME 
-    FROM INFORMATION_SCHEMA.STATISTICS 
-    WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME != 'PRIMARY'
-) idx ON cols.COLUMN_NAME = idx.COLUMN_NAME
-WHERE cols.TABLE_SCHEMA = ? AND cols.TABLE_NAME = ?
-ORDER BY cols.ORDINAL_POSITION`
