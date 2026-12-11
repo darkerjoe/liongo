@@ -37,6 +37,7 @@ func (a *App) RegisterTool(tool coremcp.Tool) error {
 	}); err != nil {
 		return fmt.Errorf("liongo: register mcp tool route: %w", err)
 	}
+	a.MCPNotify("notifications/tools/list_changed", nil)
 	return nil
 }
 
@@ -48,13 +49,17 @@ func (a *App) RegisterResource(resource coremcp.Resource) error {
 	if err := a.mcpRegistry.RegisterResource(resource); err != nil {
 		return err
 	}
-	return a.RegisterRoute(&core.RouteSpec{
+	if err := a.RegisterRoute(&core.RouteSpec{
 		RouteName:  "mcp:resource:" + resource.URI,
 		ActionName: resource.Action,
 		Protocols:  []string{"mcp"},
 		Operations: []string{"resource:" + resource.URI},
 		Target:     resource.URI,
-	})
+	}); err != nil {
+		return err
+	}
+	a.MCPNotify("notifications/resources/list_changed", nil)
+	return nil
 }
 
 // RegisterPrompt registers an MCP Prompt.
@@ -62,7 +67,11 @@ func (a *App) RegisterPrompt(prompt coremcp.Prompt) error {
 	if a == nil || a.mcpRegistry == nil {
 		return errors.New("liongo: mcp registry is nil")
 	}
-	return a.mcpRegistry.RegisterPrompt(prompt)
+	if err := a.mcpRegistry.RegisterPrompt(prompt); err != nil {
+		return err
+	}
+	a.MCPNotify("notifications/prompts/list_changed", nil)
+	return nil
 }
 
 // MCPTools returns registered tools.
@@ -87,4 +96,21 @@ func (a *App) MCPPrompts() []coremcp.Prompt {
 		return nil
 	}
 	return a.mcpRegistry.Prompts()
+}
+
+// SetMCPNotifier binds the active MCP server notification publisher.
+func (a *App) SetMCPNotifier(notify func(string, any)) {
+	a.mcpNotifyMu.Lock()
+	a.mcpNotify = notify
+	a.mcpNotifyMu.Unlock()
+}
+
+// MCPNotify publishes a JSON-RPC notification to connected MCP clients.
+func (a *App) MCPNotify(method string, params any) {
+	a.mcpNotifyMu.RLock()
+	notify := a.mcpNotify
+	a.mcpNotifyMu.RUnlock()
+	if notify != nil {
+		notify(method, params)
+	}
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## v6.1.2 (2026-12-12)
+
+### Added
+
+- MCP 服务端主动通知 `Server.Publish`；
+- SSE 推送 `notifications/*/list_changed`；
+- `App.MCPNotify` 与自动通知；
+- `App.SetMCPNotifier`。
+
 ## v6.1.1 (2026-12-12)
 
 ### Added

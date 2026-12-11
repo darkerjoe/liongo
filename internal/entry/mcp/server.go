@@ -43,12 +43,15 @@ type Server struct {
 	toolTimeout time.Duration
 	mu          sync.Mutex
 	schemas     map[string]*jsonschema.Schema
+	subMu       sync.Mutex
+	subscribers map[chan []byte]struct{}
 }
 
 func NewServer(app core.Dispatcher, provider Provider, name, version string) *Server {
 	return &Server{
 		app: app, provider: provider, name: name, version: version,
-		schemas: make(map[string]*jsonschema.Schema),
+		schemas:     make(map[string]*jsonschema.Schema),
+		subscribers: make(map[chan []byte]struct{}),
 	}
 }
 
@@ -328,4 +331,40 @@ func pageItems[T any](items []T, params json.RawMessage) ([]T, string, error) {
 		next = strconv.Itoa(end)
 	}
 	return items[start:end], next, nil
+}
+
+// Subscribe returns a channel for server-initiated notifications.
+func (s *Server) Subscribe() (<-chan []byte, func()) {
+	ch := make(chan []byte, 8)
+	s.subMu.Lock()
+	s.subscribers[ch] = struct{}{}
+	s.subMu.Unlock()
+	return ch, func() {
+		s.subMu.Lock()
+		if _, ok := s.subscribers[ch]; ok {
+			delete(s.subscribers, ch)
+			close(ch)
+		}
+		s.subMu.Unlock()
+	}
+}
+
+// Publish sends a JSON-RPC notification to connected SSE clients.
+func (s *Server) Publish(method string, params any) {
+	message := map[string]any{"jsonrpc": "2.0", "method": method}
+	if params != nil {
+		message["params"] = params
+	}
+	raw, err := json.Marshal(message)
+	if err != nil {
+		return
+	}
+	s.subMu.Lock()
+	defer s.subMu.Unlock()
+	for ch := range s.subscribers {
+		select {
+		case ch <- raw:
+		default:
+		}
+	}
 }

@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"runtime/debug"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -115,6 +116,8 @@ type App struct {
 	commands    *entrycli.Registry
 	routes      *route.Registry
 	mcpRegistry *mcpregistry.Registry
+	mcpNotify   func(string, any)
+	mcpNotifyMu sync.RWMutex
 	inFlight    atomic.Int64
 }
 

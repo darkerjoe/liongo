@@ -86,6 +86,9 @@ func (e *Entry) Run(ctx context.Context, app core.Dispatcher) error {
 	}
 	server := NewServer(app, provider, e.opts.ServerName, e.opts.ServerVersion)
 	server.SetToolTimeout(e.opts.ToolTimeout)
+	if binder, ok := app.(interface{ SetMCPNotifier(func(string, any)) }); ok {
+		binder.SetMCPNotifier(server.Publish)
+	}
 	if e.opts.Transport == "stdio" {
 		return e.runStdio(ctx, server)
 	}
@@ -149,7 +152,7 @@ func (e *Entry) httpHandler(server *Server) http.Handler {
 		sessionID := r.Header.Get("Mcp-Session-Id")
 		switch r.Method {
 		case http.MethodGet:
-			e.serveSSE(w, r)
+			e.serveSSE(server, w, r)
 			return
 		case http.MethodDelete:
 			e.removeSession(sessionID)
@@ -201,7 +204,7 @@ func (e *Entry) originAllowed(r *http.Request) bool {
 	return false
 }
 
-func (e *Entry) serveSSE(w http.ResponseWriter, r *http.Request) {
+func (e *Entry) serveSSE(server *Server, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -212,10 +215,19 @@ func (e *Entry) serveSSE(w http.ResponseWriter, r *http.Request) {
 	}
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
+	notifications, unsubscribe := server.Subscribe()
+	defer unsubscribe()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
+		case message := <-notifications:
+			if _, err := fmt.Fprintf(w, "data: %s\n\n", message); err != nil {
+				return
+			}
+			if flusher != nil {
+				flusher.Flush()
+			}
 		case <-ticker.C:
 			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
 				return

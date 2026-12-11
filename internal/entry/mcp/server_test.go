@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
@@ -142,5 +143,20 @@ func TestServerToolPagination(t *testing.T) {
 	secondResult := second.Result.(map[string]any)
 	if len(secondResult["tools"].([]map[string]any)) != 10 || secondResult["nextCursor"] != nil {
 		t.Fatalf("second=%+v", secondResult)
+	}
+}
+
+func TestServerPublish(t *testing.T) {
+	server, _ := testServer(t)
+	ch, unsubscribe := server.Subscribe()
+	defer unsubscribe()
+	server.Publish("notifications/tools/list_changed", nil)
+	select {
+	case message := <-ch:
+		if !strings.Contains(string(message), "notifications/tools/list_changed") {
+			t.Fatalf("message=%s", message)
+		}
+	default:
+		t.Fatal("notification not delivered")
 	}
 }

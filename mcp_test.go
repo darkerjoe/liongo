@@ -80,3 +80,24 @@ func TestMCPToolNotExposedAsHTTP(t *testing.T) {
 		t.Fatalf("status=%d", recorder.Code)
 	}
 }
+
+func TestMCPToolRegistrationNotifies(t *testing.T) {
+	app, err := New(Options{APIUseRoute: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	var methods []string
+	app.SetMCPNotifier(func(method string, _ any) { methods = append(methods, method) })
+	if err := app.RegisterAction("ping", func(context.Context, core.Invocation) (core.Reply, error) {
+		return core.Reply{}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RegisterTool(coremcp.Tool{Name: "ping", Action: "ping", InputSchema: []byte(`{"type":"object"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if len(methods) != 1 || methods[0] != "notifications/tools/list_changed" {
+		t.Fatalf("methods=%v", methods)
+	}
+}
