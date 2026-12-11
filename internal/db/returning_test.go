@@ -36,7 +36,7 @@ func TestReturningColumn(t *testing.T) {
 		{dbkit.SQLServerDialect{}, "id"},
 	}
 	for _, test := range cases {
-		m := &Mysql{dialect: test.dialect, TableInfo: table}
+		m := &SQL{dialect: test.dialect, TableInfo: table}
 		if got := m.returningColumn(); got != test.want {
 			t.Errorf("%s returningColumn = %q, want %q", test.dialect.Name(), got, test.want)
 		}

@@ -1,5 +1,17 @@
 # Changelog
 
+## v5.0.0 (2026-12-12)
+
+### Breaking
+
+- `dbkit.Capabilities` 删除未落地的 `Upsert`/`DeleteLimit`/`AdvisoryLock`；
+- `internal/db.Mysql` 重命名为 `SQL`；
+- `internal/db/builder.MysqlBuilder` 重命名为 `Builder`。
+
+### Added
+
+- 跨 MySQL/PostgreSQL/SQLite/SQL Server 的 Condition/Builder 生成测试。
+
 ## v4.0.1 (2026-12-12)
 
 ### Changed

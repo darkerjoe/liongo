@@ -7,7 +7,7 @@
 // +----------------------------------------------------------------------
 // | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
 // +----------------------------------------------------------------------
-// | Description: MysqlBuilder Mysql驱动构建器测试文件
+// | Description: Builder Mysql驱动构建器测试文件
 // +----------------------------------------------------------------------
 
 package builder
@@ -43,7 +43,7 @@ var mockTableInfo = internal.TableInfo{
 }
 
 func TestFind(t *testing.T) {
-	builder := NewMysqlBuilder(mockTableInfo)
+	builder := NewBuilder(mockTableInfo)
 	builder.Field("id,uid,title").Order(map[string]string{"id": "asc", "title": "DESC", "due_date": "desc", "spy": "desc"}, true)
 	builder.Where(map[string]any{"id": 1, "title": "testTitle"})
 
@@ -97,7 +97,7 @@ func TestFind(t *testing.T) {
 	}
 }
 func TestSelect(t *testing.T) {
-	builder := NewMysqlBuilder(mockTableInfo)
+	builder := NewBuilder(mockTableInfo)
 
 	titleLikeCondition := condition.NewExpire[string]("title")
 	titleLikeCondition.Expir = "like"
@@ -137,7 +137,7 @@ func TestSelect(t *testing.T) {
 	}
 }
 func TestInsert(t *testing.T) {
-	builder := NewMysqlBuilder(mockTableInfo)
+	builder := NewBuilder(mockTableInfo)
 
 	titleLikeCondition := condition.NewExpire[string]("title")
 	titleLikeCondition.Expir = "like"
@@ -177,7 +177,7 @@ func TestInsert(t *testing.T) {
 	}
 }
 func TestInserts(t *testing.T) {
-	builder := NewMysqlBuilder(mockTableInfo)
+	builder := NewBuilder(mockTableInfo)
 
 	titleLikeCondition := condition.NewExpire[string]("title")
 	titleLikeCondition.Expir = "like"
@@ -221,7 +221,7 @@ func TestInserts(t *testing.T) {
 	}
 }
 func TestUpdate(t *testing.T) {
-	builder := NewMysqlBuilder(mockTableInfo)
+	builder := NewBuilder(mockTableInfo)
 	builder.Field("id,uid,title")
 	builder.Where(map[string]any{"id": 1, "title": "testTitle"})
 
@@ -281,7 +281,7 @@ func TestUpdate(t *testing.T) {
 	}
 }
 func TestDelete(t *testing.T) {
-	builder := NewMysqlBuilder(mockTableInfo)
+	builder := NewBuilder(mockTableInfo)
 	builder.Field("id,uid,title")
 	builder.Where(map[string]any{"id": 1, "title": "testTitle"})
 
@@ -341,7 +341,7 @@ func TestDelete(t *testing.T) {
 	}
 }
 func TestInc(t *testing.T) {
-	builder := NewMysqlBuilder(mockTableInfo)
+	builder := NewBuilder(mockTableInfo)
 	builder.Field("id,uid,title")
 	builder.Where(map[string]any{"id": 1, "title": "testTitle"})
 
@@ -410,7 +410,7 @@ func TestBuilderUsesDialectQuoting(t *testing.T) {
 }
 
 func TestDec(t *testing.T) {
-	builder := NewMysqlBuilder(mockTableInfo)
+	builder := NewBuilder(mockTableInfo)
 	builder.Field("id,uid,title")
 	builder.Where(map[string]any{"id": 1, "title": "testTitle"})
 

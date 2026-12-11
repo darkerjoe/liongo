@@ -21,7 +21,7 @@ import (
 )
 
 func TestUpdateRequiresWhere(t *testing.T) {
-	b := NewMysqlBuilder(mockTableInfo)
+	b := NewBuilder(mockTableInfo)
 	b.Update(map[string]any{"title": "x"})
 	if len(b.GetErr()) == 0 {
 		t.Fatal("无 WHERE 的 UPDATE 应报错")
@@ -29,7 +29,7 @@ func TestUpdateRequiresWhere(t *testing.T) {
 }
 
 func TestUpdateWithWhere(t *testing.T) {
-	b := NewMysqlBuilder(mockTableInfo)
+	b := NewBuilder(mockTableInfo)
 	b.Where(map[string]any{"id": 1}).Update(map[string]any{"title": "x"})
 	if errs := b.GetErr(); len(errs) != 0 {
 		t.Fatalf("不应报错: %v", errs)
@@ -41,7 +41,7 @@ func TestUpdateWithWhere(t *testing.T) {
 }
 
 func TestUpdateWithPrimaryKeyData(t *testing.T) {
-	b := NewMysqlBuilder(mockTableInfo)
+	b := NewBuilder(mockTableInfo)
 	// data 中带主键时 Data() 会自动补 WHERE
 	b.Update(map[string]any{"id": 2, "title": "x"})
 	if errs := b.GetErr(); len(errs) != 0 {
@@ -54,7 +54,7 @@ func TestConditionColumnWhitelist(t *testing.T) {
 	cond.Expir = "eq"
 	cond.Value = []string{"todo"}
 
-	b := NewMysqlBuilder(mockTableInfo)
+	b := NewBuilder(mockTableInfo)
 	b.ConditionWhere([]core.DbCondition{cond})
 	if errs := b.GetErr(); len(errs) != 0 {
 		t.Fatalf("合法列不应报错: %v", errs)
@@ -63,7 +63,7 @@ func TestConditionColumnWhitelist(t *testing.T) {
 	bad := condition.NewExpire[string]("evil_column")
 	bad.Expir = "eq"
 	bad.Value = []string{"x"}
-	b2 := NewMysqlBuilder(mockTableInfo)
+	b2 := NewBuilder(mockTableInfo)
 	b2.ConditionWhere([]core.DbCondition{bad})
 	if len(b2.GetErr()) == 0 {
 		t.Fatal("非法条件列应报错")

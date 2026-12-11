@@ -7,7 +7,7 @@
 // +----------------------------------------------------------------------
 // | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
 // +----------------------------------------------------------------------
-// | Description: MysqlBuilder Mysql驱动构建器
+// | Description: Builder Mysql驱动构建器
 // +----------------------------------------------------------------------
 
 package builder
@@ -23,7 +23,7 @@ import (
 	"github.com/darkerjoe/liongo/internal/db/internal"
 )
 
-type MysqlBuilder struct {
+type Builder struct {
 	IsRender  bool               // 渲染状态, 防止重复渲染
 	TyRender  string             // 渲染类型, find/select/insert...
 	Recorder  internal.Recorder  // SQL语句记录器
@@ -34,16 +34,16 @@ type MysqlBuilder struct {
 }
 
 // 架构函数
-func NewMysqlBuilder(tableInfo internal.TableInfo) core.DbBuilder {
-	return NewBuilder(tableInfo, dbkit.MySQLDialect{})
-}
-
 // NewBuilder 使用指定方言创建 SQL 构建器；为零值时默认 MySQL。
-func NewBuilder(tableInfo internal.TableInfo, dialect dbkit.Dialect) core.DbBuilder {
+func NewBuilder(tableInfo internal.TableInfo, dialects ...dbkit.Dialect) core.DbBuilder {
+	var dialect dbkit.Dialect
+	if len(dialects) > 0 {
+		dialect = dialects[0]
+	}
 	if dialect == nil {
 		dialect = dbkit.MySQLDialect{}
 	}
-	ins := &MysqlBuilder{
+	ins := &Builder{
 		IsRender: false, TyRender: "", TableInfo: tableInfo, dialect: dialect,
 	}
 
@@ -54,7 +54,7 @@ func NewBuilder(tableInfo internal.TableInfo, dialect dbkit.Dialect) core.DbBuil
 }
 
 // Field 查询字段
-func (b *MysqlBuilder) Field(field string) core.DbBuilder {
+func (b *Builder) Field(field string) core.DbBuilder {
 	if field == "" {
 		return b
 	}
@@ -80,7 +80,7 @@ func (b *MysqlBuilder) Field(field string) core.DbBuilder {
 }
 
 // Where 相等条件
-func (b *MysqlBuilder) Where(where map[string]any) core.DbBuilder {
+func (b *Builder) Where(where map[string]any) core.DbBuilder {
 	// 过滤非法字段以及保证顺序一致
 	for _, column := range b.TableInfo.Columns {
 		if val, ok := where[column.Name]; ok {
@@ -97,7 +97,7 @@ func (b *MysqlBuilder) Where(where map[string]any) core.DbBuilder {
 }
 
 // hasColumn 判断列是否属于当前表
-func (b *MysqlBuilder) hasColumn(columnName string) bool {
+func (b *Builder) hasColumn(columnName string) bool {
 	for _, column := range b.TableInfo.Columns {
 		if column.Name == columnName {
 			return true
@@ -107,7 +107,7 @@ func (b *MysqlBuilder) hasColumn(columnName string) bool {
 }
 
 // hasWhere 判断某列是否已有等值条件
-func (b *MysqlBuilder) hasWhere(columnName string) bool {
+func (b *Builder) hasWhere(columnName string) bool {
 	prefix := columnName + " = ?"
 	for _, condi := range b.Recorder.Where.Condis {
 		if condi == prefix {
@@ -118,7 +118,7 @@ func (b *MysqlBuilder) hasWhere(columnName string) bool {
 }
 
 // Limit 限制返回条数
-func (b *MysqlBuilder) Limit(limit int) core.DbBuilder {
+func (b *Builder) Limit(limit int) core.DbBuilder {
 	if limit < 0 {
 		limit = 0
 	}
@@ -127,7 +127,7 @@ func (b *MysqlBuilder) Limit(limit int) core.DbBuilder {
 }
 
 // Offset 跳过前 N 条
-func (b *MysqlBuilder) Offset(offset int) core.DbBuilder {
+func (b *Builder) Offset(offset int) core.DbBuilder {
 	if offset < 0 {
 		offset = 0
 	}
@@ -137,7 +137,7 @@ func (b *MysqlBuilder) Offset(offset int) core.DbBuilder {
 
 // ConditionWhere 扩展条件
 // ConditionWhere 扩展条件
-func (b *MysqlBuilder) ConditionWhere(conditions []core.DbCondition) core.DbBuilder {
+func (b *Builder) ConditionWhere(conditions []core.DbCondition) core.DbBuilder {
 	for _, condition := range conditions {
 		// 条件对象的列名同样必须通过白名单, 否则等同于拼接注入
 		if namer, ok := condition.(interface{ ColumnName() string }); ok {
@@ -159,7 +159,7 @@ func (b *MysqlBuilder) ConditionWhere(conditions []core.DbCondition) core.DbBuil
 
 // Data 更新数据
 // 此方法收集的数据仅用于 Update 操作!
-func (b *MysqlBuilder) Data(data map[string]any) core.DbBuilder {
+func (b *Builder) Data(data map[string]any) core.DbBuilder {
 	// Data 数据不能重复写入
 	if len(b.Recorder.Data.Condis) != 0 {
 		return b
@@ -186,7 +186,7 @@ func (b *MysqlBuilder) Data(data map[string]any) core.DbBuilder {
 //  1. 能用数值/整数排，就不用字符串排（性能差异巨大）
 //  2. 禁止直接对 TEXT/BLOB/JSON 排序，如有需求，请提取其中的短字段或转为 VARCHAR
 //  3. 显式处理 NULL：如果你在意 NULL 的位置，用 NULLS FIRST/LAST 显式声明
-func (b *MysqlBuilder) Order(order map[string]string, optimize bool) core.DbBuilder {
+func (b *Builder) Order(order map[string]string, optimize bool) core.DbBuilder {
 	// 排序字段白名单
 	allowFields := make(map[string]bool)
 	// 排序方向白名单
@@ -238,7 +238,7 @@ func (b *MysqlBuilder) Order(order map[string]string, optimize bool) core.DbBuil
 
 // Find 单条查找
 // SELECT 指定字段 FROM 表名 WHERE 条件 ORDER BY 字段名 ASC|DESC LIMIT 1;
-func (b *MysqlBuilder) Find() core.DbBuilder {
+func (b *Builder) Find() core.DbBuilder {
 	// 检测是否已输出
 	if b.IsRender {
 		b.Recorder.ClearConst() // 清空 Recorder.Const 数据
@@ -264,7 +264,7 @@ func (b *MysqlBuilder) Find() core.DbBuilder {
 
 // Select 多条查找
 // SELECT 指定字段 FROM 表名 WHERE 条件 ORDER BY 字段名 ASC|DESC;
-func (b *MysqlBuilder) Select() core.DbBuilder {
+func (b *Builder) Select() core.DbBuilder {
 	// 检测是否已输出
 	if b.IsRender {
 		// 清空 Recorder.Const 数据
@@ -291,7 +291,7 @@ func (b *MysqlBuilder) Select() core.DbBuilder {
 
 // Insert 新增
 // INSERT INTO 表名 (字段1, 字段2) VALUES (值1, 值2);
-func (b *MysqlBuilder) Insert(data map[string]any) core.DbBuilder {
+func (b *Builder) Insert(data map[string]any) core.DbBuilder {
 	// 检测是否已输出
 	if b.IsRender {
 		// 清空 Recorder.Const 数据
@@ -335,7 +335,7 @@ func (b *MysqlBuilder) Insert(data map[string]any) core.DbBuilder {
 }
 
 // Inserts 新增多条
-func (b *MysqlBuilder) Inserts(data []map[string]any) core.DbBuilder {
+func (b *Builder) Inserts(data []map[string]any) core.DbBuilder {
 	// 检测是否已输出
 	if b.IsRender {
 		// 清空 Recorder.Const 数据
@@ -399,7 +399,7 @@ func (b *MysqlBuilder) Inserts(data []map[string]any) core.DbBuilder {
 
 // Update 更新
 // UPDATE 表名 SET 字段1 = 值1, 字段2 = 值2 WHERE 条件
-func (b *MysqlBuilder) Update(data map[string]any) core.DbBuilder {
+func (b *Builder) Update(data map[string]any) core.DbBuilder {
 	// 检测是否已输出
 	if b.IsRender {
 		b.Recorder.ClearConst() // 清空 Recorder.Const 数据
@@ -430,7 +430,7 @@ func (b *MysqlBuilder) Update(data map[string]any) core.DbBuilder {
 
 // Inc 自增更新
 // 最终生成的语句可能是: UPDATE `it_task` SET `score` = `score` + 1  WHERE  `id` = 1
-func (b *MysqlBuilder) Inc(column string, sep int) core.DbBuilder {
+func (b *Builder) Inc(column string, sep int) core.DbBuilder {
 	// 检测是否已输出
 	if b.IsRender {
 		b.Recorder.ClearConst() // 清空 Recorder.Const 数据
@@ -477,7 +477,7 @@ func (b *MysqlBuilder) Inc(column string, sep int) core.DbBuilder {
 
 // Dec 自减更新
 // 最终生成的语句可能是: UPDATE `it_task` SET `score` = `score` - 1  WHERE  `id` = 1
-func (b *MysqlBuilder) Dec(column string, sep int) core.DbBuilder {
+func (b *Builder) Dec(column string, sep int) core.DbBuilder {
 	// 检测是否已输出
 	if b.IsRender {
 		b.Recorder.ClearConst() // 清空 Recorder.Const 数据
@@ -524,7 +524,7 @@ func (b *MysqlBuilder) Dec(column string, sep int) core.DbBuilder {
 }
 
 // Count 构建 COUNT(*) 查询
-func (b *MysqlBuilder) Count() core.DbBuilder {
+func (b *Builder) Count() core.DbBuilder {
 	if b.IsRender {
 		b.Recorder.ClearConst()
 	}
@@ -540,7 +540,7 @@ func (b *MysqlBuilder) Count() core.DbBuilder {
 
 // appendLimit 追加 LIMIT/OFFSET
 // force 为 true 且无显式 limit 时追加 LIMIT 1(Find 语义)
-func (b *MysqlBuilder) appendLimit(force bool) {
+func (b *Builder) appendLimit(force bool) {
 	ordered := b.Recorder.Order != ""
 	if b.dialect.Name() == "sqlserver" && force && !ordered {
 		// Find 语义只需要单条记录；补一个合法但无业务排序的 ORDER BY。
@@ -563,7 +563,7 @@ func (b *MysqlBuilder) appendLimit(force bool) {
 
 // Delete 删除
 // DELETE FROM 表名 WHERE 条件;
-func (b *MysqlBuilder) Delete(id []int) core.DbBuilder {
+func (b *Builder) Delete(id []int) core.DbBuilder {
 	// 检测是否已输出
 	if b.IsRender {
 		// 清空 Recorder.Const 数据
@@ -614,7 +614,7 @@ func literalValues(values []any) string {
 
 // ---------- parse start
 // parseField 生成最终 Const (Recorder.Field 到 Recorder.Const)
-func (b *MysqlBuilder) parseField() *MysqlBuilder {
+func (b *Builder) parseField() *Builder {
 	if b.Recorder.Field != "" {
 		b.Recorder.Const.Condis = append(b.Recorder.Const.Condis, b.Recorder.Field)
 		b.Recorder.Const.Statem = append(b.Recorder.Const.Statem, b.Recorder.Field)
@@ -623,7 +623,7 @@ func (b *MysqlBuilder) parseField() *MysqlBuilder {
 }
 
 // parseData 生成最终 Const (Recorder.Data 到 Recorder.Const)
-func (b *MysqlBuilder) parseData() *MysqlBuilder {
+func (b *Builder) parseData() *Builder {
 	if len(b.Recorder.Data.Condis) != 0 {
 		b.Recorder.Const.Condis = append(b.Recorder.Const.Condis, "SET")
 		b.Recorder.Const.Statem = append(b.Recorder.Const.Statem, "SET")
@@ -635,7 +635,7 @@ func (b *MysqlBuilder) parseData() *MysqlBuilder {
 }
 
 // parseWhere 生成最终 Const (Recorder.Where 到 Recorder.Const)
-func (b *MysqlBuilder) parseWhere() *MysqlBuilder {
+func (b *Builder) parseWhere() *Builder {
 	if len(b.Recorder.Where.Condis) != 0 {
 		b.Recorder.Const.Condis = append(b.Recorder.Const.Condis, "WHERE")
 		b.Recorder.Const.Statem = append(b.Recorder.Const.Statem, "WHERE")
@@ -647,7 +647,7 @@ func (b *MysqlBuilder) parseWhere() *MysqlBuilder {
 }
 
 // parseOrder 生成最终 Const (Recorder.Order 到 Recorder.Const)
-func (b *MysqlBuilder) parseOrder() *MysqlBuilder {
+func (b *Builder) parseOrder() *Builder {
 	if b.Recorder.Order != "" {
 		b.Recorder.Const.Condis = append(b.Recorder.Const.Condis, b.Recorder.Order)
 		b.Recorder.Const.Statem = append(b.Recorder.Const.Statem, b.Recorder.Order)
@@ -658,22 +658,22 @@ func (b *MysqlBuilder) parseOrder() *MysqlBuilder {
 // ---------- parse end
 // ---------- Get start
 // 返回预查询记录器中的 query
-func (b *MysqlBuilder) GetPreStmt() []string {
+func (b *Builder) GetPreStmt() []string {
 	return b.Recorder.Const.Condis
 }
 
 // 返回预查询参数列表
-func (b *MysqlBuilder) GetPreArgs() []any {
+func (b *Builder) GetPreArgs() []any {
 	return b.Recorder.Const.Params
 }
 
 // Deprecated: 返回非安全的SQL语句, 仅用于日志排查, 禁止执行
-func (b *MysqlBuilder) GetStrStmt() []string {
+func (b *Builder) GetStrStmt() []string {
 	return b.Recorder.Const.Statem
 }
 
 // 返回记录器记录的错误
-func (b *MysqlBuilder) GetErr() []error {
+func (b *Builder) GetErr() []error {
 	return b.Recorder.Error
 }
 

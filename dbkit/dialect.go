@@ -47,11 +47,8 @@ type LimitPlan struct {
 
 // Capabilities describes optional SQL features supported by a dialect.
 type Capabilities struct {
-	Returning    bool
-	Upsert       bool
-	LimitOffset  bool
-	DeleteLimit  bool
-	AdvisoryLock bool
+	Returning   bool
+	LimitOffset bool
 }
 
 // Dialect is the SQL dialect contract used by Liongo DB drivers.
@@ -73,7 +70,7 @@ func (MySQLDialect) Quote(identifier string) string {
 	return "`" + strings.ReplaceAll(identifier, "`", "``") + "`"
 }
 func (MySQLDialect) Capabilities() Capabilities {
-	return Capabilities{Returning: false, Upsert: true, LimitOffset: true, DeleteLimit: true, AdvisoryLock: true}
+	return Capabilities{Returning: false, LimitOffset: true}
 }
 
 func (MySQLDialect) Paginate(limit, offset int, ordered, force bool) (LimitPlan, error) {
@@ -113,7 +110,7 @@ func (PostgresDialect) Quote(identifier string) string {
 	return `"` + strings.ReplaceAll(identifier, `"`, `""`) + `"`
 }
 func (PostgresDialect) Capabilities() Capabilities {
-	return Capabilities{Returning: true, Upsert: true, LimitOffset: true, DeleteLimit: false, AdvisoryLock: true}
+	return Capabilities{Returning: true, LimitOffset: true}
 }
 
 func (PostgresDialect) Paginate(limit, offset int, ordered, force bool) (LimitPlan, error) {
@@ -161,7 +158,7 @@ func (SQLiteDialect) Quote(identifier string) string {
 	return `"` + strings.ReplaceAll(identifier, `"`, `""`) + `"`
 }
 func (SQLiteDialect) Capabilities() Capabilities {
-	return Capabilities{Returning: true, Upsert: true, LimitOffset: true, DeleteLimit: false, AdvisoryLock: false}
+	return Capabilities{Returning: true, LimitOffset: true}
 }
 
 func (SQLiteDialect) Paginate(limit, offset int, ordered, force bool) (LimitPlan, error) {
@@ -197,7 +194,7 @@ func (SQLServerDialect) Quote(identifier string) string {
 	return "[" + strings.ReplaceAll(identifier, "]", "]]") + "]"
 }
 func (SQLServerDialect) Capabilities() Capabilities {
-	return Capabilities{Returning: true, Upsert: true, LimitOffset: true, DeleteLimit: false, AdvisoryLock: true}
+	return Capabilities{Returning: true, LimitOffset: true}
 }
 
 func (SQLServerDialect) Paginate(limit, offset int, ordered, force bool) (LimitPlan, error) {

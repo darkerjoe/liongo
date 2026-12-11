@@ -29,7 +29,7 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 )
 
-type Mysql struct {
+type SQL struct {
 	internal.DriverParent
 	opts       *internal.MysqlOpts // 驱动配置信息
 	builder    core.DbBuilder
@@ -52,7 +52,7 @@ type execer interface {
 }
 
 // conn 返回当前执行器(事务优先)
-func (m *Mysql) conn() execer {
+func (m *SQL) conn() execer {
 	if m.tx != nil {
 		return m.tx
 	}
@@ -60,14 +60,14 @@ func (m *Mysql) conn() execer {
 }
 
 // DialectName 返回当前驱动方言名。
-func (m *Mysql) DialectName() string {
+func (m *SQL) DialectName() string {
 	if m.dialect == nil {
 		return "mysql"
 	}
 	return m.dialect.Name()
 }
 
-func (m *Mysql) prepareQuery() (string, error) {
+func (m *SQL) prepareQuery() (string, error) {
 	if m.builder == nil {
 		return "", errors.New("db: table is not selected")
 	}
@@ -78,8 +78,8 @@ func (m *Mysql) prepareQuery() (string, error) {
 // 支持两种配置方式:
 //  1. argus = {"optpath": "conf/db.json"}  从 JSON 文件加载
 //  2. argus = {"hostname":..., "database":..., ...}  直接传配置
-func NewMysql(argus map[string]any) (*Mysql, error) {
-	ins := &Mysql{opts: &internal.MysqlOpts{}, dialect: dbkit.MySQLDialect{}, driverName: "mysql"}
+func NewMysql(argus map[string]any) (*SQL, error) {
+	ins := &SQL{opts: &internal.MysqlOpts{}, dialect: dbkit.MySQLDialect{}, driverName: "mysql"}
 
 	// 1. 提取 optpath
 	optpath := ""
@@ -112,7 +112,7 @@ func NewMysql(argus map[string]any) (*Mysql, error) {
 }
 
 // open 构建 DSN 并打开连接(惰性, 首次查询才真正建连)
-func (m *Mysql) open() (*Mysql, error) {
+func (m *SQL) open() (*SQL, error) {
 	dsn := m.buildDSN()
 	if m.driverName == "" {
 		m.driverName = "mysql"
@@ -131,12 +131,12 @@ func (m *Mysql) open() (*Mysql, error) {
 }
 
 // 测试架构函数 - 1
-func NewSQL(driverName, dsn, schema string, dialect dbkit.Dialect) (*Mysql, error) {
+func NewSQL(driverName, dsn, schema string, dialect dbkit.Dialect) (*SQL, error) {
 	return NewSQLWithPool(driverName, dsn, schema, dialect, dbkit.PoolConfig{})
 }
 
 // NewSQLWithPool 创建通用 database/sql 驱动并应用连接池配置。
-func NewSQLWithPool(driverName, dsn, schema string, dialect dbkit.Dialect, pool dbkit.PoolConfig) (*Mysql, error) {
+func NewSQLWithPool(driverName, dsn, schema string, dialect dbkit.Dialect, pool dbkit.PoolConfig) (*SQL, error) {
 	if driverName == "" || dsn == "" || dialect == nil {
 		return nil, errors.New("db: driverName, dsn and dialect are required")
 	}
@@ -145,7 +145,7 @@ func NewSQLWithPool(driverName, dsn, schema string, dialect dbkit.Dialect, pool 
 		return nil, err
 	}
 	dbkit.ApplyPool(db, pool)
-	ins := &Mysql{
+	ins := &SQL{
 		opts:       &internal.MysqlOpts{DSN: dsn, Database: schema},
 		dialect:    dialect,
 		driverName: driverName,
@@ -158,7 +158,7 @@ func NewMysqlWithConf(opts *internal.MysqlOpts) (core.Db, error) {
 	if opts == nil {
 		return nil, fmt.Errorf("db: options is nil")
 	}
-	ins := &Mysql{opts: opts, dialect: dbkit.MySQLDialect{}, driverName: "mysql"}
+	ins := &SQL{opts: opts, dialect: dbkit.MySQLDialect{}, driverName: "mysql"}
 	return ins.open()
 }
 
@@ -167,7 +167,7 @@ func NewMysqlWithFile(optpath string) (core.Db, error) {
 	if optpath == "" {
 		return nil, fmt.Errorf("db: optpath cannot be empty")
 	}
-	ins := &Mysql{opts: &internal.MysqlOpts{}, dialect: dbkit.MySQLDialect{}, driverName: "mysql"}
+	ins := &SQL{opts: &internal.MysqlOpts{}, dialect: dbkit.MySQLDialect{}, driverName: "mysql"}
 	if err := ins.LoadOpt(optpath, ins.opts); err != nil {
 		return nil, fmt.Errorf("db: load option %q: %w", optpath, err)
 	}
@@ -175,15 +175,15 @@ func NewMysqlWithFile(optpath string) (core.Db, error) {
 }
 
 // SetContext 注册 context.Context
-func (m *Mysql) SetContext(ctx context.Context) core.Db {
+func (m *SQL) SetContext(ctx context.Context) core.Db {
 	m.Ctx = ctx
 	return m
 }
 
 // Clone 返回共享连接池的轻量副本
 // 每个副本拥有独立的构建器状态, 可安全并发使用; 事务副本会共享同一个 tx
-func (m *Mysql) Clone() core.Db {
-	return &Mysql{
+func (m *SQL) Clone() core.Db {
+	return &SQL{
 		DriverParent: internal.DriverParent{Db: m.Db, Ctx: m.Ctx},
 		opts:         m.opts,
 		dialect:      m.dialect,
@@ -194,7 +194,7 @@ func (m *Mysql) Clone() core.Db {
 
 // Table 设置库表名称
 // 此方法的参数是一个完整的表名, 与数据库真实表名一致
-func (m *Mysql) Table(name string) core.Db {
+func (m *SQL) Table(name string) core.Db {
 	if name == "" {
 		panic("parameter name cannot be empty")
 	}
@@ -204,7 +204,7 @@ func (m *Mysql) Table(name string) core.Db {
 
 // Name 设置库表名称
 // 加上配置文件 prefix 的表名
-func (m *Mysql) Name(name string) core.Db {
+func (m *SQL) Name(name string) core.Db {
 	if name == "" || m.opts.Prefix == "" {
 		panic("parameter name cannot be empty or not set table prefix")
 	}
@@ -213,7 +213,7 @@ func (m *Mysql) Name(name string) core.Db {
 }
 
 // loadTableInfo 读取表元数据并实例化构建器(带进程级缓存)
-func (m *Mysql) loadTableInfo(name string) {
+func (m *SQL) loadTableInfo(name string) {
 	info, err := loadCachedTableInfo(m.DB(), m.opts.Database, name, m.dialect)
 	if err != nil {
 		panic(fmt.Errorf("db: load table %q meta: %w", name, err))
@@ -226,37 +226,37 @@ func (m *Mysql) loadTableInfo(name string) {
 }
 
 // Field 查询字段
-func (m *Mysql) Field(field string) core.Db {
+func (m *SQL) Field(field string) core.Db {
 	m.builder.Field(field)
 	return m
 }
 
 // Where 相等条件
-func (m *Mysql) Where(where map[string]any) core.Db {
+func (m *SQL) Where(where map[string]any) core.Db {
 	m.builder.Where(where)
 	return m
 }
 
 // Condition 扩展条件
-func (m *Mysql) Condition(conditions []core.DbCondition) core.Db {
+func (m *SQL) Condition(conditions []core.DbCondition) core.Db {
 	m.builder.ConditionWhere(conditions)
 	return m
 }
 
 // Data 更新数据
-func (m *Mysql) Data(data map[string]any) core.Db {
+func (m *SQL) Data(data map[string]any) core.Db {
 	m.builder.Data(data)
 	return m
 }
 
 // Order 查询排序
-func (m *Mysql) Order(order map[string]string, optimize bool) core.Db {
+func (m *SQL) Order(order map[string]string, optimize bool) core.Db {
 	m.builder.Order(order, optimize)
 	return m
 }
 
 // Find 单条结果查询
-func (m *Mysql) Find() (*sql.Row, error) {
+func (m *SQL) Find() (*sql.Row, error) {
 	m.builder.Find()
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
@@ -273,7 +273,7 @@ func (m *Mysql) Find() (*sql.Row, error) {
 }
 
 // Select 多条结果查询
-func (m *Mysql) Select() (*sql.Rows, error) {
+func (m *SQL) Select() (*sql.Rows, error) {
 	m.builder.Select()
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
@@ -289,7 +289,7 @@ func (m *Mysql) Select() (*sql.Rows, error) {
 }
 
 // Insert 新增
-func (m *Mysql) Insert(data map[string]any) (sql.Result, error) {
+func (m *SQL) Insert(data map[string]any) (sql.Result, error) {
 	m.builder.Insert(data)
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
@@ -328,7 +328,7 @@ type insertResult struct {
 func (r insertResult) LastInsertId() (int64, error) { return r.id, nil }
 func (r insertResult) RowsAffected() (int64, error) { return r.rows, nil }
 
-func (m *Mysql) insertReturningQuery(query, column string) (string, bool) {
+func (m *SQL) insertReturningQuery(query, column string) (string, bool) {
 	switch m.dialect.Name() {
 	case "postgres", "sqlite":
 		return query + " RETURNING " + m.dialect.Quote(column), true
@@ -343,7 +343,7 @@ func (m *Mysql) insertReturningQuery(query, column string) (string, bool) {
 	}
 }
 
-func (m *Mysql) returningColumn() string {
+func (m *SQL) returningColumn() string {
 	if !m.dialect.Capabilities().Returning || m.TableInfo.Pid == "" {
 		return ""
 	}
@@ -359,7 +359,7 @@ func (m *Mysql) returningColumn() string {
 }
 
 // Inserts 批量新增；按数据库参数上限自动分块。
-func (m *Mysql) Inserts(data []map[string]any) ([]int64, error) {
+func (m *SQL) Inserts(data []map[string]any) ([]int64, error) {
 	if len(data) == 0 {
 		return nil, fmt.Errorf("db: no data to insert")
 	}
@@ -383,7 +383,7 @@ func (m *Mysql) Inserts(data []map[string]any) ([]int64, error) {
 	return ids, nil
 }
 
-func (m *Mysql) maxBatchRows(columns int) int {
+func (m *SQL) maxBatchRows(columns int) int {
 	if columns <= 0 {
 		return 1
 	}
@@ -401,7 +401,7 @@ func (m *Mysql) maxBatchRows(columns int) int {
 	return rows
 }
 
-func (m *Mysql) insertBatchRows(data []map[string]any) (ids []int64, err error) {
+func (m *SQL) insertBatchRows(data []map[string]any) (ids []int64, err error) {
 	m.builder.Inserts(data)
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
@@ -459,7 +459,7 @@ func (m *Mysql) insertBatchRows(data []map[string]any) (ids []int64, err error) 
 }
 
 // Update SQL更新操作
-func (m *Mysql) Update(data map[string]any) (sql.Result, error) {
+func (m *SQL) Update(data map[string]any) (sql.Result, error) {
 	m.builder.Update(data)
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
@@ -475,7 +475,7 @@ func (m *Mysql) Update(data map[string]any) (sql.Result, error) {
 }
 
 // Delete SQL删除操作
-func (m *Mysql) Delete(id []int) (sql.Result, error) {
+func (m *SQL) Delete(id []int) (sql.Result, error) {
 	m.builder.Delete(id)
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
@@ -492,7 +492,7 @@ func (m *Mysql) Delete(id []int) (sql.Result, error) {
 
 // Save 自动识别保存数据
 // 主键存在且非零值时更新, 否则新增(零值主键会被移除, 交给数据库自增)
-func (m *Mysql) Save(data map[string]any) (sql.Result, error) {
+func (m *SQL) Save(data map[string]any) (sql.Result, error) {
 	isUpdate := false
 	for key, val := range data {
 		if m.TableInfo.IsPid(key) && !isZeroValue(val) {
@@ -542,7 +542,7 @@ func isZeroValue(value any) bool {
 }
 
 // Inc 自增更新
-func (m *Mysql) Inc(column string, sep int) (sql.Result, error) {
+func (m *SQL) Inc(column string, sep int) (sql.Result, error) {
 	m.builder.Inc(column, sep)
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
@@ -558,7 +558,7 @@ func (m *Mysql) Inc(column string, sep int) (sql.Result, error) {
 }
 
 // Dec 自减更新
-func (m *Mysql) Dec(column string, sep int) (sql.Result, error) {
+func (m *SQL) Dec(column string, sep int) (sql.Result, error) {
 	m.builder.Dec(column, sep)
 	if len(m.builder.GetErr()) != 0 {
 		return nil, fmt.Errorf("%v", m.builder.GetErr())
@@ -576,7 +576,7 @@ func (m *Mysql) Dec(column string, sep int) (sql.Result, error) {
 // Transaction 在事务中执行 fn
 // fn 返回 error 回滚, 返回 nil 提交; 不支持嵌套事务
 // 事务内请重新调用 Table() 获取构建器
-func (m *Mysql) Transaction(fn func(tx core.Db) error) error {
+func (m *SQL) Transaction(fn func(tx core.Db) error) error {
 	if m.tx != nil {
 		return errors.New("db: nested transaction is not supported")
 	}
@@ -598,7 +598,7 @@ func (m *Mysql) Transaction(fn func(tx core.Db) error) error {
 		}
 	}()
 
-	child := &Mysql{opts: m.opts, TableInfo: m.TableInfo, dialect: m.dialect, driverName: m.driverName, tx: tx}
+	child := &SQL{opts: m.opts, TableInfo: m.TableInfo, dialect: m.dialect, driverName: m.driverName, tx: tx}
 	child.Db = m.Db
 	child.Ctx = m.Ctx
 	if m.TableInfo.Name != "" {
@@ -615,19 +615,19 @@ func (m *Mysql) Transaction(fn func(tx core.Db) error) error {
 }
 
 // Limit 限制返回条数
-func (m *Mysql) Limit(limit int) core.Db {
+func (m *SQL) Limit(limit int) core.Db {
 	m.builder.Limit(limit)
 	return m
 }
 
 // Offset 跳过前 N 条
-func (m *Mysql) Offset(offset int) core.Db {
+func (m *SQL) Offset(offset int) core.Db {
 	m.builder.Offset(offset)
 	return m
 }
 
 // Count 返回满足条件的记录总数
-func (m *Mysql) Count() (int64, error) {
+func (m *SQL) Count() (int64, error) {
 	m.builder.Count()
 	if len(m.builder.GetErr()) != 0 {
 		return 0, fmt.Errorf("%v", m.builder.GetErr())
@@ -651,7 +651,7 @@ func (m *Mysql) Count() (int64, error) {
 }
 
 // Reset 清空当前构建器的条件/数据/排序/错误
-func (m *Mysql) Reset() core.Db {
+func (m *SQL) Reset() core.Db {
 	if m.builder != nil && m.TableInfo.Name != "" {
 		m.builder = builder.NewBuilder(m.TableInfo, m.dialect)
 	}
@@ -659,7 +659,7 @@ func (m *Mysql) Reset() core.Db {
 }
 
 // Close 关闭连接; 事务对象则回滚未提交事务
-func (m *Mysql) Close() error {
+func (m *SQL) Close() error {
 	if m.tx != nil {
 		return m.tx.Rollback()
 	}
@@ -667,13 +667,13 @@ func (m *Mysql) Close() error {
 }
 
 // InTransaction 报告当前是否处于事务中
-func (m *Mysql) InTransaction() bool {
+func (m *SQL) InTransaction() bool {
 	return m.tx != nil
 }
 
 // QueryTester 查询测试器
 // "root:xuzhichao@tcp(127.0.0.1:3306)/godevelop?charset=utf8mb4&parseTime=true&loc=Local&...",
-func (m *Mysql) buildDSN() string {
+func (m *SQL) buildDSN() string {
 	if m.opts.DSN != "" {
 		// 解析 DSN 到配置
 		m.dsnToConfig(m.opts.DSN)
@@ -714,7 +714,7 @@ func (m *Mysql) buildDSN() string {
 }
 
 // dsnToConfig 解析 DSN 到配置项
-func (m *Mysql) dsnToConfig(dsn string) {
+func (m *SQL) dsnToConfig(dsn string) {
 	user, passwd, host, port, dbname, params, err := internal.ParseMysqlDSN(dsn)
 	if err != nil {
 		return

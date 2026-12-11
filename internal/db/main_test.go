@@ -44,7 +44,7 @@ func TestMain(m *testing.M) {
 	if err == nil {
 		err = ins.ConnTester()
 		if err == nil {
-			if mysql, ok := ins.(*Mysql); ok {
+			if mysql, ok := ins.(*SQL); ok {
 				err = ensureTaskTable(mysql)
 			} else {
 				err = errors.New("unexpected db implementation")
@@ -61,7 +61,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func ensureTaskTable(ins *Mysql) error {
+func ensureTaskTable(ins *SQL) error {
 	const schema = `
 CREATE TABLE IF NOT EXISTS task (
 	id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

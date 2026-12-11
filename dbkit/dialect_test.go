@@ -92,7 +92,4 @@ func TestCapabilities(t *testing.T) {
 	if (MySQLDialect{}).Capabilities().Returning {
 		t.Fatal("mysql should not report returning")
 	}
-	if (SQLiteDialect{}).Capabilities().DeleteLimit {
-		t.Fatal("sqlite delete limit must be opt-in")
-	}
 }

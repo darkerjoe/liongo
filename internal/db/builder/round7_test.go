@@ -20,7 +20,7 @@ import (
 )
 
 func TestWhereIdempotent(t *testing.T) {
-	b := NewMysqlBuilder(mockTableInfo)
+	b := NewBuilder(mockTableInfo)
 	b.Where(map[string]any{"id": 1})
 	b.Where(map[string]any{"id": 2})
 	b.Select()
@@ -32,7 +32,7 @@ func TestWhereIdempotent(t *testing.T) {
 }
 
 func TestLimitOffsetSQL(t *testing.T) {
-	b := NewMysqlBuilder(mockTableInfo)
+	b := NewBuilder(mockTableInfo)
 	b.Where(map[string]any{"status": "todo"}).Limit(10).Offset(20).Select()
 
 	sql := strings.Join(b.GetPreStmt(), " ")
@@ -46,7 +46,7 @@ func TestLimitOffsetSQL(t *testing.T) {
 }
 
 func TestCountSQL(t *testing.T) {
-	b := NewMysqlBuilder(mockTableInfo)
+	b := NewBuilder(mockTableInfo)
 	b.Where(map[string]any{"status": "todo"}).Count()
 
 	sql := strings.Join(b.GetPreStmt(), " ")
@@ -59,7 +59,7 @@ func TestCountSQL(t *testing.T) {
 }
 
 func TestInsertStatemNoTrailingComma(t *testing.T) {
-	b := NewMysqlBuilder(mockTableInfo)
+	b := NewBuilder(mockTableInfo)
 	b.Insert(map[string]any{"uid": "x", "title": "t"})
 
 	statem := strings.Join(b.GetStrStmt(), " ")
@@ -68,4 +68,4 @@ func TestInsertStatemNoTrailingComma(t *testing.T) {
 	}
 }
 
-var _ core.DbBuilder = (*MysqlBuilder)(nil)
+var _ core.DbBuilder = (*Builder)(nil)
