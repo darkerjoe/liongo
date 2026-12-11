@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.1.6 (2026-12-11)
+
+### Added
+
+- HTTP + SQLite + Authz + Route Guard 综合示例 `dev/examples/http-authz`；
+- 示例验证 `GET /task/1 -> 200`。
+
 ## v3.1.5 (2026-12-11)
 
 ### Added
