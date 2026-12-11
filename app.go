@@ -14,6 +14,7 @@ package liongo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/darkerjoe/liongo/internal/entry/api"
 	"log/slog"
@@ -84,6 +85,10 @@ type Options struct {
 
 // normalize 补齐默认值并校验
 func (o *Options) normalize() error {
+	if len(o.Bindings) > 0 {
+		o.APIUseRoute = true
+		o.CLIUseRoute = true
+	}
 	if o.Addr == "" {
 		o.Addr = ":8080"
 	}
@@ -144,7 +149,14 @@ func (a *App) RouteHandler() http.Handler {
 		request.Attributes["api.response"] = w
 		reply, err := a.DispatchRoute(r.Context(), request)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			status := http.StatusInternalServerError
+			switch {
+			case errors.Is(err, core.ErrRouteNotFound):
+				status = http.StatusNotFound
+			case errors.Is(err, core.ErrMethodNotAllowed):
+				status = http.StatusMethodNotAllowed
+			}
+			http.Error(w, err.Error(), status)
 			return
 		}
 		if handled, _ := reply.Attr("api.handled"); handled == true {

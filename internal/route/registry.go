@@ -76,5 +76,20 @@ func (r *Registry) Match(ctx context.Context, request core.RouteRequest) (core.R
 			return match, true, nil
 		}
 	}
-	return core.RouteMatch{}, false, nil
+	for _, route := range routes {
+		matcher, ok := route.(interface {
+			MatchIgnoringOperation(context.Context, core.RouteRequest) (bool, error)
+		})
+		if !ok {
+			continue
+		}
+		matched, err := matcher.MatchIgnoringOperation(ctx, request)
+		if err != nil {
+			return core.RouteMatch{}, false, err
+		}
+		if matched {
+			return core.RouteMatch{}, false, core.ErrMethodNotAllowed
+		}
+	}
+	return core.RouteMatch{}, false, core.ErrRouteNotFound
 }

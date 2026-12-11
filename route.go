@@ -30,7 +30,10 @@ func (a *App) DispatchRoute(ctx context.Context, request core.RouteRequest) (cor
 		return core.Reply{}, err
 	}
 	if !ok {
-		return core.Reply{}, errors.New("liongo: route not found")
+		if err != nil {
+			return core.Reply{}, err
+		}
+		return core.Reply{}, core.ErrRouteNotFound
 	}
 	for _, guard := range match.Route.Guards() {
 		if err := guard.Check(ctx, request, match); err != nil {

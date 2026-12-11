@@ -27,8 +27,8 @@ func TestRegistryMatch(t *testing.T) {
 	}
 	if _, ok, err := registry.Match(context.Background(), core.RouteRequest{
 		Protocol: "grpc", Operation: "GET", Target: "/task/1",
-	}); err != nil || ok {
-		t.Fatalf("unexpected match: ok=%v err=%v", ok, err)
+	}); err == nil || ok {
+		t.Fatalf("expected not found: ok=%v err=%v", ok, err)
 	}
 }
 

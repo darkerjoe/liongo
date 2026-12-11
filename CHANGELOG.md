@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.1.3 (2026-12-11)
+
+### Fixed
+
+- Route 未命中返回 404；
+- target 命中但 method 不匹配返回 405；
+- `Options.Bindings` 自动启用 API/CLI Route，并默认开启 MQ use_route。
+
 ## v3.1.2 (2026-12-11)
 
 ### Added

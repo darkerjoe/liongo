@@ -115,7 +115,14 @@ func (e *Entry) handler(app core.Dispatcher) http.Handler {
 			request.Attributes["api.request_name"] = e.opts.RequestName
 			reply, err := routeApp.DispatchRoute(r.Context(), request)
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				status := http.StatusInternalServerError
+				switch {
+				case errors.Is(err, core.ErrRouteNotFound):
+					status = http.StatusNotFound
+				case errors.Is(err, core.ErrMethodNotAllowed):
+					status = http.StatusMethodNotAllowed
+				}
+				http.Error(w, err.Error(), status)
 				return
 			}
 			if handled, _ := reply.Attr("api.handled"); handled == true {

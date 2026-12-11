@@ -87,6 +87,11 @@ func (a *App) entryConfig(entryName, requestName string) map[string]any {
 		}
 	default:
 		if configured, ok := a.opts.Entries[entryName]; ok {
+			if entryName == "mq" && len(a.opts.Bindings) > 0 {
+				if _, exists := configured["use_route"]; !exists {
+					configured["use_route"] = true
+				}
+			}
 			return configured
 		}
 		return nil

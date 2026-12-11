@@ -2,10 +2,18 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
 	"strings"
+)
+
+var (
+	// ErrRouteNotFound means no Route matched the request.
+	ErrRouteNotFound = errors.New("route not found")
+	// ErrMethodNotAllowed means the target matched but the operation did not.
+	ErrMethodNotAllowed = errors.New("route method not allowed")
 )
 
 // RouteRequest is the transport-neutral input to a Route.
@@ -127,13 +135,23 @@ func metadataKey(values map[string]string) string {
 	return strings.Join(parts, ";")
 }
 
-func (r *RouteSpec) Match(_ context.Context, request RouteRequest) (RouteMatch, bool, error) {
+func (r *RouteSpec) Match(ctx context.Context, request RouteRequest) (RouteMatch, bool, error) {
+	return r.match(ctx, request, true)
+}
+
+// MatchIgnoringOperation reports whether everything except Operation matches.
+func (r *RouteSpec) MatchIgnoringOperation(ctx context.Context, request RouteRequest) (bool, error) {
+	_, ok, err := r.match(ctx, request, false)
+	return ok, err
+}
+
+func (r *RouteSpec) match(_ context.Context, request RouteRequest, checkOperation bool) (RouteMatch, bool, error) {
 	if r == nil || r.RouteName == "" || r.ActionName == "" {
 		return RouteMatch{}, false, fmt.Errorf("route: name/action is required")
 	}
 	if !matchValue(r.Authority, request.Authority) ||
 		!matchValue(r.Protocols, request.Protocol) ||
-		!matchValue(r.Operations, request.Operation) ||
+		(checkOperation && !matchValue(r.Operations, request.Operation)) ||
 		!matchFormat(r.Formats, r.DenyFormats, request.Format) {
 		return RouteMatch{}, false, nil
 	}
