@@ -17,6 +17,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/darkerjoe/liongo/core"
 	coremcp "github.com/darkerjoe/liongo/mcp"
@@ -158,5 +159,32 @@ func TestServerPublish(t *testing.T) {
 		}
 	default:
 		t.Fatal("notification not delivered")
+	}
+}
+
+type slowApp struct{}
+
+func (slowApp) Dispatch(context.Context, core.Invocation) (core.Reply, error) {
+	return core.Reply{}, nil
+}
+func (slowApp) DispatchRoute(ctx context.Context, _ core.RouteRequest) (core.Reply, error) {
+	<-ctx.Done()
+	return core.Reply{}, ctx.Err()
+}
+
+func TestServerToolTimeout(t *testing.T) {
+	provider := fakeProvider{tools: []coremcp.Tool{{
+		Name: "slow", Action: "slow", InputSchema: []byte(`{"type":"object"}`),
+	}}}
+	server := NewServer(slowApp{}, provider, "test", "1.0.0")
+	server.SetToolTimeout(10 * time.Millisecond)
+	raw := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"slow","arguments":{}}}`)
+	response := server.Handle(context.Background(), raw)
+	if response == nil || response.Error != nil {
+		t.Fatalf("response=%+v", response)
+	}
+	result, ok := response.Result.(map[string]any)
+	if !ok || result["isError"] != true {
+		t.Fatalf("result=%+v", response.Result)
 	}
 }

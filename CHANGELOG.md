@@ -1,5 +1,13 @@
 # Changelog
 
+## v7.2.2 (2026-12-12)
+
+### Added
+
+- MCP HTTP Client ↔ Server 端到端测试；
+- tools/call 超时测试；
+- 覆盖率产物加入 `.gitignore`。
+
 ## v7.2.1 (2026-12-12)
 
 ### Fixed

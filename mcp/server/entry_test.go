@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	mcpclient "github.com/darkerjoe/liongo/mcp/client"
 )
 
 func TestHTTPHandler(t *testing.T) {
@@ -169,5 +171,29 @@ func TestHTTPSessionExpires(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("expired session status=%d", recorder.Code)
+	}
+}
+
+func TestMCPHTTPClientEndToEnd(t *testing.T) {
+	server, _ := testServer(t)
+	entry, err := New(map[string]any{"transport": "http"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(entry.(*Entry).httpHandler(server))
+	defer httpServer.Close()
+
+	client := mcpclient.New(mcpclient.NewHTTP(httpServer.URL + "/mcp"))
+	defer client.Close()
+	if _, err := client.Initialize(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	tools, err := client.ListTools(context.Background())
+	if err != nil || len(tools) != 1 || tools[0].Name != "task.read" {
+		t.Fatalf("tools=%+v err=%v", tools, err)
+	}
+	result, err := client.CallTool(context.Background(), "task.read", map[string]any{"id": "1"})
+	if err != nil || result.IsError || len(result.Content) != 1 {
+		t.Fatalf("result=%+v err=%v", result, err)
 	}
 }
