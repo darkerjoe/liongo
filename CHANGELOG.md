@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.1.4 (2026-12-11)
+
+### Added
+
+- Route 级 `AuthzGuard`：Principal/Tenant/Decision 注入；
+- MVC / DDD `ServeHTTP` 示例；
+- `Core.ContextGuard`。
+
 ## v3.1.3 (2026-12-11)
 
 ### Fixed

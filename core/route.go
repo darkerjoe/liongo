@@ -41,6 +41,11 @@ type Guard interface {
 	Check(ctx context.Context, request RouteRequest, match RouteMatch) error
 }
 
+// ContextGuard can enrich the context for downstream Actions.
+type ContextGuard interface {
+	CheckContext(ctx context.Context, request RouteRequest, match RouteMatch) (context.Context, error)
+}
+
 // Route matches a transport-neutral request and names the Action to execute.
 type Route interface {
 	Name() string

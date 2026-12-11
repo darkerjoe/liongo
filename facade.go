@@ -21,6 +21,7 @@ import (
 	"github.com/darkerjoe/liongo/core"
 	authzadmin "github.com/darkerjoe/liongo/internal/authz/admin"
 	authzfield "github.com/darkerjoe/liongo/internal/authz/field"
+	authzguard "github.com/darkerjoe/liongo/internal/authz/guard"
 	authzmiddleware "github.com/darkerjoe/liongo/internal/authz/middleware"
 	_ "github.com/darkerjoe/liongo/internal/authz/mysql"
 	authzretention "github.com/darkerjoe/liongo/internal/authz/retention"
@@ -92,6 +93,14 @@ func NewAuthzAdminHandler(store AuthzAdminStore) http.Handler {
 
 // AuthzAdminGuardOptions 配置管理 API 鉴权。
 type AuthzAdminGuardOptions = authzadmin.GuardOptions
+
+// AuthzGuardOptions 配置 Route 级鉴权。
+type AuthzGuardOptions = authzguard.Options
+
+// NewAuthzGuard 创建 Route 级鉴权 Guard。
+func NewAuthzGuard(opts AuthzGuardOptions) *authzguard.Guard {
+	return authzguard.New(opts)
+}
 
 // AuthzAdminMiddleware 保护管理 API；默认 action=authz:admin。
 func AuthzAdminMiddleware(opts AuthzAdminGuardOptions, next http.Handler) http.Handler {

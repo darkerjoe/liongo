@@ -36,6 +36,14 @@ func (a *App) DispatchRoute(ctx context.Context, request core.RouteRequest) (cor
 		return core.Reply{}, core.ErrRouteNotFound
 	}
 	for _, guard := range match.Route.Guards() {
+		if contextual, ok := guard.(core.ContextGuard); ok {
+			next, err := contextual.CheckContext(ctx, request, match)
+			if err != nil {
+				return core.Reply{}, err
+			}
+			ctx = next
+			continue
+		}
 		if err := guard.Check(ctx, request, match); err != nil {
 			return core.Reply{}, err
 		}
