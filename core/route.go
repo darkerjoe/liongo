@@ -69,6 +69,11 @@ type BindingKeyer interface {
 	BindingKey() string
 }
 
+// ProtocolRoute exposes the protocols a Route can serve.
+type ProtocolRoute interface {
+	ProtocolNames() []string
+}
+
 // RouteRegistry stores and matches Routes.
 type RouteRegistry interface {
 	Register(route Route) error
@@ -103,6 +108,14 @@ func (r *RouteSpec) Name() string    { return r.RouteName }
 func (r *RouteSpec) Action() string  { return r.ActionName }
 func (r *RouteSpec) Guards() []Guard { return r.RouteGuards }
 func (r *RouteSpec) Priority() int   { return r.RoutePriority }
+
+// ProtocolNames implements ProtocolRoute.
+func (r *RouteSpec) ProtocolNames() []string {
+	if r == nil || len(r.Protocols) == 0 {
+		return nil
+	}
+	return r.Protocols
+}
 
 // BindingKey returns a canonical key for exact binding conflict checks.
 func (r *RouteSpec) BindingKey() string {

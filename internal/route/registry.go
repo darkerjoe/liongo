@@ -13,13 +13,14 @@ import (
 
 // Registry is an in-memory RouteRegistry.
 type Registry struct {
-	mu     sync.RWMutex
-	routes []core.Route
-	names  map[string]bool
+	mu         sync.RWMutex
+	routes     []core.Route
+	byProtocol map[string][]core.Route
+	names      map[string]bool
 }
 
 func New() *Registry {
-	return &Registry{names: make(map[string]bool)}
+	return &Registry{names: make(map[string]bool), byProtocol: make(map[string][]core.Route)}
 }
 
 func (r *Registry) Register(route core.Route) error {
@@ -53,7 +54,40 @@ func (r *Registry) Register(route core.Route) error {
 	sort.SliceStable(r.routes, func(i, j int) bool {
 		return priority(r.routes[i]) > priority(r.routes[j])
 	})
+	r.rebuildIndexLocked()
 	return nil
+}
+
+func (r *Registry) rebuildIndexLocked() {
+	r.byProtocol = make(map[string][]core.Route)
+	for _, route := range r.routes {
+		provider, ok := route.(core.ProtocolRoute)
+		if !ok {
+			continue
+		}
+		names := provider.ProtocolNames()
+		if len(names) == 0 {
+			r.byProtocol[""] = append(r.byProtocol[""], route)
+			continue
+		}
+		for _, protocol := range names {
+			r.byProtocol[protocol] = append(r.byProtocol[protocol], route)
+		}
+	}
+}
+
+func (r *Registry) routesFor(protocol string) []core.Route {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if protocol != "" {
+		routes := append([]core.Route(nil), r.byProtocol[protocol]...)
+		routes = append(routes, r.byProtocol[""]...)
+		if len(routes) > 0 {
+			return routes
+		}
+		return nil
+	}
+	return append([]core.Route(nil), r.routes...)
 }
 
 func priority(route core.Route) int {
@@ -64,9 +98,10 @@ func priority(route core.Route) int {
 }
 
 func (r *Registry) Match(ctx context.Context, request core.RouteRequest) (core.RouteMatch, bool, error) {
-	r.mu.RLock()
-	routes := append([]core.Route(nil), r.routes...)
-	r.mu.RUnlock()
+	routes := r.routesFor(request.Protocol)
+	if len(routes) == 0 {
+		return core.RouteMatch{}, false, core.ErrRouteNotFound
+	}
 	for _, route := range routes {
 		match, ok, err := route.Match(ctx, request)
 		if err != nil {

@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.1.7 (2026-12-11)
+
+### Added
+
+- Route 协议索引；
+- `BenchmarkRouteMatch100` 路由基准。
+
 ## v3.1.6 (2026-12-11)
 
 ### Added
