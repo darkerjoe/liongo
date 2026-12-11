@@ -1,5 +1,12 @@
 # Changelog
 
+## v4.0.1 (2026-12-12)
+
+### Changed
+
+- `LogHook` 合并进 `core/logger.go`；
+- 删除 `core/log_hook.go`。
+
 ## v4.0.0 (2026-12-12)
 
 ### Breaking

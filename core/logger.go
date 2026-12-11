@@ -47,6 +47,15 @@ type Logger interface {
 	AddHook(hook LogHook)
 }
 
+// LogHook 日志钩子契约
+type LogHook interface {
+	// Name 返回钩子名称
+	Name() string
+	// OnRecord 处理一条日志
+	// level 为大写等级名(TRACE/DEBUG/INFO/NOTICE/WARN/ERROR/FATAL/EMERGENCY)
+	OnRecord(level string, msg string, attrs map[string]any)
+}
+
 // ----- 注册日志组件
 // LoggerFactory 工厂函数类型：接收配置，返回组件实例
 type LoggerFactory func(ctx context.Context, config map[string]any) (Logger, error)
