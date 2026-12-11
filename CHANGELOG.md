@@ -1,5 +1,16 @@
 # Changelog
 
+## v6.2.0 (2026-12-12)
+
+### Added
+
+- 独立 `mcpclient` 包；
+- HTTP transport；
+- stdio transport；
+- `initialize` / `tools/list` / `tools/call`；
+- tools 自动翻页；
+- stdio 集成测试。
+
 ## v6.1.2 (2026-12-12)
 
 ### Added

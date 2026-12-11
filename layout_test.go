@@ -21,7 +21,7 @@ func TestRootLayout(t *testing.T) {
 	allowed := map[string]bool{
 		".git": true, ".github": true, ".githooks": true,
 		"cmd": true, "core": true, "dbkit": true, "ddd": true,
-		"dev": true, "internal": true, "mvc": true, "ops": true,
+		"dev": true, "internal": true, "mcpclient": true, "mvc": true, "ops": true,
 		"orm": true, "translation": true,
 	}
 	entries, err := os.ReadDir(".")
