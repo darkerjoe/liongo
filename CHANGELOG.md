@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.3.0 (2026-12-11)
+
+### Changed
+
+- 删除门面 `liongo.Request/Response/Handler/RouteArgs/Router` 兼容别名；
+- HTTP 类型只存在于 `internal/entry/api`；
+- 新业务统一使用 `core.Invocation/Reply/Route`。
+
 ## v2.2.0 (2026-12-11)
 
 ### Added

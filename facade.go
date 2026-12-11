@@ -171,19 +171,6 @@ type (
 	DispatchHandler = core.DispatchHandler
 	Invocation      = core.Invocation
 	Reply           = core.Reply
-
-	// HTTP 兼容别名：实现位于 internal/entry/api，不新增公共 apientry 包。
-	Request         = api.Request
-	Response        = api.Response
-	Handler         = api.Handler
-	Middleware      = api.Middleware
-	AspectHandler   = api.AspectHandler
-	RouteArgs       = api.RouteArgs
-	RouteOptions    = api.RouteOptions
-	Router          = api.Router
-	RequestFactory  = api.RequestFactory
-	ResponseFactory = api.ResponseFactory
-	RouterFactory   = api.RouterFactory
 )
 
 // RegisterEntry 注册入口驱动。
