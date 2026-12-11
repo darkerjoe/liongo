@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.1.1 (2026-12-11)
+
+### Added
+
+- 真实 gRPC server/bufconn 端到端测试；
+- 真实 MQ Consumer 回调 Route 的端到端测试。
+
 ## v3.1.0 (2026-12-11)
 
 ### Added
