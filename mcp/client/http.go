@@ -9,7 +9,7 @@
 // +----------------------------------------------------------------------
 // | Description: MCP Client HTTP transport
 // +----------------------------------------------------------------------
-package mcpclient
+package client
 
 import (
 	"bytes"

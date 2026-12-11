@@ -9,7 +9,7 @@
 // +----------------------------------------------------------------------
 // | Description: MCP Client：initialize / tools/list / tools/call
 // +----------------------------------------------------------------------
-package mcpclient
+package client
 
 import (
 	"context"

@@ -22,8 +22,8 @@ import (
 	cfgpkg "github.com/darkerjoe/liongo/internal/config"
 	"github.com/darkerjoe/liongo/internal/dispatch"
 	entrycli "github.com/darkerjoe/liongo/internal/entry/cli"
-	mcpregistry "github.com/darkerjoe/liongo/internal/mcp"
 	"github.com/darkerjoe/liongo/internal/route"
+	mcpregistry "github.com/darkerjoe/liongo/mcp/server/registry"
 )
 
 // Runtime 配置 + 组件容器；P0 只懒加载 logger/lang。

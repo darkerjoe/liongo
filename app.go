@@ -16,7 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/darkerjoe/liongo/internal/entry/api"
-	mcpregistry "github.com/darkerjoe/liongo/internal/mcp"
+	mcpregistry "github.com/darkerjoe/liongo/mcp/server/registry"
 	"log/slog"
 	"net/http"
 	"runtime/debug"

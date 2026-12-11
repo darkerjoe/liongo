@@ -9,7 +9,7 @@
 // +----------------------------------------------------------------------
 // | Description: MCP Server 方法与 Tool 调用
 // +----------------------------------------------------------------------
-package mcp
+package server
 
 import (
 	"bytes"
@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
-	coremcp "github.com/darkerjoe/liongo/core/mcp"
+	coremcp "github.com/darkerjoe/liongo/mcp"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 

@@ -9,7 +9,7 @@
 // +----------------------------------------------------------------------
 // | Description: MCP Client stdio transport
 // +----------------------------------------------------------------------
-package mcpclient
+package client
 
 import (
 	"bufio"

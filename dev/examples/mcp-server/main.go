@@ -20,7 +20,7 @@ import (
 
 	liongo "github.com/darkerjoe/liongo"
 	"github.com/darkerjoe/liongo/core"
-	coremcp "github.com/darkerjoe/liongo/core/mcp"
+	coremcp "github.com/darkerjoe/liongo/mcp"
 )
 
 func main() {

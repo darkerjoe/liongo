@@ -1,11 +1,11 @@
-# mcpclient
+# mcp/client
 
 Liongo MCP Client 最小实现。
 
 ## HTTP
 
 ```go
-client := mcpclient.New(mcpclient.NewHTTP("http://127.0.0.1:8090/mcp"))
+client := client.New(client.NewHTTP("http://127.0.0.1:8090/mcp"))
 defer client.Close()
 
 info, err := client.Initialize(ctx)
@@ -16,8 +16,8 @@ result, err := client.CallTool(ctx, "task.read", map[string]any{"id": "1"})
 ## stdio
 
 ```go
-transport, err := mcpclient.NewStdio("go", "run", "./dev/examples/mcp-server")
-client := mcpclient.New(transport)
+transport, err := client.NewStdio("go", "run", "./dev/examples/mcp-server")
+client := client.New(transport)
 defer client.Close()
 ```
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## v7.0.0 (2026-12-12)
+
+### Breaking
+
+- `core/mcp` 迁移到 `mcp`；
+- `mcpclient` 迁移到 `mcp/client`；
+- `internal/entry/mcp` 迁移到 `mcp/server`；
+- `internal/mcp` 迁移到 `mcp/server/registry`。
+
 ## v6.2.0 (2026-12-12)
 
 ### Added

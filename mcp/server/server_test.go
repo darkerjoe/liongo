@@ -9,7 +9,7 @@
 // +----------------------------------------------------------------------
 // | Description: MCP JSON-RPC Server 测试
 // +----------------------------------------------------------------------
-package mcp
+package server
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
-	coremcp "github.com/darkerjoe/liongo/core/mcp"
+	coremcp "github.com/darkerjoe/liongo/mcp"
 )
 
 type fakeProvider struct{ tools []coremcp.Tool }

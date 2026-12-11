@@ -18,7 +18,7 @@ import (
 	"testing"
 
 	"github.com/darkerjoe/liongo/core"
-	coremcp "github.com/darkerjoe/liongo/core/mcp"
+	coremcp "github.com/darkerjoe/liongo/mcp"
 )
 
 func TestMCPRegisterTool(t *testing.T) {

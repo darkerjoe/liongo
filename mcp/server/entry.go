@@ -9,7 +9,7 @@
 // +----------------------------------------------------------------------
 // | Description: MCP Entry：stdio 与 Streamable HTTP
 // +----------------------------------------------------------------------
-package mcp
+package server
 
 import (
 	"context"

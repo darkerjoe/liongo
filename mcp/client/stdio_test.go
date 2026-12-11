@@ -9,7 +9,7 @@
 // +----------------------------------------------------------------------
 // | Description: MCP stdio Client 集成测试
 // +----------------------------------------------------------------------
-package mcpclient
+package client
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 )
 
 func TestStdioClient(t *testing.T) {
-	transport, err := NewStdio("go", "run", "../dev/examples/mcp-server")
+	transport, err := NewStdio("go", "run", "../../dev/examples/mcp-server")
 	if err != nil {
 		t.Fatal(err)
 	}

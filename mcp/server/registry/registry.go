@@ -9,7 +9,7 @@
 // +----------------------------------------------------------------------
 // | Description: MCP Tool/Resource/Prompt 注册表
 // +----------------------------------------------------------------------
-package mcp
+package registry
 
 import (
 	"encoding/json"
@@ -18,7 +18,7 @@ import (
 	"sort"
 	"sync"
 
-	coremcp "github.com/darkerjoe/liongo/core/mcp"
+	coremcp "github.com/darkerjoe/liongo/mcp"
 )
 
 type Registry struct {
