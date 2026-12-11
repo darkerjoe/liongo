@@ -51,6 +51,8 @@ type Options struct {
 	APIUseRoute bool
 	// CLIUseRoute 让 CLI Entry 走 Route -> Action 链路（默认 false，保持命令注册表）。
 	CLIUseRoute bool
+	// Bindings 启动时注册的 Entry -> Route 绑定。
+	Bindings []core.Binding
 	// Middlewares 命名中间件注册表；app.json 的 middleware 通过名字引用
 	Middlewares map[string]func(http.Handler) http.Handler
 	// Fallbacks 命名 fallback 注册表；app.json 的 fallback 通过名字引用

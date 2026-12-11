@@ -96,6 +96,9 @@ func Bootstrap(opts Options) (*Runtime, error) {
 	if app.dispatcher == nil {
 		app.dispatcher = dispatch.New()
 	}
+	if err := app.RegisterBindings(opts.Bindings); err != nil {
+		return nil, err
+	}
 	app.handler = app.build()
 	runtime.app = app
 	return runtime, nil

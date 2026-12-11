@@ -1,5 +1,14 @@
 # Changelog
 
+## v3.1.0 (2026-12-11)
+
+### Added
+
+- 统一 `core.Binding`：Protocol / Operation / Target -> Action；
+- `Options.Bindings`、`App.RegisterBinding(s)`；
+- CLI / gRPC / MQ Binding 类型别名；
+- API/CLI/gRPC/MQ 四入口 conformance 测试。
+
 ## v3.0.1 (2026-12-11)
 
 ### Fixed
