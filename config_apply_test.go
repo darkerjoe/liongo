@@ -116,10 +116,10 @@ func TestNewNamedMiddlewareAndFallback(t *testing.T) {
 				})
 			},
 		},
-		Fallbacks: map[string]api.Handler{
-			"fb": func(_ api.Request, res api.Response) {
-				_ = res.SetCode(http.StatusOK).SetData("fallback").Send()
-			},
+		Fallbacks: map[string]http.Handler{
+			"fb": http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte("fallback"))
+			}),
 		},
 	})
 	if err != nil {

@@ -60,7 +60,7 @@ type Options struct {
 	// Middlewares 命名中间件注册表；app.json 的 middleware 通过名字引用
 	Middlewares map[string]func(http.Handler) http.Handler
 	// Fallbacks 命名 fallback 注册表；app.json 的 fallback 通过名字引用
-	Fallbacks map[string]api.Handler
+	Fallbacks map[string]http.Handler
 	// StrictConfig 严格校验未知配置文件和 app/routes 未知字段
 	StrictConfig bool
 	// Addr 监听地址, 默认 ":8080"

@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.5.0 (2026-12-11)
+
+### Changed
+
+- `Options.Fallbacks` 改为 `map[string]http.Handler`；
+- 命名 fallback 不再依赖内部 HTTP Handler 类型。
+
 ## v2.4.0 (2026-12-11)
 
 ### Changed
