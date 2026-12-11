@@ -51,15 +51,7 @@ func (a *App) Dispatch(ctx context.Context, invocation core.Invocation) (core.Re
 		if !ok {
 			return core.Reply{}, errors.New("liongo: http.response has invalid type")
 		}
-		name := invocation.StringAttr("http.request_name")
-		if name == "" {
-			name = "api"
-		}
-		if name == a.opts.RequestName || a.opts.RequestName == "" && name == "api" {
-			a.handler.ServeHTTP(httpWriter, httpRequest)
-			return core.Reply{}, nil
-		}
-		a.handlerFor(name).ServeHTTP(httpWriter, httpRequest)
+		a.RouteHandler().ServeHTTP(httpWriter, httpRequest)
 		return core.Reply{}, nil
 	}
 	return a.dispatcher.Dispatch(ctx, invocation)

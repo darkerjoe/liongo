@@ -15,10 +15,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 
 	"github.com/darkerjoe/liongo/core"
 	_ "github.com/darkerjoe/liongo/internal/entry/api"
-	_ "github.com/darkerjoe/liongo/internal/entry/cli"
+	entrycli "github.com/darkerjoe/liongo/internal/entry/cli"
 	_ "github.com/darkerjoe/liongo/internal/entry/grpc"
 	_ "github.com/darkerjoe/liongo/internal/entry/mq"
 )
@@ -60,8 +61,8 @@ func (a *App) entryRunner(entryName, requestName string) *Runner {
 	config := a.entryConfig(entryName, requestName)
 	entry, err := core.NewEntry(entryName, config)
 	runner := &Runner{app: a, entry: entry, requestName: requestName, err: err}
-	if entryName == "api" && requestName != "" {
-		runner.httpHandler = a.handlerFor(requestName)
+	if entryName == "api" {
+		runner.httpHandler = a.RouteHandler()
 	}
 	return runner
 }
@@ -113,23 +114,10 @@ func (r *Runner) Run(ctx context.Context) error {
 }
 
 func (a *App) runCLIRequest() error {
-	req, err := NewRequest("cli", nil, nil)
+	projected, err := (entrycli.Requester{}).Project(context.Background(), os.Args[1:])
 	if err != nil {
 		return err
 	}
-	req.InitRawQuery()
-	router, err := NewRouterWithTable(a.opts.Table, req)
-	if err != nil {
-		return err
-	}
-	handler, _, ok := router.Dispatch()
-	if !ok || handler == nil {
-		return errors.New("liongo: cli route not found")
-	}
-	res, err := NewResponse(a.opts.ResponseName, req, nil)
-	if err != nil {
-		return err
-	}
-	handler(req, res)
-	return nil
+	_, err = a.DispatchRoute(context.Background(), projected)
+	return err
 }
