@@ -148,3 +148,26 @@ func TestOAuthChallengeAndMetadata(t *testing.T) {
 		t.Fatalf("authorized status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 }
+
+func TestHTTPSessionExpires(t *testing.T) {
+	server, _ := testServer(t)
+	entry, err := New(map[string]any{"transport": "http", "session_ttl": time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := entry.(*Entry).httpHandler(server)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`)))
+	sessionID := recorder.Header().Get("Mcp-Session-Id")
+	if sessionID == "" {
+		t.Fatal("missing session")
+	}
+	time.Sleep(5 * time.Millisecond)
+	request := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
+	request.Header.Set("Mcp-Session-Id", sessionID)
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("expired session status=%d", recorder.Code)
+	}
+}

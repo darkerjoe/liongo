@@ -1,5 +1,12 @@
 # Changelog
 
+## v7.2.1 (2026-12-12)
+
+### Fixed
+
+- MCP HTTP session 增加 TTL 与上限，避免永久增长；
+- `session_ttl` / `max_sessions` 配置。
+
 ## v7.2.0 (2026-12-12)
 
 ### Added

@@ -39,6 +39,8 @@ type Options struct {
 	AllowedOrigins []string
 	Auth           func(*http.Request) error
 	ToolTimeout    time.Duration
+	SessionTTL     time.Duration
+	MaxSessions    int
 	OAuth          *OAuthConfig
 }
 
@@ -46,11 +48,11 @@ type Options struct {
 type Entry struct {
 	opts     Options
 	mu       sync.Mutex
-	sessions map[string]struct{}
+	sessions map[string]time.Time
 }
 
 func New(config map[string]any) (core.Entry, error) {
-	opts := Options{Transport: "stdio", Addr: ":8090", ServerName: "liongo", ServerVersion: "1.0.0", ToolTimeout: 30 * time.Second}
+	opts := Options{Transport: "stdio", Addr: ":8090", ServerName: "liongo", ServerVersion: "1.0.0", ToolTimeout: 30 * time.Second, SessionTTL: 30 * time.Minute, MaxSessions: 10000}
 	if value, ok := config["transport"].(string); ok && value != "" {
 		opts.Transport = value
 	}
@@ -75,13 +77,19 @@ func New(config map[string]any) (core.Entry, error) {
 	if timeout, ok := config["tool_timeout"].(time.Duration); ok && timeout > 0 {
 		opts.ToolTimeout = timeout
 	}
+	if ttl, ok := config["session_ttl"].(time.Duration); ok && ttl > 0 {
+		opts.SessionTTL = ttl
+	}
+	if max, ok := config["max_sessions"].(int); ok && max > 0 {
+		opts.MaxSessions = max
+	}
 	if oauth, ok := config["oauth"].(*OAuthConfig); ok {
 		if oauth.Verify == nil {
 			return nil, fmt.Errorf("entry mcp: oauth verifier is required")
 		}
 		opts.OAuth = oauth
 	}
-	return &Entry{opts: opts, sessions: make(map[string]struct{})}, nil
+	return &Entry{opts: opts, sessions: make(map[string]time.Time)}, nil
 }
 
 func (e *Entry) Name() string { return "mcp" }
@@ -255,9 +263,21 @@ func (e *Entry) serveSSE(server *Server, w http.ResponseWriter, r *http.Request)
 }
 
 func (e *Entry) createSession() string {
+	now := time.Now()
 	id := uuid.NewString()
 	e.mu.Lock()
-	e.sessions[id] = struct{}{}
+	for key, expires := range e.sessions {
+		if now.After(expires) {
+			delete(e.sessions, key)
+		}
+	}
+	if e.opts.MaxSessions > 0 && len(e.sessions) >= e.opts.MaxSessions {
+		for key := range e.sessions {
+			delete(e.sessions, key)
+			break
+		}
+	}
+	e.sessions[id] = now.Add(e.opts.SessionTTL)
 	e.mu.Unlock()
 	return id
 }
@@ -268,8 +288,15 @@ func (e *Entry) sessionValid(id string) bool {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	_, ok := e.sessions[id]
-	return ok
+	expires, ok := e.sessions[id]
+	if !ok {
+		return false
+	}
+	if time.Now().After(expires) {
+		delete(e.sessions, id)
+		return false
+	}
+	return true
 }
 
 func (e *Entry) removeSession(id string) {
