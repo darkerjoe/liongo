@@ -150,7 +150,37 @@ func New(opts Options) (*App, error) {
 
 // Handler 返回 http.Handler, 可交给使用方自己的 http.Server
 func (a *App) Handler() http.Handler {
+	if a.opts.APIUseRoute {
+		return a.RouteHandler()
+	}
 	return a.handler
+}
+
+// RouteHandler 返回完全由 Route/Action 驱动的 http.Handler。
+func (a *App) RouteHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		request, err := (api.Requester{}).Project(r.Context(), r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if request.Attributes == nil {
+			request.Attributes = make(map[string]any)
+		}
+		request.Attributes["api.request"] = r
+		request.Attributes["api.response"] = w
+		reply, err := a.DispatchRoute(r.Context(), request)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if handled, _ := reply.Attr("api.handled"); handled == true {
+			return
+		}
+		if err := (api.Responder{}).Respond(r.Context(), w, reply); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
 }
 
 // Run 兼容旧入口；等价于 app.API().Run(ctx)。
