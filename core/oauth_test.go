@@ -45,4 +45,10 @@ func TestOAuthRegistry(t *testing.T) {
 	if !registered {
 		t.Fatal("driver name not listed")
 	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("duplicate registration should panic")
+		}
+	}()
+	RegisterOAuth(name, func(map[string]any) (OAuth, error) { return oauthFake{}, nil })
 }

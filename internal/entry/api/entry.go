@@ -99,7 +99,8 @@ func New(config map[string]any) (core.Entry, error) {
 	if opts.OAuth != nil {
 		middleware, err := oauthresource.New(oauthresource.Config{
 			OAuth: opts.OAuth, Audience: opts.OAuthAudience, Scopes: opts.OAuthScopes,
-			Resource: opts.OAuthResource, ResourceMetadataURL: opts.OAuthMetadataURL,
+			ScopesSupported: opts.OAuthScopes,
+			Resource:        opts.OAuthResource, ResourceMetadataURL: opts.OAuthMetadataURL,
 			AuthorizationServers: opts.OAuthServers,
 		})
 		if err != nil {

@@ -44,6 +44,11 @@ func NewHTTP(endpoint string) *HTTPTransport {
 }
 
 func (t *HTTPTransport) RoundTrip(ctx context.Context, payload []byte) ([]byte, error) {
+	if t.Timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, t.Timeout)
+		defer cancel()
+	}
 	method := requestMethod(payload)
 	safe := isSafeMethod(method)
 	attempts := 1

@@ -1,5 +1,14 @@
 # Changelog
 
+## v8.0.2 (2026-12-13)
+
+### Fixed
+
+- README 快速开始改用 `RouteSpec` + `Action`，移除已删除的 `RouteTable`；
+- OAuth API metadata 补齐 `ScopesSupported`；
+- MCP Client `HTTPTransport.Timeout` 真正生效；
+- 补 OAuth 重复注册测试。
+
 ## v8.0.1 (2026-12-12)
 
 ### Fixed

@@ -2,18 +2,19 @@
 
 Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`liongo` 为统一门面的 Go 应用框架。
 
-> 当前状态：**v8.0.1 OAuth 驱动稳定版**。已接入 MySQL、PostgreSQL、SQLite、SQL Server 驱动；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
+> 当前状态：**v8.0.2 回归修复版**。已接入 MySQL、PostgreSQL、SQLite、SQL Server 驱动；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
 
 ## 能力
 
 - HTTP 应用装配、中间件、recover、访问日志、优雅退出
-- 路由表、路由匹配、缓存、进程级路由树
+- Route -> Action 分发、Entry/Binding、缓存、协议索引
 - 集中配置：`app.json`、`routes.json`、组件 JSON
-- API / CLI 入口：`app.API()`、`app.CLI()`、`app.Request(name)`
-- Cache、Cookie、DB、Lang、Logger、Session、Validate、Notifier
+- API / CLI / gRPC / MQ / MCP 入口：`app.API()`、`app.CLI()`、`app.Entry(name)`
+- Cache、Cookie、DB、Lang、Logger、Session、Validate、Notifier、OAuth
 - DDD、MVC、ORM、Migrate
 - FileSystem：local、S3 兼容、OSS 原生
 - 文件上传、切片上传、文件缓存、图片 Resize/Thumbnail
+- MCP Server / Client：stdio、Streamable HTTP、tools/resources/prompts
 
 ## 环境
 
@@ -35,20 +36,27 @@ import (
 )
 
 func main() {
-    table := liongo.NewRouteTable()
-    table.Route(core.RouteArgs{
-        Pattern: "/ping",
-        Method:  "GET",
-        Handler: func(_ core.Request, res core.Response) {
-            _ = res.SetCode(200).SetData("pong").Send()
-        },
+    app, err := liongo.New(liongo.Options{
+        Addr:        ":8080",
+        APIUseRoute: true,
     })
-    if err := table.Builder(); err != nil {
+    if err != nil {
         log.Fatal(err)
     }
+    defer app.Close()
 
-    app, err := liongo.New(liongo.Options{Addr: ":8080", Table: table})
-    if err != nil {
+    if err := app.RegisterAction("ping", func(context.Context, core.Invocation) (core.Reply, error) {
+        return core.Reply{Data: map[string]any{"message": "pong"}}, nil
+    }); err != nil {
+        log.Fatal(err)
+    }
+    if err := app.RegisterRoute(&core.RouteSpec{
+        RouteName:  "ping",
+        ActionName: "ping",
+        Protocols:  []string{"http"},
+        Operations: []string{"GET"},
+        Target:     "/ping",
+    }); err != nil {
         log.Fatal(err)
     }
     if err := app.API().Run(context.Background()); err != nil {
