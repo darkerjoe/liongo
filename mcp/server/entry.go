@@ -19,6 +19,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -84,9 +85,26 @@ func New(config map[string]any) (core.Entry, error) {
 		opts.MaxSessions = max
 	}
 	if oauth, ok := config["oauth"].(*OAuthConfig); ok {
-		if oauth.Verify == nil {
-			return nil, fmt.Errorf("entry mcp: oauth verifier is required")
+		if oauth.OAuth == nil {
+			return nil, fmt.Errorf("entry mcp: oauth driver is required")
 		}
+		opts.OAuth = oauth
+	}
+	if raw, ok := config["oauth"].(map[string]any); ok {
+		driver, _ := raw["driver"].(string)
+		if driver == "" {
+			return nil, fmt.Errorf("entry mcp: oauth driver is required")
+		}
+		driverConfig, _ := raw["config"].(map[string]any)
+		verifier, err := core.NewOAuth(driver, driverConfig)
+		if err != nil {
+			return nil, fmt.Errorf("entry mcp: create oauth driver: %w", err)
+		}
+		oauth := &OAuthConfig{OAuth: verifier}
+		oauth.Audience, _ = raw["audience"].(string)
+		oauth.ResourceMetadataURL, _ = raw["resource_metadata_url"].(string)
+		oauth.AuthorizationServers = stringList(raw["authorization_servers"])
+		oauth.Scopes = stringList(raw["scopes"])
 		opts.OAuth = oauth
 	}
 	return &Entry{opts: opts, sessions: make(map[string]time.Time)}, nil
@@ -158,10 +176,12 @@ func (e *Entry) httpHandler(server *Server) http.Handler {
 	}
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		if e.opts.OAuth != nil {
-			if err := e.authorizeOAuth(r); err != nil {
-				e.oauthChallenge(w, r)
+			principal, err := e.authenticateOAuth(r)
+			if err != nil {
+				e.oauthChallenge(w, r, err)
 				return
 			}
+			r = r.WithContext(core.WithPrincipal(r.Context(), principal))
 		} else if e.opts.Auth != nil {
 			if err := e.opts.Auth(r); err != nil {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -311,4 +331,23 @@ func (e *Entry) removeSession(id string) {
 	e.mu.Lock()
 	delete(e.sessions, id)
 	e.mu.Unlock()
+}
+
+func stringList(value any) []string {
+	switch items := value.(type) {
+	case []string:
+		return append([]string(nil), items...)
+	case []any:
+		out := make([]string, 0, len(items))
+		for _, item := range items {
+			if text, ok := item.(string); ok {
+				out = append(out, text)
+			}
+		}
+		return out
+	case string:
+		return strings.Fields(items)
+	default:
+		return nil
+	}
 }

@@ -1,5 +1,22 @@
 # Changelog
 
+## v8.0.0 (2026-12-12)
+
+### Breaking
+
+- 新增 `core.OAuth` 驱动契约与注册表；
+- `core.Principal` 新增 `Scopes`；
+- MCP OAuth 配置改为 driver，删除 `OAuthConfig.Verify`。
+
+### Added
+
+- `internal/oauth/static`；
+- `internal/oauth/jwt`（JWKS 缓存/singleflight/软 TTL/kid 触发）；
+- `internal/oauth/introspection`；
+- `internal/oauth/resource`；
+- API Entry 显式 OAuth 装配；
+- OAuth 测试。
+
 ## v7.4.0 (2026-12-12)
 
 ### Added

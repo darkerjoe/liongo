@@ -34,6 +34,7 @@ type Principal struct {
 	HomeTenantID  string
 	TenantIDs     []string
 	PlatformAdmin bool
+	Scopes        []string
 	Attributes    map[string]any
 }
 
@@ -43,6 +44,7 @@ type Subject struct {
 	Type          string
 	TenantID      string
 	PlatformAdmin bool
+	Scopes        []string
 	Attributes    map[string]any
 }
 

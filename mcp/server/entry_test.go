@@ -14,7 +14,6 @@ package server
 import (
 	"bufio"
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/darkerjoe/liongo/core"
+	_ "github.com/darkerjoe/liongo/internal/oauth/static"
 	mcpclient "github.com/darkerjoe/liongo/mcp/client"
 )
 
@@ -116,14 +117,9 @@ func TestOAuthChallengeAndMetadata(t *testing.T) {
 	entry, err := New(map[string]any{
 		"transport": "http",
 		"oauth": &OAuthConfig{
+			OAuth:                oauthGood{},
 			AuthorizationServers: []string{"https://id.example"},
 			Scopes:               []string{"mcp:read"},
-			Verify: func(_ context.Context, token string) error {
-				if token != "good" {
-					return errors.New("bad token")
-				}
-				return nil
-			},
 		},
 	})
 	if err != nil {
@@ -234,9 +230,7 @@ func TestOAuthRejectsInvalidToken(t *testing.T) {
 	server, _ := testServer(t)
 	entry, err := New(map[string]any{
 		"transport": "http",
-		"oauth": &OAuthConfig{
-			Verify: func(context.Context, string) error { return errors.New("expired") },
-		},
+		"oauth":     &OAuthConfig{OAuth: oauthGood{}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -311,5 +305,40 @@ func TestHTTPSessionLimit(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("oldest session should be evicted, status=%d", recorder.Code)
+	}
+}
+
+type oauthGood struct{}
+
+func (oauthGood) Verify(_ context.Context, request core.OAuthRequest) (core.OAuthIdentity, error) {
+	if request.Token != "good" {
+		return core.OAuthIdentity{}, core.ErrOAuthTokenInvalid
+	}
+	return core.OAuthIdentity{Subject: "u1", TenantID: "t1"}, nil
+}
+
+func TestMCPOAuthDriverConfig(t *testing.T) {
+	server, _ := testServer(t)
+	entry, err := New(map[string]any{
+		"transport": "http",
+		"oauth": map[string]any{
+			"driver": "static", "audience": "mcp",
+			"config": map[string]any{
+				"tokens": map[string]any{
+					"good": map[string]any{"subject": "u1", "tenant": "t1", "scopes": []any{"mcp:read"}},
+				},
+			},
+			"scopes": []any{"mcp:read"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`))
+	request.Header.Set("Authorization", "Bearer good")
+	recorder := httptest.NewRecorder()
+	entry.(*Entry).httpHandler(server).ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 }

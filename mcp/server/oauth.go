@@ -7,50 +7,57 @@
 // +----------------------------------------------------------------------
 // | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
 // +----------------------------------------------------------------------
-// | Description: MCP OAuth Resource Server 接入点
+// | Description: MCP OAuth Resource Server 适配层
 // +----------------------------------------------------------------------
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/darkerjoe/liongo/core"
 )
 
-// OAuthConfig configures this MCP server as an OAuth 2.1 resource server.
-// It does not issue tokens; the host application or an external IdP does.
+// OAuthConfig adapts a core.OAuth driver to MCP's HTTP behavior.
 type OAuthConfig struct {
+	OAuth                core.OAuth
+	Audience             string
 	ResourceMetadataURL  string
 	AuthorizationServers []string
 	Scopes               []string
-	Verify               func(ctx context.Context, token string) error
 }
 
-func (e *Entry) authorizeOAuth(r *http.Request) error {
-	if e.opts.OAuth == nil {
-		return nil
-	}
+func (e *Entry) authenticateOAuth(r *http.Request) (core.Principal, error) {
 	header := strings.TrimSpace(r.Header.Get("Authorization"))
 	if header == "" {
-		return errors.New("missing bearer token")
+		return core.Principal{}, core.ErrOAuthTokenInvalid
 	}
 	parts := strings.Fields(header)
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || parts[1] == "" {
-		return errors.New("invalid bearer token")
+		return core.Principal{}, core.ErrOAuthTokenInvalid
 	}
-	if e.opts.OAuth.Verify == nil {
-		return errors.New("oauth verifier is not configured")
+	identity, err := e.opts.OAuth.OAuth.Verify(r.Context(), core.OAuthRequest{
+		Token: parts[1], Audience: e.opts.OAuth.Audience, Scopes: e.opts.OAuth.Scopes,
+	})
+	if err != nil {
+		return core.Principal{}, err
 	}
-	if err := e.opts.OAuth.Verify(r.Context(), parts[1]); err != nil {
-		return fmt.Errorf("token rejected: %w", err)
-	}
-	return nil
+	return core.Principal{
+		SubjectID: identity.Subject, SubjectType: "oauth",
+		HomeTenantID: identity.TenantID, Scopes: identity.Scopes,
+		Attributes: identity.Claims,
+	}, nil
 }
 
-func (e *Entry) oauthChallenge(w http.ResponseWriter, r *http.Request) {
+func (e *Entry) oauthChallenge(w http.ResponseWriter, r *http.Request, err error) {
+	status := http.StatusUnauthorized
+	challenge := `Bearer realm="liongo"`
+	if errors.Is(err, core.ErrOAuthScopeMissing) {
+		status = http.StatusForbidden
+		challenge = `Bearer error="insufficient_scope"`
+	}
 	metadataURL := e.opts.OAuth.ResourceMetadataURL
 	if metadataURL == "" {
 		scheme := "http"
@@ -59,12 +66,12 @@ func (e *Entry) oauthChallenge(w http.ResponseWriter, r *http.Request) {
 		}
 		metadataURL = scheme + "://" + r.Host + "/.well-known/oauth-protected-resource"
 	}
-	challenge := `Bearer resource_metadata="` + metadataURL + `"`
+	challenge += `, resource_metadata="` + metadataURL + `"`
 	if len(e.opts.OAuth.Scopes) > 0 {
 		challenge += `, scope="` + strings.Join(e.opts.OAuth.Scopes, " ") + `"`
 	}
 	w.Header().Set("WWW-Authenticate", challenge)
-	http.Error(w, "unauthorized", http.StatusUnauthorized)
+	http.Error(w, http.StatusText(status), status)
 }
 
 func (e *Entry) oauthMetadata(w http.ResponseWriter, r *http.Request) {
@@ -73,11 +80,22 @@ func (e *Entry) oauthMetadata(w http.ResponseWriter, r *http.Request) {
 		scheme = "https"
 	}
 	resource := scheme + "://" + r.Host + "/mcp"
+	servers := e.opts.OAuth.AuthorizationServers
+	scopes := e.opts.OAuth.Scopes
+	if provider, ok := e.opts.OAuth.OAuth.(core.OAuthMetadataProvider); ok {
+		metadata := provider.Metadata()
+		if len(servers) == 0 {
+			servers = metadata.AuthorizationServers
+		}
+		if len(scopes) == 0 {
+			scopes = metadata.ScopesSupported
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = writeJSON(w, map[string]any{
 		"resource":                 resource,
-		"authorization_servers":    e.opts.OAuth.AuthorizationServers,
-		"scopes_supported":         e.opts.OAuth.Scopes,
+		"authorization_servers":    servers,
+		"scopes_supported":         scopes,
 		"bearer_methods_supported": []string{"header"},
 	})
 }

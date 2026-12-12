@@ -19,9 +19,11 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
+	oauthresource "github.com/darkerjoe/liongo/internal/oauth/resource"
 )
 
 func init() {
@@ -30,15 +32,22 @@ func init() {
 
 // Options configures the HTTP API entry.
 type Options struct {
-	Addr            string
-	ReadTimeout     time.Duration
-	WriteTimeout    time.Duration
-	IdleTimeout     time.Duration
-	ShutdownTimeout time.Duration
-	RequestName     string
-	UseRoute        bool
-	MaxBodySize     int64
-	Logger          core.Logger
+	Addr             string
+	ReadTimeout      time.Duration
+	WriteTimeout     time.Duration
+	IdleTimeout      time.Duration
+	ShutdownTimeout  time.Duration
+	RequestName      string
+	UseRoute         bool
+	MaxBodySize      int64
+	Logger           core.Logger
+	OAuth            core.OAuth
+	OAuthAudience    string
+	OAuthScopes      []string
+	OAuthResource    string
+	OAuthMetadataURL string
+	OAuthServers     []string
+	oauthMiddleware  *oauthresource.Middleware
 }
 
 // RouteDispatcher is kept as an alias for compatibility inside this entry.
@@ -64,11 +73,39 @@ func New(config map[string]any) (core.Entry, error) {
 	opts.UseRoute, _ = config["use_route"].(bool)
 	opts.MaxBodySize, _ = config["max_body_size"].(int64)
 	opts.Logger, _ = config["logger"].(core.Logger)
+	if verifier, ok := config["oauth"].(core.OAuth); ok {
+		opts.OAuth = verifier
+	}
+	if raw, ok := config["oauth"].(map[string]any); ok {
+		driver, _ := raw["driver"].(string)
+		driverConfig, _ := raw["config"].(map[string]any)
+		verifier, verifyErr := core.NewOAuth(driver, driverConfig)
+		if verifyErr != nil {
+			return nil, fmt.Errorf("entry api: create oauth driver: %w", verifyErr)
+		}
+		opts.OAuth = verifier
+		opts.OAuthAudience, _ = raw["audience"].(string)
+		opts.OAuthResource, _ = raw["resource"].(string)
+		opts.OAuthMetadataURL, _ = raw["resource_metadata_url"].(string)
+		opts.OAuthScopes = stringsFrom(raw["scopes"])
+		opts.OAuthServers = stringsFrom(raw["authorization_servers"])
+	}
 	if opts.Addr == "" {
 		return nil, errors.New("entry api: addr is required")
 	}
 	if opts.ShutdownTimeout <= 0 {
 		opts.ShutdownTimeout = 10 * time.Second
+	}
+	if opts.OAuth != nil {
+		middleware, err := oauthresource.New(oauthresource.Config{
+			OAuth: opts.OAuth, Audience: opts.OAuthAudience, Scopes: opts.OAuthScopes,
+			Resource: opts.OAuthResource, ResourceMetadataURL: opts.OAuthMetadataURL,
+			AuthorizationServers: opts.OAuthServers,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("entry api: %w", err)
+		}
+		opts.oauthMiddleware = middleware
 	}
 	return &Entry{opts: opts}, nil
 }
@@ -107,7 +144,7 @@ func (e *Entry) Run(ctx context.Context, app core.Dispatcher) error {
 }
 
 func (e *Entry) handler(app core.Dispatcher) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	base := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if app == nil {
 			http.Error(w, "entry api: dispatcher is nil", http.StatusInternalServerError)
 			return
@@ -134,4 +171,34 @@ func (e *Entry) handler(app core.Dispatcher) http.Handler {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 		}
 	})
+	if e.opts.oauthMiddleware == nil {
+		return base
+	}
+	protected := e.opts.oauthMiddleware.Handler(base)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == oauthresource.MetadataPath {
+			e.opts.oauthMiddleware.MetadataHandler().ServeHTTP(w, r)
+			return
+		}
+		protected.ServeHTTP(w, r)
+	})
+}
+
+func stringsFrom(value any) []string {
+	switch items := value.(type) {
+	case []string:
+		return append([]string(nil), items...)
+	case []any:
+		out := make([]string, 0, len(items))
+		for _, item := range items {
+			if text, ok := item.(string); ok {
+				out = append(out, text)
+			}
+		}
+		return out
+	case string:
+		return strings.Fields(items)
+	default:
+		return nil
+	}
 }
