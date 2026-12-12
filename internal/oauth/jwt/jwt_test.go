@@ -20,6 +20,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -113,4 +114,23 @@ func signToken(t *testing.T, key *rsa.PrivateKey, kid, subject, tenant, scope st
 		t.Fatal(err)
 	}
 	return signed
+}
+
+func TestExternalJWKS(t *testing.T) {
+	jwksURL := os.Getenv("LIONGO_JWKS_URL")
+	issuer := os.Getenv("LIONGO_JWT_ISSUER")
+	token := os.Getenv("LIONGO_JWT_TOKEN")
+	audience := os.Getenv("LIONGO_JWT_AUDIENCE")
+	if jwksURL == "" || issuer == "" || token == "" {
+		t.Skip("LIONGO_JWKS_URL / LIONGO_JWT_ISSUER / LIONGO_JWT_TOKEN not set")
+	}
+	verifier, err := New(map[string]any{
+		"issuer": issuer, "audience": audience, "jwks_url": jwksURL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifier.Verify(context.Background(), core.OAuthRequest{Token: token, Audience: audience}); err != nil {
+		t.Fatal(err)
+	}
 }

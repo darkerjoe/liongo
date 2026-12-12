@@ -1,5 +1,14 @@
 # Changelog
 
+## v8.0.3 (2026-12-13)
+
+### Changed
+
+- `mcp/client` 错误前缀统一为 `mcp client:`；
+- 重写 `02` 路由派发与官方手册路由章节；
+- 新增 MCP Server 基准；
+- 新增真实 JWKS 环境变量集成测试。
+
 ## v8.0.2 (2026-12-13)
 
 ### Fixed

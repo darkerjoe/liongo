@@ -95,11 +95,11 @@ func (t *HTTPTransport) roundTripOnce(ctx context.Context, payload []byte) ([]by
 	defer response.Body.Close()
 	if response.StatusCode >= 500 {
 		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-		return nil, true, fmt.Errorf("mcpclient: http %d: %s", response.StatusCode, body)
+		return nil, true, fmt.Errorf("mcp client: http %d: %s", response.StatusCode, body)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-		return nil, false, fmt.Errorf("mcpclient: http %d: %s", response.StatusCode, body)
+		return nil, false, fmt.Errorf("mcp client: http %d: %s", response.StatusCode, body)
 	}
 	if session := response.Header.Get("Mcp-Session-Id"); session != "" {
 		t.mu.Lock()

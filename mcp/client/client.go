@@ -83,7 +83,7 @@ func (c *Client) Initialize(ctx context.Context) (ServerInfo, error) {
 	err := c.call(ctx, "initialize", map[string]any{
 		"protocolVersion": "2025-06-18",
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "liongo-mcpclient", "version": "1.0.0"},
+		"clientInfo":      map[string]any{"name": "liongo-mcp-client", "version": "1.0.0"},
 	}, &result)
 	return result, err
 }
@@ -119,7 +119,7 @@ func (c *Client) CallTool(ctx context.Context, name string, arguments map[string
 
 func (c *Client) call(ctx context.Context, method string, params any, result any) error {
 	if c.transport == nil {
-		return fmt.Errorf("mcpclient: nil transport")
+		return fmt.Errorf("mcp client: nil transport")
 	}
 	id := c.nextID.Add(1)
 	request := map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params}
@@ -138,16 +138,16 @@ func (c *Client) call(ctx context.Context, method string, params any, result any
 		Error   *RPCError       `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &response); err != nil {
-		return fmt.Errorf("mcpclient: decode response: %w", err)
+		return fmt.Errorf("mcp client: decode response: %w", err)
 	}
 	if response.Error != nil {
 		return response.Error
 	}
 	if len(response.Result) == 0 {
-		return fmt.Errorf("mcpclient: empty result")
+		return fmt.Errorf("mcp client: empty result")
 	}
 	if err := json.Unmarshal(response.Result, result); err != nil {
-		return fmt.Errorf("mcpclient: decode result: %w", err)
+		return fmt.Errorf("mcp client: decode result: %w", err)
 	}
 	return nil
 }

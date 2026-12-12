@@ -66,7 +66,7 @@ func (t *StdioTransport) RoundTrip(ctx context.Context, payload []byte) ([]byte,
 			ID json.RawMessage `json:"id"`
 		}
 		if err := json.Unmarshal(line, &envelope); err != nil {
-			return nil, fmt.Errorf("mcpclient: decode stdio response: %w", err)
+			return nil, fmt.Errorf("mcp client: decode stdio response: %w", err)
 		}
 		if len(envelope.ID) == 0 {
 			continue
