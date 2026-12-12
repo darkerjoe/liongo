@@ -47,9 +47,15 @@ type Options struct {
 
 // Entry is the built-in MCP server entry.
 type Entry struct {
-	opts     Options
-	mu       sync.Mutex
-	sessions map[string]time.Time
+	opts      Options
+	mu        sync.Mutex
+	sessions  map[string]sessionEntry
+	nextOrder uint64
+}
+
+type sessionEntry struct {
+	expires time.Time
+	order   uint64
 }
 
 func New(config map[string]any) (core.Entry, error) {
@@ -107,7 +113,7 @@ func New(config map[string]any) (core.Entry, error) {
 		oauth.Scopes = stringList(raw["scopes"])
 		opts.OAuth = oauth
 	}
-	return &Entry{opts: opts, sessions: make(map[string]time.Time)}, nil
+	return &Entry{opts: opts, sessions: make(map[string]sessionEntry)}, nil
 }
 
 func (e *Entry) Name() string { return "mcp" }
@@ -286,23 +292,24 @@ func (e *Entry) createSession() string {
 	now := time.Now()
 	id := uuid.NewString()
 	e.mu.Lock()
-	for key, expires := range e.sessions {
-		if now.After(expires) {
+	for key, entry := range e.sessions {
+		if now.After(entry.expires) {
 			delete(e.sessions, key)
 		}
 	}
 	if e.opts.MaxSessions > 0 && len(e.sessions) >= e.opts.MaxSessions {
 		var oldest string
-		var oldestExpiry time.Time
-		for key, expires := range e.sessions {
-			if oldest == "" || expires.Before(oldestExpiry) {
+		var oldestOrder uint64
+		for key, entry := range e.sessions {
+			if oldest == "" || entry.order < oldestOrder {
 				oldest = key
-				oldestExpiry = expires
+				oldestOrder = entry.order
 			}
 		}
 		delete(e.sessions, oldest)
 	}
-	e.sessions[id] = now.Add(e.opts.SessionTTL)
+	e.nextOrder++
+	e.sessions[id] = sessionEntry{expires: now.Add(e.opts.SessionTTL), order: e.nextOrder}
 	e.mu.Unlock()
 	return id
 }
@@ -313,11 +320,11 @@ func (e *Entry) sessionValid(id string) bool {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	expires, ok := e.sessions[id]
+	entry, ok := e.sessions[id]
 	if !ok {
 		return false
 	}
-	if time.Now().After(expires) {
+	if time.Now().After(entry.expires) {
 		delete(e.sessions, id)
 		return false
 	}
