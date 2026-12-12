@@ -1,5 +1,12 @@
 # Changelog
 
+## v8.0.4 (2026-12-13)
+
+### Changed
+
+- MCP Server benchmark 改用 `b.Loop()`；
+- 移除多余的 `b.ResetTimer()`。
+
 ## v8.0.3 (2026-12-13)
 
 ### Changed

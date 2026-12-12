@@ -25,8 +25,7 @@ func BenchmarkServerToolCall(b *testing.B) {
 	server := NewServer(app, provider, "bench", "1.0.0")
 	raw := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task.read","arguments":{"id":"1"}}}`)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		if response := server.Handle(context.Background(), raw); response == nil || response.Error != nil {
 			b.Fatal("tool call failed")
 		}
