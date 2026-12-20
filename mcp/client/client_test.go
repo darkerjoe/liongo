@@ -163,3 +163,47 @@ func TestHTTPTransportRetriesSafeCallsOnly(t *testing.T) {
 		t.Fatalf("unsafe attempts=%d", attempts)
 	}
 }
+
+func TestHTTPClientNotifications(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			if r.Header.Get("Mcp-Session-Id") != "session-1" {
+				http.Error(w, "missing session", http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			flusher, _ := w.(http.Flusher)
+			_, _ = w.Write([]byte("data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n\n"))
+			if flusher != nil {
+				flusher.Flush()
+			}
+			<-r.Context().Done()
+			return
+		}
+		var request struct {
+			Method string `json:"method"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&request)
+		w.Header().Set("Content-Type", "application/json")
+		if request.Method == "initialize" {
+			w.Header().Set("Mcp-Session-Id", "session-1")
+		}
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{}}}`))
+	}))
+	defer server.Close()
+	client := New(NewHTTP(server.URL + "/mcp"))
+	defer client.Close()
+	notifications := make(chan Notification, 1)
+	client.OnNotification(func(notification Notification) { notifications <- notification })
+	if _, err := client.Initialize(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case notification := <-notifications:
+		if notification.Method != "notifications/tools/list_changed" {
+			t.Fatalf("notification=%+v", notification)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("notification timeout")
+	}
+}

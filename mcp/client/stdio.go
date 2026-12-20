@@ -23,10 +23,18 @@ import (
 )
 
 type StdioTransport struct {
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	stdout *bufio.Reader
-	mu     sync.Mutex
+	cmd       *exec.Cmd
+	stdin     io.WriteCloser
+	stdout    *bufio.Reader
+	mu        sync.Mutex
+	handlerMu sync.RWMutex
+	handler   NotificationHandler
+}
+
+func (t *StdioTransport) SetNotificationHandler(handler NotificationHandler) {
+	t.handlerMu.Lock()
+	t.handler = handler
+	t.handlerMu.Unlock()
 }
 
 func NewStdio(command string, args ...string) (*StdioTransport, error) {
@@ -69,6 +77,18 @@ func (t *StdioTransport) RoundTrip(ctx context.Context, payload []byte) ([]byte,
 			return nil, fmt.Errorf("mcp client: decode stdio response: %w", err)
 		}
 		if len(envelope.ID) == 0 {
+			var notification struct {
+				Method string          `json:"method"`
+				Params json.RawMessage `json:"params"`
+			}
+			if err := json.Unmarshal(line, &notification); err == nil && notification.Method != "" {
+				t.handlerMu.RLock()
+				handler := t.handler
+				t.handlerMu.RUnlock()
+				if handler != nil {
+					go handler(Notification{Method: notification.Method, Params: notification.Params})
+				}
+			}
 			continue
 		}
 		return line, nil

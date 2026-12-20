@@ -24,6 +24,27 @@ type Transport interface {
 	Close() error
 }
 
+// Notification is a server-initiated JSON-RPC notification.
+type Notification struct {
+	Method string
+	Params json.RawMessage
+}
+
+// NotificationHandler receives server-initiated notifications.
+type NotificationHandler func(Notification)
+
+// NotificationTransport is implemented by transports that can receive notifications.
+type NotificationTransport interface {
+	SetNotificationHandler(handler NotificationHandler)
+}
+
+// OnNotification registers a callback for server notifications.
+func (c *Client) OnNotification(handler NotificationHandler) {
+	if transport, ok := c.transport.(NotificationTransport); ok {
+		transport.SetNotificationHandler(handler)
+	}
+}
+
 // Tool is an MCP tool description.
 type Tool struct {
 	Name        string          `json:"name"`

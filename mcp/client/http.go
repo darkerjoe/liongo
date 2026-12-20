@@ -12,6 +12,7 @@
 package client
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -31,6 +32,11 @@ type HTTPTransport struct {
 	RetryBackoff time.Duration
 	mu           sync.Mutex
 	sessionID    string
+	handlerMu    sync.RWMutex
+	handler      NotificationHandler
+	sseMu        sync.Mutex
+	sseStarted   bool
+	sseCancel    context.CancelFunc
 }
 
 func NewHTTP(endpoint string) *HTTPTransport {
@@ -105,12 +111,85 @@ func (t *HTTPTransport) roundTripOnce(ctx context.Context, payload []byte) ([]by
 		t.mu.Lock()
 		t.sessionID = session
 		t.mu.Unlock()
+		t.startSSE()
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, 8<<20))
 	return body, false, err
 }
 
-func (t *HTTPTransport) Close() error { return nil }
+func (t *HTTPTransport) SetNotificationHandler(handler NotificationHandler) {
+	t.handlerMu.Lock()
+	t.handler = handler
+	t.handlerMu.Unlock()
+	t.startSSE()
+}
+
+func (t *HTTPTransport) startSSE() {
+	t.handlerMu.RLock()
+	handler := t.handler
+	t.handlerMu.RUnlock()
+	if handler == nil {
+		return
+	}
+	t.mu.Lock()
+	session := t.sessionID
+	t.mu.Unlock()
+	if session == "" {
+		return
+	}
+	t.sseMu.Lock()
+	if t.sseStarted {
+		t.sseMu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.sseStarted = true
+	t.sseCancel = cancel
+	t.sseMu.Unlock()
+	go t.readSSE(ctx, session, handler)
+}
+
+func (t *HTTPTransport) readSSE(ctx context.Context, session string, handler NotificationHandler) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, t.Endpoint, nil)
+	if err != nil {
+		return
+	}
+	request.Header.Set("Accept", "text/event-stream")
+	request.Header.Set("Mcp-Session-Id", session)
+	client := &http.Client{Transport: t.Client.Transport}
+	response, err := client.Do(request)
+	if err != nil {
+		return
+	}
+	defer response.Body.Close()
+	scanner := bufio.NewScanner(response.Body)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		raw := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		var message struct {
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
+		}
+		if err := json.Unmarshal([]byte(raw), &message); err != nil || message.Method == "" {
+			continue
+		}
+		handler(Notification{Method: message.Method, Params: message.Params})
+	}
+}
+
+func (t *HTTPTransport) Close() error {
+	t.sseMu.Lock()
+	if t.sseCancel != nil {
+		t.sseCancel()
+		t.sseCancel = nil
+	}
+	t.sseStarted = false
+	t.sseMu.Unlock()
+	return nil
+}
 
 func requestMethod(payload []byte) string {
 	var request struct {

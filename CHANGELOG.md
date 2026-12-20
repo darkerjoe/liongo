@@ -1,5 +1,13 @@
 # Changelog
 
+## v8.0.6 (2026-12-20)
+
+### Added
+
+- MCP Client 服务端通知回调（stdio + HTTP SSE）；
+- OAuth JWT 支持 `issuer_jwks` 按 issuer 配置不同 JWKS；
+- 相关测试。
+
 ## v8.0.5 (2026-12-20)
 
 ### Changed

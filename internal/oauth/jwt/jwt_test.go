@@ -134,3 +134,49 @@ func TestExternalJWKS(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestJWTPerIssuerJWKS(t *testing.T) {
+	keyA, _ := rsa.GenerateKey(rand.Reader, 2048)
+	keyB, _ := rsa.GenerateKey(rand.Reader, 2048)
+	serverA := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(jwksFor(keyA, "kid-a")))
+	}))
+	defer serverA.Close()
+	serverB := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(jwksFor(keyB, "kid-b")))
+	}))
+	defer serverB.Close()
+	verifier, err := New(map[string]any{
+		"issuers": []string{"https://a.example", "https://b.example"},
+		"issuer_jwks": map[string]string{
+			"https://a.example": serverA.URL,
+			"https://b.example": serverB.URL,
+		},
+		"soft_ttl": "1h",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokenA := signTokenForIssuer(t, keyA, "kid-a", "https://a.example", "a1", time.Now().Add(time.Hour))
+	tokenB := signTokenForIssuer(t, keyB, "kid-b", "https://b.example", "b1", time.Now().Add(time.Hour))
+	if identity, err := verifier.Verify(context.Background(), core.OAuthRequest{Token: tokenA}); err != nil || identity.Subject != "a1" {
+		t.Fatalf("A identity=%+v err=%v", identity, err)
+	}
+	if identity, err := verifier.Verify(context.Background(), core.OAuthRequest{Token: tokenB}); err != nil || identity.Subject != "b1" {
+		t.Fatalf("B identity=%+v err=%v", identity, err)
+	}
+}
+
+func signTokenForIssuer(t *testing.T, key *rsa.PrivateKey, kid, issuer, subject string, exp time.Time) string {
+	t.Helper()
+	token := jwtlib.NewWithClaims(jwtlib.SigningMethodRS256, jwtlib.MapClaims{
+		"iss": issuer, "aud": "mcp", "sub": subject,
+		"tenant_id": "t1", "scope": "read", "exp": exp.Unix(),
+	})
+	token.Header["kid"] = kid
+	signed, err := token.SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signed
+}
