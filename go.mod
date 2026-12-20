@@ -1,4 +1,4 @@
-module github.com/darkerjoe/liongo
+module github.com/darkerjoe/liongo/v8
 
 go 1.26.0
 

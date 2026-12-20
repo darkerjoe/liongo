@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // defaultMessages 默认错误消息

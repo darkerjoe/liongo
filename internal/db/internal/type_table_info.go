@@ -17,7 +17,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/darkerjoe/liongo/dbkit"
+	"github.com/darkerjoe/liongo/v8/dbkit"
 )
 
 // 库表字段信息结构体

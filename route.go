@@ -16,7 +16,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // RegisterRoute 注册传输无关的 Route。

@@ -20,16 +20,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/darkerjoe/liongo/internal/entry/api"
+	"github.com/darkerjoe/liongo/v8/internal/entry/api"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/internal/x/maps"
-	"github.com/darkerjoe/liongo/internal/x/redisx"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/internal/x/maps"
+	"github.com/darkerjoe/liongo/v8/internal/x/redisx"
 )
 
 // config 驱动配置

@@ -21,9 +21,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
-	_ "github.com/darkerjoe/liongo/internal/oauth/static"
-	mcpclient "github.com/darkerjoe/liongo/mcp/client"
+	"github.com/darkerjoe/liongo/v8/core"
+	_ "github.com/darkerjoe/liongo/v8/internal/oauth/static"
+	mcpclient "github.com/darkerjoe/liongo/v8/mcp/client"
 )
 
 func TestHTTPHandler(t *testing.T) {

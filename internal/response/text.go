@@ -12,7 +12,7 @@
 package response
 
 import (
-	"github.com/darkerjoe/liongo/internal/entry/api"
+	"github.com/darkerjoe/liongo/v8/internal/entry/api"
 )
 
 type text struct {

@@ -18,7 +18,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // preload 执行 With 预加载

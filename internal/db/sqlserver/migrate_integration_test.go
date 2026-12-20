@@ -17,7 +17,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/darkerjoe/liongo/orm/migrate"
+	"github.com/darkerjoe/liongo/v8/orm/migrate"
 )
 
 func TestSQLServerMigrate(t *testing.T) {

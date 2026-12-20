@@ -16,7 +16,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/darkerjoe/liongo/orm"
+	"github.com/darkerjoe/liongo/v8/orm"
 )
 
 type sqliteTask struct {

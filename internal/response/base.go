@@ -13,7 +13,7 @@ package response
 
 import (
 	"errors"
-	"github.com/darkerjoe/liongo/internal/entry/api"
+	"github.com/darkerjoe/liongo/v8/internal/entry/api"
 	"net/http"
 )
 

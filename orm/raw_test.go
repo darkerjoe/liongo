@@ -16,7 +16,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/darkerjoe/liongo/orm"
+	"github.com/darkerjoe/liongo/v8/orm"
 )
 
 func TestRawCTEAndUnion(t *testing.T) {

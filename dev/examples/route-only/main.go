@@ -18,8 +18,8 @@ import (
 	"os"
 	"os/signal"
 
-	liongo "github.com/darkerjoe/liongo"
-	"github.com/darkerjoe/liongo/core"
+	liongo "github.com/darkerjoe/liongo/v8"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 func main() {

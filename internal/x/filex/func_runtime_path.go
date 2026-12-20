@@ -17,7 +17,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/darkerjoe/liongo/internal/x/envx"
+	"github.com/darkerjoe/liongo/v8/internal/x/envx"
 )
 
 // FuncSourceDir 返回当前源文件的绝对路径

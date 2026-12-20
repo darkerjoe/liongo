@@ -21,8 +21,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/darkerjoe/liongo/core"
-	fupload "github.com/darkerjoe/liongo/internal/filesystem/upload"
+	"github.com/darkerjoe/liongo/v8/core"
+	fupload "github.com/darkerjoe/liongo/v8/internal/filesystem/upload"
 )
 
 func newLocal(t *testing.T) (core.FileSystem, string) {

@@ -18,7 +18,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // Policy controls periodic audit pruning.

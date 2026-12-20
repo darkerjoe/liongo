@@ -15,16 +15,16 @@ package ddd_test
 import (
 	"context"
 	"errors"
-	"github.com/darkerjoe/liongo/internal/entry/api"
+	"github.com/darkerjoe/liongo/v8/internal/entry/api"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/ddd"
-	ilang "github.com/darkerjoe/liongo/internal/lang"
-	_ "github.com/darkerjoe/liongo/internal/request"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/ddd"
+	ilang "github.com/darkerjoe/liongo/v8/internal/lang"
+	_ "github.com/darkerjoe/liongo/v8/internal/request"
 )
 
 type fakeResponse struct {

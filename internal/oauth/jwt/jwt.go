@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 	jwtlib "github.com/golang-jwt/jwt/v5"
 )
 

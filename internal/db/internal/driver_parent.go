@@ -16,7 +16,7 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/darkerjoe/liongo/internal/x/filex"
+	"github.com/darkerjoe/liongo/v8/internal/x/filex"
 )
 
 type DriverParent struct {

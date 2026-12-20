@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/internal/x/redisx"
-	"github.com/darkerjoe/liongo/internal/x/redisx/redistest"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/internal/x/redisx"
+	"github.com/darkerjoe/liongo/v8/internal/x/redisx/redistest"
 )
 
 func newStreamQueue(t *testing.T, server *redistest.Server, inner core.Notifier) *StreamQueue {

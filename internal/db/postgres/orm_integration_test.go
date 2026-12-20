@@ -17,7 +17,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/darkerjoe/liongo/orm"
+	"github.com/darkerjoe/liongo/v8/orm"
 )
 
 type pgTask struct {

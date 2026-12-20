@@ -15,7 +15,7 @@ package collector
 import (
 	"sync"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // FileSystem 把 FileSystemStats 转成 Prometheus 指标。

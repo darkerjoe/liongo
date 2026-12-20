@@ -14,16 +14,16 @@ package liongo
 import (
 	"context"
 	"fmt"
-	"github.com/darkerjoe/liongo/internal/entry/api"
+	"github.com/darkerjoe/liongo/v8/internal/entry/api"
 	"strings"
 	"sync"
 
-	"github.com/darkerjoe/liongo/core"
-	cfgpkg "github.com/darkerjoe/liongo/internal/config"
-	"github.com/darkerjoe/liongo/internal/dispatch"
-	entrycli "github.com/darkerjoe/liongo/internal/entry/cli"
-	"github.com/darkerjoe/liongo/internal/route"
-	mcpregistry "github.com/darkerjoe/liongo/mcp/server/registry"
+	"github.com/darkerjoe/liongo/v8/core"
+	cfgpkg "github.com/darkerjoe/liongo/v8/internal/config"
+	"github.com/darkerjoe/liongo/v8/internal/dispatch"
+	entrycli "github.com/darkerjoe/liongo/v8/internal/entry/cli"
+	"github.com/darkerjoe/liongo/v8/internal/route"
+	mcpregistry "github.com/darkerjoe/liongo/v8/mcp/server/registry"
 )
 
 // Runtime 配置 + 组件容器；P0 只懒加载 logger/lang。

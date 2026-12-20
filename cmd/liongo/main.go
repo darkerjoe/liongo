@@ -17,7 +17,7 @@ import (
 	"fmt"
 	"os"
 
-	cfgpkg "github.com/darkerjoe/liongo/internal/config"
+	cfgpkg "github.com/darkerjoe/liongo/v8/internal/config"
 )
 
 func main() {

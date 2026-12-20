@@ -20,7 +20,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // Requester maps an HTTP request to RouteRequest.

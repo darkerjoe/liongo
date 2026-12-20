@@ -15,8 +15,8 @@ package db
 import (
 	"testing"
 
-	"github.com/darkerjoe/liongo/dbkit"
-	dbinternal "github.com/darkerjoe/liongo/internal/db/internal"
+	"github.com/darkerjoe/liongo/v8/dbkit"
+	dbinternal "github.com/darkerjoe/liongo/v8/internal/db/internal"
 )
 
 func TestReturningColumn(t *testing.T) {

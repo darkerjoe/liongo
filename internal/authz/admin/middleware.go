@@ -15,7 +15,7 @@ package admin
 import (
 	"net/http"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // GuardOptions configures the admin API authorization middleware.

@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
-	coremcp "github.com/darkerjoe/liongo/mcp"
+	"github.com/darkerjoe/liongo/v8/core"
+	coremcp "github.com/darkerjoe/liongo/v8/mcp"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 

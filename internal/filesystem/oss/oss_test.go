@@ -24,8 +24,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/internal/filesystem/upload"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/internal/filesystem/upload"
 )
 
 type fakeOSS struct {

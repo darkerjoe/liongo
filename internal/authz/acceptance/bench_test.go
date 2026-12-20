@@ -15,10 +15,10 @@ package acceptance
 import (
 	"testing"
 
-	"github.com/darkerjoe/liongo/core"
-	authzfield "github.com/darkerjoe/liongo/internal/authz/field"
-	authzscope "github.com/darkerjoe/liongo/internal/authz/scope"
-	authztenant "github.com/darkerjoe/liongo/internal/authz/tenant"
+	"github.com/darkerjoe/liongo/v8/core"
+	authzfield "github.com/darkerjoe/liongo/v8/internal/authz/field"
+	authzscope "github.com/darkerjoe/liongo/v8/internal/authz/scope"
+	authztenant "github.com/darkerjoe/liongo/v8/internal/authz/tenant"
 )
 
 func BenchmarkResolveTenant(b *testing.B) {

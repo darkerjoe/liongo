@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // Repository 模型仓储

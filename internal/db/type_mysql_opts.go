@@ -11,7 +11,7 @@
 // +----------------------------------------------------------------------
 package db
 
-import "github.com/darkerjoe/liongo/internal/db/internal"
+import "github.com/darkerjoe/liongo/v8/internal/db/internal"
 
 // MysqlOpts MySQL 驱动配置
 // 类型别名, 便于门面包转发给外部使用方

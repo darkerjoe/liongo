@@ -18,7 +18,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // SaveCascade 在事务中保存实体及其指定关系

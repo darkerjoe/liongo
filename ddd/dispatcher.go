@@ -15,14 +15,14 @@ package ddd
 import (
 	"context"
 	"fmt"
-	"github.com/darkerjoe/liongo/internal/entry/api"
-	"github.com/darkerjoe/liongo/internal/request"
-	_ "github.com/darkerjoe/liongo/internal/response"
+	"github.com/darkerjoe/liongo/v8/internal/entry/api"
+	"github.com/darkerjoe/liongo/v8/internal/request"
+	_ "github.com/darkerjoe/liongo/v8/internal/response"
 	"net/http"
 	"strings"
 
-	"github.com/darkerjoe/liongo/core"
-	dddresponse "github.com/darkerjoe/liongo/ddd/response"
+	"github.com/darkerjoe/liongo/v8/core"
+	dddresponse "github.com/darkerjoe/liongo/v8/ddd/response"
 )
 
 // Dispatcher 按 URL 惯例派发到注册的用例服务

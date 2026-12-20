@@ -18,8 +18,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/dbkit"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/dbkit"
 )
 
 // AuditSink 将授权决策写入 authz_audit_log。

@@ -16,8 +16,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/internal/authz/tenant"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/internal/authz/tenant"
 )
 
 // Options 描述 Principal、租户、动作和资源的提取方式。

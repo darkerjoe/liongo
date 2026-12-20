@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/ddd/event"
-	"github.com/darkerjoe/liongo/ddd/model"
+	"github.com/darkerjoe/liongo/v8/ddd/event"
+	"github.com/darkerjoe/liongo/v8/ddd/model"
 )
 
 type testEvent struct{}

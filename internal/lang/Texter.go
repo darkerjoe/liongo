@@ -17,8 +17,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/translation"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/translation"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 	"golang.org/x/text/message/catalog"

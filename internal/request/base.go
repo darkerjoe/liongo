@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/darkerjoe/liongo/internal/x/netx"
+	"github.com/darkerjoe/liongo/v8/internal/x/netx"
 )
 
 // MaxBodySize 请求体大小上限(字节), <=0 表示不限制

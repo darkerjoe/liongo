@@ -20,10 +20,10 @@ import (
 	"testing/fstest"
 	"time"
 
-	liongo "github.com/darkerjoe/liongo"
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/internal/x/envx"
-	"github.com/darkerjoe/liongo/orm/migrate"
+	liongo "github.com/darkerjoe/liongo/v8"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/internal/x/envx"
+	"github.com/darkerjoe/liongo/v8/orm/migrate"
 )
 
 var testDB core.Db

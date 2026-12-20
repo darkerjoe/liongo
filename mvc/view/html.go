@@ -15,7 +15,7 @@ package view
 import (
 	"bytes"
 	"fmt"
-	"github.com/darkerjoe/liongo/internal/entry/api"
+	"github.com/darkerjoe/liongo/v8/internal/entry/api"
 	"html/template"
 	"io/fs"
 	"os"

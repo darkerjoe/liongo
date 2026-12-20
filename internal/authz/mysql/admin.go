@@ -17,7 +17,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/darkerjoe/liongo/internal/authz/admin"
+	"github.com/darkerjoe/liongo/v8/internal/authz/admin"
 )
 
 var _ admin.Store = (*Authorizer)(nil)

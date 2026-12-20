@@ -15,7 +15,7 @@ package lang
 import (
 	"testing"
 
-	"github.com/darkerjoe/liongo/translation"
+	"github.com/darkerjoe/liongo/v8/translation"
 )
 
 func TestTexterDefaultTranslation(t *testing.T) {

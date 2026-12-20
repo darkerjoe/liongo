@@ -16,7 +16,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 func TestNewRouteOnlyApp(t *testing.T) {

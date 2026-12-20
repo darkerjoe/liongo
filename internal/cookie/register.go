@@ -11,7 +11,7 @@
 // +----------------------------------------------------------------------
 package cookie
 
-import "github.com/darkerjoe/liongo/core"
+import "github.com/darkerjoe/liongo/v8/core"
 
 func init() {
 	core.RegisterCookie("http", func(config map[string]any) (core.Cookie, error) {

@@ -18,8 +18,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/darkerjoe/liongo/core"
-	fupload "github.com/darkerjoe/liongo/internal/filesystem/upload"
+	"github.com/darkerjoe/liongo/v8/core"
+	fupload "github.com/darkerjoe/liongo/v8/internal/filesystem/upload"
 )
 
 // UploadOptions 上传 handler 配置。

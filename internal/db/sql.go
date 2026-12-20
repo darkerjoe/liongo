@@ -21,11 +21,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/dbkit"
-	"github.com/darkerjoe/liongo/internal/db/builder"
-	"github.com/darkerjoe/liongo/internal/db/internal"
-	"github.com/darkerjoe/liongo/internal/x/maps"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/dbkit"
+	"github.com/darkerjoe/liongo/v8/internal/db/builder"
+	"github.com/darkerjoe/liongo/v8/internal/db/internal"
+	"github.com/darkerjoe/liongo/v8/internal/x/maps"
 	_ "github.com/go-sql-driver/mysql"
 )
 

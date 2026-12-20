@@ -19,8 +19,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/internal/dispatch"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/internal/dispatch"
 )
 
 var _ core.Dispatcher = (*App)(nil)

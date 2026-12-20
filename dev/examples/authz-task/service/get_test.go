@@ -18,12 +18,12 @@ import (
 	"os"
 	"testing"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/dev/examples/authz-task/infra"
-	"github.com/darkerjoe/liongo/dev/examples/authz-task/service"
-	authzmysql "github.com/darkerjoe/liongo/internal/authz/mysql"
-	authztenant "github.com/darkerjoe/liongo/internal/authz/tenant"
-	"github.com/darkerjoe/liongo/internal/db"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/dev/examples/authz-task/infra"
+	"github.com/darkerjoe/liongo/v8/dev/examples/authz-task/service"
+	authzmysql "github.com/darkerjoe/liongo/v8/internal/authz/mysql"
+	authztenant "github.com/darkerjoe/liongo/v8/internal/authz/tenant"
+	"github.com/darkerjoe/liongo/v8/internal/db"
 )
 
 func TestServiceAuthorizationChain(t *testing.T) {

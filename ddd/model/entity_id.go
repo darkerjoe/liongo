@@ -12,7 +12,7 @@
 package model
 
 import (
-	"github.com/darkerjoe/liongo/internal/x/tools"
+	"github.com/darkerjoe/liongo/v8/internal/x/tools"
 )
 
 type EntityId interface {

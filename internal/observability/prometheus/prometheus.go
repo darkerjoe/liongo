@@ -19,7 +19,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // defaultBuckets 直方图默认桶(秒/毫秒通用)

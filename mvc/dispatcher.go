@@ -14,16 +14,16 @@ package mvc
 
 import (
 	"fmt"
-	"github.com/darkerjoe/liongo/internal/entry/api"
-	"github.com/darkerjoe/liongo/internal/request"
-	_ "github.com/darkerjoe/liongo/internal/response"
+	"github.com/darkerjoe/liongo/v8/internal/entry/api"
+	"github.com/darkerjoe/liongo/v8/internal/request"
+	_ "github.com/darkerjoe/liongo/v8/internal/response"
 	"net/http"
 	"reflect"
 	"strings"
 	"sync"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/mvc/view"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/mvc/view"
 )
 
 // ControllerFactory 每请求创建一个控制器实例

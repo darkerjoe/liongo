@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/ddd/event"
+	"github.com/darkerjoe/liongo/v8/ddd/event"
 )
 
 type fakeEvent struct {

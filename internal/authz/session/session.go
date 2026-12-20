@@ -17,7 +17,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // Config 描述 Session 中的 Principal 字段名。

@@ -18,9 +18,9 @@ import (
 	"os"
 	"os/signal"
 
-	liongo "github.com/darkerjoe/liongo"
-	"github.com/darkerjoe/liongo/core"
-	coremcp "github.com/darkerjoe/liongo/mcp"
+	liongo "github.com/darkerjoe/liongo/v8"
+	"github.com/darkerjoe/liongo/v8/core"
+	coremcp "github.com/darkerjoe/liongo/v8/mcp"
 )
 
 func main() {

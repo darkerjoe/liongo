@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/internal/db/condition"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/internal/db/condition"
 )
 
 var allowedOps = map[string]bool{

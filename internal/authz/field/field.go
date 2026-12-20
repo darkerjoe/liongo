@@ -16,7 +16,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // FromContext 读取字段级权限；缺失或拒绝时返回错误。

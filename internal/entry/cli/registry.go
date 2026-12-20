@@ -17,7 +17,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // Registry stores CLI command handlers. CLI commands are intentionally

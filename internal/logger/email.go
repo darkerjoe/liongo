@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/darkerjoe/liongo/internal/x/maps"
+	"github.com/darkerjoe/liongo/v8/internal/x/maps"
 )
 
 type Email struct {

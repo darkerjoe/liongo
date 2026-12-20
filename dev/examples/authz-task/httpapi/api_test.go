@@ -19,11 +19,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/dev/examples/authz-task/domain"
-	"github.com/darkerjoe/liongo/dev/examples/authz-task/httpapi"
-	"github.com/darkerjoe/liongo/dev/examples/authz-task/service"
-	authztenant "github.com/darkerjoe/liongo/internal/authz/tenant"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/dev/examples/authz-task/domain"
+	"github.com/darkerjoe/liongo/v8/dev/examples/authz-task/httpapi"
+	"github.com/darkerjoe/liongo/v8/dev/examples/authz-task/service"
+	authztenant "github.com/darkerjoe/liongo/v8/internal/authz/tenant"
 )
 
 type fakeRepo struct{}

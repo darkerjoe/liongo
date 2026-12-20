@@ -11,7 +11,7 @@
 // +----------------------------------------------------------------------
 package lang
 
-import "github.com/darkerjoe/liongo/core"
+import "github.com/darkerjoe/liongo/v8/core"
 
 func init() {
 	core.RegisterLang("texter", func(config map[string]any) (core.Lang, error) {

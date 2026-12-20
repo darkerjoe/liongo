@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/internal/authz/admin"
-	"github.com/darkerjoe/liongo/internal/db/sqlite"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/internal/authz/admin"
+	"github.com/darkerjoe/liongo/v8/internal/db/sqlite"
 )
 
 func TestSQLiteAuthorizer(t *testing.T) {

@@ -1,5 +1,14 @@
 # Changelog
 
+## v8.0.5 (2026-12-20)
+
+### Changed
+
+- module path 迁移为 `github.com/darkerjoe/liongo/v8`；
+- 全部 Go import 更新为 `/v8`；
+- 所有示例、README 更新为新坐标；
+- CI 增加 module path/tag 守卫与外部 module smoke test。
+
 ## v8.0.4 (2026-12-13)
 
 ### Changed

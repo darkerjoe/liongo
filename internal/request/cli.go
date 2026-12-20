@@ -21,7 +21,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/darkerjoe/liongo/internal/x/netx"
+	"github.com/darkerjoe/liongo/v8/internal/x/netx"
 )
 
 type cli struct {

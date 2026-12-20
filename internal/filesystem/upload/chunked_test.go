@@ -22,9 +22,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/internal/filesystem/local"
-	"github.com/darkerjoe/liongo/internal/filesystem/upload"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/internal/filesystem/local"
+	"github.com/darkerjoe/liongo/v8/internal/filesystem/upload"
 )
 
 func newManager(t *testing.T) (core.UploadManager, core.FileSystem) {

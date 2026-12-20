@@ -19,7 +19,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 const MetadataPath = "/.well-known/oauth-protected-resource"

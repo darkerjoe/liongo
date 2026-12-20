@@ -18,12 +18,12 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/darkerjoe/liongo/core"
-	_ "github.com/darkerjoe/liongo/internal/entry/api"
-	entrycli "github.com/darkerjoe/liongo/internal/entry/cli"
-	_ "github.com/darkerjoe/liongo/internal/entry/grpc"
-	_ "github.com/darkerjoe/liongo/internal/entry/mq"
-	_ "github.com/darkerjoe/liongo/mcp/server"
+	"github.com/darkerjoe/liongo/v8/core"
+	_ "github.com/darkerjoe/liongo/v8/internal/entry/api"
+	entrycli "github.com/darkerjoe/liongo/v8/internal/entry/cli"
+	_ "github.com/darkerjoe/liongo/v8/internal/entry/grpc"
+	_ "github.com/darkerjoe/liongo/v8/internal/entry/mq"
+	_ "github.com/darkerjoe/liongo/v8/mcp/server"
 )
 
 // Runner 绑定一个 Entry；保留为兼容门面。

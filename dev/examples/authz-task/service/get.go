@@ -16,10 +16,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/dev/examples/authz-task/domain"
-	authzfield "github.com/darkerjoe/liongo/internal/authz/field"
-	authztenant "github.com/darkerjoe/liongo/internal/authz/tenant"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/dev/examples/authz-task/domain"
+	authzfield "github.com/darkerjoe/liongo/v8/internal/authz/field"
+	authztenant "github.com/darkerjoe/liongo/v8/internal/authz/tenant"
 )
 
 type Get struct {

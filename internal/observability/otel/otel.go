@@ -18,7 +18,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // Span 最小 Span 接口, 由使用方用官方 SDK 实现

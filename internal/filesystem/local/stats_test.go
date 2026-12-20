@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 func TestFileSystemStats(t *testing.T) {

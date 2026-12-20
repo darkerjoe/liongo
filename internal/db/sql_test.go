@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/internal/db/condition"
-	"github.com/darkerjoe/liongo/internal/db/internal"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/internal/db/condition"
+	"github.com/darkerjoe/liongo/v8/internal/db/internal"
 )
 
 // 模拟 MysqlOpts

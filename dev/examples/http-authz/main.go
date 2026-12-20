@@ -18,10 +18,10 @@ import (
 	"net/http"
 	"os"
 
-	liongo "github.com/darkerjoe/liongo"
-	"github.com/darkerjoe/liongo/core"
-	authzmysql "github.com/darkerjoe/liongo/internal/authz/mysql"
-	"github.com/darkerjoe/liongo/internal/db/sqlite"
+	liongo "github.com/darkerjoe/liongo/v8"
+	"github.com/darkerjoe/liongo/v8/core"
+	authzmysql "github.com/darkerjoe/liongo/v8/internal/authz/mysql"
+	"github.com/darkerjoe/liongo/v8/internal/db/sqlite"
 )
 
 func main() {

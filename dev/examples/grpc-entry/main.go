@@ -18,9 +18,9 @@ import (
 	"os"
 	"os/signal"
 
-	liongo "github.com/darkerjoe/liongo"
-	"github.com/darkerjoe/liongo/core"
-	entrygrpc "github.com/darkerjoe/liongo/internal/entry/grpc"
+	liongo "github.com/darkerjoe/liongo/v8"
+	"github.com/darkerjoe/liongo/v8/core"
+	entrygrpc "github.com/darkerjoe/liongo/v8/internal/entry/grpc"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/emptypb"
 )

@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/v8/core"
 )
 
 // ErrNotFound 查询不到记录

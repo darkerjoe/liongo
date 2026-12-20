@@ -19,10 +19,10 @@ import (
 	"log"
 	"regexp"
 
-	liongo "github.com/darkerjoe/liongo"
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/internal/ops"
-	"github.com/darkerjoe/liongo/internal/x/envx"
+	liongo "github.com/darkerjoe/liongo/v8"
+	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/v8/internal/ops"
+	"github.com/darkerjoe/liongo/v8/internal/x/envx"
 )
 
 var identifier = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
