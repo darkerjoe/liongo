@@ -140,8 +140,12 @@ func (a *App) Handler() http.Handler {
 
 // RouteHandler 返回完全由 Route/Action 驱动的 http.Handler。
 func (a *App) RouteHandler() http.Handler {
+	return a.routeHandler(nil)
+}
+
+func (a *App) routeHandler(fallback http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		api.ServeRoute(r.Context(), a, w, r, a.opts.MaxBodySize, "api", a.opts.Logger)
+		api.ServeRouteWithFallback(r.Context(), a, w, r, a.opts.MaxBodySize, "api", a.opts.Logger, fallback)
 	})
 }
 
@@ -152,7 +156,7 @@ func (a *App) Run(ctx context.Context) error {
 
 // build 组装默认入口链路: recover( 应用中间件( serve ) )
 func (a *App) build() http.Handler {
-	var h http.Handler = a.RouteHandler()
+	var h http.Handler = a.routeHandler(a.opts.Fallback)
 	for i := len(a.opts.Middleware) - 1; i >= 0; i-- {
 		h = a.opts.Middleware[i](h)
 	}

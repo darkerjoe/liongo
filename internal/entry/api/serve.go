@@ -14,6 +14,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/darkerjoe/liongo/v8/core"
@@ -21,6 +22,12 @@ import (
 
 // ServeRoute executes the shared Route HTTP pipeline.
 func ServeRoute(ctx context.Context, app core.RouteDispatcher, w http.ResponseWriter, r *http.Request, maxBodySize int64, requestName string, logger core.Logger) {
+	ServeRouteWithFallback(ctx, app, w, r, maxBodySize, requestName, logger, nil)
+}
+
+// ServeRouteWithFallback executes Route/Action and invokes fallback only when
+// the route itself is not found. Method-not-allowed remains a 405 response.
+func ServeRouteWithFallback(ctx context.Context, app core.RouteDispatcher, w http.ResponseWriter, r *http.Request, maxBodySize int64, requestName string, logger core.Logger, fallback http.Handler) {
 	if maxBodySize > 0 {
 		if r.ContentLength > maxBodySize {
 			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
@@ -43,6 +50,10 @@ func ServeRoute(ctx context.Context, app core.RouteDispatcher, w http.ResponseWr
 	request.Attributes["api.request_name"] = requestName
 	reply, err := app.DispatchRoute(ctx, request)
 	if err != nil {
+		if fallback != nil && errors.Is(err, core.ErrRouteNotFound) {
+			fallback.ServeHTTP(w, r)
+			return
+		}
 		if logger != nil {
 			logger.Error("route dispatch failed", "error", err, "target", request.Target)
 		}

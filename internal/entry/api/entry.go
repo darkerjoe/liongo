@@ -41,6 +41,7 @@ type Options struct {
 	UseRoute         bool
 	MaxBodySize      int64
 	Logger           core.Logger
+	Fallback         http.Handler
 	OAuth            core.OAuth
 	OAuthAudience    string
 	OAuthScopes      []string
@@ -73,6 +74,7 @@ func New(config map[string]any) (core.Entry, error) {
 	opts.UseRoute, _ = config["use_route"].(bool)
 	opts.MaxBodySize, _ = config["max_body_size"].(int64)
 	opts.Logger, _ = config["logger"].(core.Logger)
+	opts.Fallback, _ = config["fallback"].(http.Handler)
 	if verifier, ok := config["oauth"].(core.OAuth); ok {
 		opts.OAuth = verifier
 	}
@@ -156,7 +158,7 @@ func (e *Entry) handler(app core.Dispatcher) http.Handler {
 				http.Error(w, "entry api: route dispatcher is not available", http.StatusInternalServerError)
 				return
 			}
-			ServeRoute(r.Context(), routeApp, w, r, e.opts.MaxBodySize, e.opts.RequestName, e.opts.Logger)
+			ServeRouteWithFallback(r.Context(), routeApp, w, r, e.opts.MaxBodySize, e.opts.RequestName, e.opts.Logger, e.opts.Fallback)
 			return
 		}
 		_, err := app.Dispatch(r.Context(), core.Invocation{

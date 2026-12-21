@@ -82,6 +82,7 @@ func (a *App) entryConfig(entryName, requestName string) map[string]any {
 			"use_route":        a.opts.APIUseRoute,
 			"max_body_size":    a.opts.MaxBodySize,
 			"logger":           a.opts.Logger,
+			"fallback":         a.opts.Fallback,
 		}
 	case "cli":
 		return map[string]any{
