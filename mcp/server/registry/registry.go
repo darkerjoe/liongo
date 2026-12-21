@@ -18,7 +18,7 @@ import (
 	"sort"
 	"sync"
 
-	coremcp "github.com/darkerjoe/liongo/v8/mcp"
+	coremcp "github.com/darkerjoe/liongo/mcp"
 )
 
 type Registry struct {

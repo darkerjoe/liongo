@@ -11,7 +11,7 @@
 // +----------------------------------------------------------------------
 package response
 
-import "github.com/darkerjoe/liongo/v8/internal/entry/api"
+import "github.com/darkerjoe/liongo/internal/entry/api"
 
 func init() {
 	api.RegisterResponse("text", func(request api.Request, config map[string]any) (api.Response, error) {

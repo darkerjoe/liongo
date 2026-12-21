@@ -15,8 +15,8 @@ package response_test
 import (
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/ddd/response"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/ddd/response"
 )
 
 func TestFail(t *testing.T) {

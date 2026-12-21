@@ -17,9 +17,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/dbkit"
-	"github.com/darkerjoe/liongo/v8/internal/db"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/dbkit"
+	"github.com/darkerjoe/liongo/internal/db"
 	_ "modernc.org/sqlite"
 )
 

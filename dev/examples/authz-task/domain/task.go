@@ -15,7 +15,7 @@ package domain
 import (
 	"context"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // Task 是权限示例的领域对象。

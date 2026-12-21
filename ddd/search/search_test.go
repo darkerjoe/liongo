@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/ddd/search"
+	"github.com/darkerjoe/liongo/ddd/search"
 )
 
 func testSchema() search.Schema {

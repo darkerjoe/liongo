@@ -14,7 +14,7 @@ package mcp
 import (
 	"encoding/json"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // Tool exposes one Action to MCP clients.

@@ -14,7 +14,7 @@ package view
 
 import (
 	"fmt"
-	"github.com/darkerjoe/liongo/v8/internal/entry/api"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 )
 
 // View 视图渲染接口

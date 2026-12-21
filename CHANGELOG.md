@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.20.0 (2026-12-22)
+
+### Changed
+
+- 版本线重置为 v0.20.0；模块路径恢复为 `github.com/darkerjoe/liongo`；
+- 内部使用场景，不承诺 v1 API 稳定；
+- `v8.0.6` 作为历史 `/v8` 版本保留。
+
+### Fixed
+
+- `Options.Fallback` / 命名 fallback 接入 App.Handler 与 API Entry；
+- fallback 只在 RouteNotFound 时触发，405 保持 405；
+- `RouteHandler` 保持纯 Route/Action 语义。
 ## v8.0.6 (2026-12-20)
 
 ### Added

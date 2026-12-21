@@ -15,7 +15,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/internal/request"
+	"github.com/darkerjoe/liongo/internal/request"
 )
 
 func TestTextSend(t *testing.T) {

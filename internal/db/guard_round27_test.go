@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 func TestSaveZeroPidInserts(t *testing.T) {

@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/dbkit"
-	"github.com/darkerjoe/liongo/v8/internal/db/condition"
-	"github.com/darkerjoe/liongo/v8/internal/db/internal"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/dbkit"
+	"github.com/darkerjoe/liongo/internal/db/condition"
+	"github.com/darkerjoe/liongo/internal/db/internal"
 )
 
 func dialectTable() internal.TableInfo {

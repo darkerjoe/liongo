@@ -17,7 +17,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // FromContext 读取授权决策中的行级范围；缺失或拒绝时返回错误。

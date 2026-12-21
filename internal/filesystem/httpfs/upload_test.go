@@ -20,7 +20,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/internal/filesystem/local"
+	"github.com/darkerjoe/liongo/internal/filesystem/local"
 )
 
 func multipartBody(t *testing.T, field, name string, data []byte) (*bytes.Buffer, string) {

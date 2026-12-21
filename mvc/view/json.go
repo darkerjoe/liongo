@@ -14,9 +14,9 @@ package view
 
 import (
 	"encoding/json"
-	"github.com/darkerjoe/liongo/v8/internal/entry/api"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // JSON JSON 视图

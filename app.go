@@ -15,8 +15,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/darkerjoe/liongo/v8/internal/entry/api"
-	mcpregistry "github.com/darkerjoe/liongo/v8/mcp/server/registry"
+	"github.com/darkerjoe/liongo/internal/entry/api"
+	mcpregistry "github.com/darkerjoe/liongo/mcp/server/registry"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -25,10 +25,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	entrycli "github.com/darkerjoe/liongo/v8/internal/entry/cli"
-	"github.com/darkerjoe/liongo/v8/internal/route"
-	"github.com/darkerjoe/liongo/v8/internal/x/netx"
+	"github.com/darkerjoe/liongo/core"
+	entrycli "github.com/darkerjoe/liongo/internal/entry/cli"
+	"github.com/darkerjoe/liongo/internal/route"
+	"github.com/darkerjoe/liongo/internal/x/netx"
 )
 
 // Options 应用装配参数

@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 func writeConfig(t *testing.T, root, name, body string) {

@@ -51,22 +51,31 @@ jobs:
         run: |
           module=$(go list -m)
           echo "module=${module}"
-          if ! [[ "$module" =~ /v[0-9]+$ ]]; then
-            echo "module path must end with /vN for v2+ releases"
-            exit 1
-          fi
-          if grep -R --include='*.go' -n 'github.com/darkerjoe/liongo/' . | grep -v 'github.com/darkerjoe/liongo/v8/'; then
-            echo "unversioned framework import found"
-            exit 1
-          fi
-          tag=$(git describe --tags --abbrev=0 2>/dev/null || true)
-          if [[ "$tag" =~ ^v([0-9]+)\. ]]; then
+          tag=$(git tag --points-at HEAD | sort -V | tail -1)
+          if [[ -n "$tag" && "$tag" =~ ^v([0-9]+)\. ]]; then
             major=${BASH_REMATCH[1]}
-            if [[ "$major" -ge 2 && "$module" != */v$major ]]; then
-              echo "tag ${tag} does not match module path ${module}"
+            if [[ "$major" -ge 2 ]]; then
+              if [[ "$module" != */v$major ]]; then
+                echo "tag ${tag} requires module path suffix /v${major}"
+                exit 1
+              fi
+            elif [[ "$module" == */v* ]]; then
+              echo "v0/v1 tag ${tag} must not use a /vN module path"
               exit 1
             fi
           fi
+          if [[ "$module" == */v* ]]; then
+            if grep -R --include='*.go' -n 'github.com/darkerjoe/liongo/' . | grep -v "$module/"; then
+              echo "import path does not match module path"
+              exit 1
+            fi
+          else
+            if grep -R --include='*.go' -n 'github.com/darkerjoe/liongo/v' .; then
+              echo "unexpected /vN import on v0/v1 module path"
+              exit 1
+            fi
+          fi
+
       - name: Build
         run: go build ./...
 
@@ -86,14 +95,14 @@ jobs:
           tmp=$(mktemp -d)
           cd "$tmp"
           go mod init smoke
-          go mod edit -require=github.com/darkerjoe/liongo/v8@v8.0.6
-          go mod edit -replace=github.com/darkerjoe/liongo/v8=${GITHUB_WORKSPACE}
+          go mod edit -require=github.com/darkerjoe/liongo@v0.20.0
+          go mod edit -replace=github.com/darkerjoe/liongo=${GITHUB_WORKSPACE}
           cat > main.go <<'EOF'
           package main
 
           import (
-              "github.com/darkerjoe/liongo/v8"
-              "github.com/darkerjoe/liongo/v8/core"
+              "github.com/darkerjoe/liongo"
+              "github.com/darkerjoe/liongo/core"
           )
 
           func main() {

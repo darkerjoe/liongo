@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/orm"
+	"github.com/darkerjoe/liongo/orm"
 )
 
 // User 一个用户有多篇文章, 一个资料

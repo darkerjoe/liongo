@@ -15,7 +15,7 @@ package session
 import (
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 type fakeSession struct{ values map[string]any }

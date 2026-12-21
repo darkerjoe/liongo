@@ -17,7 +17,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 type routeDispatcher func(context.Context, core.RouteRequest) (core.Reply, error)

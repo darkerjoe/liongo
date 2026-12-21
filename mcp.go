@@ -15,8 +15,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	coremcp "github.com/darkerjoe/liongo/v8/mcp"
+	"github.com/darkerjoe/liongo/core"
+	coremcp "github.com/darkerjoe/liongo/mcp"
 )
 
 // RegisterTool exposes an Action as an MCP Tool and registers its Route.

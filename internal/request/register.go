@@ -12,7 +12,7 @@
 package request
 
 import (
-	entryapi "github.com/darkerjoe/liongo/v8/internal/entry/api"
+	entryapi "github.com/darkerjoe/liongo/internal/entry/api"
 	"net/http"
 )
 

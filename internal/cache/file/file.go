@@ -25,7 +25,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 const magic = "LCF1"

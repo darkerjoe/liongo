@@ -20,9 +20,9 @@ import (
 	"image/png"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/internal/filesystem/local"
-	"github.com/darkerjoe/liongo/v8/internal/media/imagex"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/filesystem/local"
+	"github.com/darkerjoe/liongo/internal/media/imagex"
 )
 
 func testImage(t *testing.T) []byte {

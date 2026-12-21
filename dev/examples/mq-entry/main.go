@@ -16,9 +16,9 @@ import (
 	"context"
 	"log"
 
-	liongo "github.com/darkerjoe/liongo/v8"
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/internal/entry/mq"
+	liongo "github.com/darkerjoe/liongo"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/entry/mq"
 )
 
 type oneShotConsumer struct{}

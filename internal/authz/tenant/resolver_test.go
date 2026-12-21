@@ -16,7 +16,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 func TestResolverUsesHomeTenant(t *testing.T) {

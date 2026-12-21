@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/internal/lang"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/lang"
 )
 
 type userForm struct {

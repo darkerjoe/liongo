@@ -17,9 +17,9 @@ import (
 	"fmt"
 	"testing"
 
-	liongo "github.com/darkerjoe/liongo/v8"
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/internal/authz/admin"
+	liongo "github.com/darkerjoe/liongo"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/authz/admin"
 )
 
 type authzStore interface {

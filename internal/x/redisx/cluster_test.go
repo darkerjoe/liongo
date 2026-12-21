@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/internal/x/redisx/redistest"
+	"github.com/darkerjoe/liongo/internal/x/redisx/redistest"
 )
 
 func slotsReply(addr string) string {

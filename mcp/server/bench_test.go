@@ -15,8 +15,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	coremcp "github.com/darkerjoe/liongo/v8/mcp"
+	"github.com/darkerjoe/liongo/core"
+	coremcp "github.com/darkerjoe/liongo/mcp"
 )
 
 func BenchmarkServerToolCall(b *testing.B) {

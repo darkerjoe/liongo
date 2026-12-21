@@ -17,7 +17,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // ServeRoute executes the shared Route HTTP pipeline.

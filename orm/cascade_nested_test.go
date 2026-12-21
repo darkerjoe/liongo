@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/orm"
+	"github.com/darkerjoe/liongo/orm"
 )
 
 // SoftParent 软删除子模型的父记录

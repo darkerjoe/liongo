@@ -18,11 +18,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/internal/entry/api"
-	"github.com/darkerjoe/liongo/v8/internal/entry/cli"
-	entrygrpc "github.com/darkerjoe/liongo/v8/internal/entry/grpc"
-	"github.com/darkerjoe/liongo/v8/internal/entry/mq"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/entry/api"
+	"github.com/darkerjoe/liongo/internal/entry/cli"
+	entrygrpc "github.com/darkerjoe/liongo/internal/entry/grpc"
+	"github.com/darkerjoe/liongo/internal/entry/mq"
 )
 
 func TestEntryBindings(t *testing.T) {

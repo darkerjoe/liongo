@@ -16,8 +16,8 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/darkerjoe/liongo/v8/mvc"
-	"github.com/darkerjoe/liongo/v8/mvc/view"
+	"github.com/darkerjoe/liongo/mvc"
+	"github.com/darkerjoe/liongo/mvc/view"
 )
 
 type demoController struct{}

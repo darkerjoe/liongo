@@ -15,7 +15,7 @@ import (
 	"errors"
 	"reflect"
 
-	"github.com/darkerjoe/liongo/v8/ddd/event"
+	"github.com/darkerjoe/liongo/ddd/event"
 )
 
 type Entity interface {

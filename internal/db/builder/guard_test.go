@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/internal/db/condition"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/db/condition"
 )
 
 func TestUpdateRequiresWhere(t *testing.T) {

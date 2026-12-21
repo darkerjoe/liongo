@@ -16,7 +16,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // Request is the transport-neutral gRPC request projection input.

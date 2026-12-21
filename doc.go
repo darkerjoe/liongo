@@ -21,7 +21,7 @@
 // 使用方式:
 //
 //	import (
-//	    liongo "github.com/darkerjoe/liongo/v8"
+//	    liongo "github.com/darkerjoe/liongo"
 //	)
 //
 //	cache, err := liongo.NewCache("smap", nil)

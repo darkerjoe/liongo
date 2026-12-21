@@ -14,10 +14,10 @@ package view
 
 import (
 	"encoding/json"
-	"github.com/darkerjoe/liongo/v8/internal/entry/api"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"strings"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // Negotiator 按后缀/Accept 选择 JSON 或 HTML

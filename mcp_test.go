@@ -17,8 +17,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	coremcp "github.com/darkerjoe/liongo/v8/mcp"
+	"github.com/darkerjoe/liongo/core"
+	coremcp "github.com/darkerjoe/liongo/mcp"
 )
 
 func TestMCPRegisterTool(t *testing.T) {

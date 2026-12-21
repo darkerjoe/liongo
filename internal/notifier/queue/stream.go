@@ -22,8 +22,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/internal/x/redisx"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/x/redisx"
 )
 
 // StreamOptions Redis Streams 队列配置

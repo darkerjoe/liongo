@@ -12,7 +12,7 @@
 
 package grpc
 
-import "github.com/darkerjoe/liongo/v8/core"
+import "github.com/darkerjoe/liongo/core"
 
 // Binding maps a gRPC method to an Action through the unified Route pipeline.
 type Binding = core.Binding

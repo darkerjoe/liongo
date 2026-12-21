@@ -14,18 +14,18 @@ package mvc_test
 
 import (
 	"errors"
-	"github.com/darkerjoe/liongo/v8/internal/entry/api"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	ilang "github.com/darkerjoe/liongo/v8/internal/lang"
-	"github.com/darkerjoe/liongo/v8/internal/request"
-	"github.com/darkerjoe/liongo/v8/internal/response"
-	"github.com/darkerjoe/liongo/v8/mvc"
-	"github.com/darkerjoe/liongo/v8/mvc/view"
+	"github.com/darkerjoe/liongo/core"
+	ilang "github.com/darkerjoe/liongo/internal/lang"
+	"github.com/darkerjoe/liongo/internal/request"
+	"github.com/darkerjoe/liongo/internal/response"
+	"github.com/darkerjoe/liongo/mvc"
+	"github.com/darkerjoe/liongo/mvc/view"
 )
 
 type orderController struct {

@@ -20,7 +20,7 @@ import (
 	"image/jpeg"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/internal/media/imagex"
+	"github.com/darkerjoe/liongo/internal/media/imagex"
 )
 
 func jpegWithOrientation(t *testing.T, orientation uint16) []byte {

@@ -17,8 +17,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	oauthresource "github.com/darkerjoe/liongo/v8/internal/oauth/resource"
+	"github.com/darkerjoe/liongo/core"
+	oauthresource "github.com/darkerjoe/liongo/internal/oauth/resource"
 )
 
 type oauthFake struct{}

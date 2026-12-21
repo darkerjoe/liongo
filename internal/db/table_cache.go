@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/dbkit"
-	"github.com/darkerjoe/liongo/v8/internal/db/internal"
+	"github.com/darkerjoe/liongo/dbkit"
+	"github.com/darkerjoe/liongo/internal/db/internal"
 )
 
 type tableCacheItem struct {

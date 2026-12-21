@@ -17,7 +17,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/ddd"
+	"github.com/darkerjoe/liongo/ddd"
 )
 
 type testService struct {

@@ -17,10 +17,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/dev/examples/authz-task/service"
-	authzmiddleware "github.com/darkerjoe/liongo/v8/internal/authz/middleware"
-	authztenant "github.com/darkerjoe/liongo/v8/internal/authz/tenant"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/dev/examples/authz-task/service"
+	authzmiddleware "github.com/darkerjoe/liongo/internal/authz/middleware"
+	authztenant "github.com/darkerjoe/liongo/internal/authz/tenant"
 )
 
 // Options 是示例 HTTP 装配参数；Principal 必须由 Session/身份层提供。

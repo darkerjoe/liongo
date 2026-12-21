@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // DeleteCascade 在事务中删除实体及指定关系

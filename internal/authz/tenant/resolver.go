@@ -15,7 +15,7 @@ package tenant
 import (
 	"fmt"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // Resolver 解析请求租户；不信任未经验证的 Host/body 值。

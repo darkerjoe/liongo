@@ -15,13 +15,13 @@ package mvc
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/darkerjoe/liongo/v8/internal/entry/api"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"reflect"
 	"strconv"
 	"strings"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/mvc/view"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/mvc/view"
 )
 
 // Context 控制器上下文

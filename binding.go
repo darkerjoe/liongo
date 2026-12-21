@@ -16,7 +16,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // RegisterBinding registers one entry binding as a Route.

@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/internal/request"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/request"
 )
 
 func newSession(t *testing.T, cfg map[string]any, cookieValue string) (core.Session, *httptest.ResponseRecorder) {

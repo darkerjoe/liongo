@@ -16,7 +16,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/internal/filesystem/local"
+	"github.com/darkerjoe/liongo/internal/filesystem/local"
 )
 
 func TestHTTPFileSystem(t *testing.T) {

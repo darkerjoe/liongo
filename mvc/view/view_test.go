@@ -13,17 +13,17 @@
 package view_test
 
 import (
-	"github.com/darkerjoe/liongo/v8/internal/entry/api"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	"html/template"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/internal/request"
-	"github.com/darkerjoe/liongo/v8/internal/response"
-	"github.com/darkerjoe/liongo/v8/mvc/view"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/request"
+	"github.com/darkerjoe/liongo/internal/response"
+	"github.com/darkerjoe/liongo/mvc/view"
 )
 
 func renderHTML(t *testing.T, h *view.HTML, accept string, data any) (int, string) {

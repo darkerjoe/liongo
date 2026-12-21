@@ -17,7 +17,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/orm/migrate"
+	"github.com/darkerjoe/liongo/orm/migrate"
 )
 
 func TestSQLiteMigrate(t *testing.T) {

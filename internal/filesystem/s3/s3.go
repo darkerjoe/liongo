@@ -30,9 +30,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/internal/filesystem/fsstats"
-	"github.com/darkerjoe/liongo/v8/internal/x/maps"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/filesystem/fsstats"
+	"github.com/darkerjoe/liongo/internal/x/maps"
 )
 
 const emptyPayloadHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

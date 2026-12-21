@@ -18,7 +18,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/mcp/client"
+	"github.com/darkerjoe/liongo/mcp/client"
 )
 
 func main() {

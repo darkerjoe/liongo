@@ -14,7 +14,7 @@ package liongo
 import (
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 func TestFacadeRegistersBuiltins(t *testing.T) {

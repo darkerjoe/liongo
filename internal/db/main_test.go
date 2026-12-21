@@ -17,7 +17,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/internal/x/envx"
+	"github.com/darkerjoe/liongo/internal/x/envx"
 )
 
 func TestMain(m *testing.M) {

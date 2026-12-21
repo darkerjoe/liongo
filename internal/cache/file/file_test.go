@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/internal/cache/file"
-	"github.com/darkerjoe/liongo/v8/internal/filesystem/local"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/internal/cache/file"
+	"github.com/darkerjoe/liongo/internal/filesystem/local"
 )
 
 func newCache(t *testing.T) core.Cache {

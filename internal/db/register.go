@@ -11,7 +11,7 @@
 // +----------------------------------------------------------------------
 package db
 
-import "github.com/darkerjoe/liongo/v8/core"
+import "github.com/darkerjoe/liongo/core"
 
 func init() {
 	core.RegisterDb("mysql", func(config map[string]any) (core.Db, error) {

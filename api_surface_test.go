@@ -17,8 +17,8 @@ import (
 	"mime/multipart"
 	"net/http"
 
-	liongo "github.com/darkerjoe/liongo/v8"
-	"github.com/darkerjoe/liongo/v8/core"
+	liongo "github.com/darkerjoe/liongo"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // 这些编译期赋值用于冻结 v0.8.x 的关键 public API 签名。

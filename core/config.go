@@ -14,7 +14,7 @@ package core
 import (
 	"strings"
 
-	"github.com/darkerjoe/liongo/v8/internal/x/maps"
+	"github.com/darkerjoe/liongo/internal/x/maps"
 )
 
 // Config 配置容器；集中配置加载后由 core.Config 承载合并结果。

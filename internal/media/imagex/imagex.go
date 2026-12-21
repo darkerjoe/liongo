@@ -25,7 +25,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // DefaultMaxPixels 默认图片像素上限（50MP）。

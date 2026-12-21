@@ -26,8 +26,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/dbkit"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/dbkit"
 )
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)

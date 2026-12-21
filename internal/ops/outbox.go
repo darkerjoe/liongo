@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // PurgeConsumerEvents removes processed/stale consumer idempotency rows.

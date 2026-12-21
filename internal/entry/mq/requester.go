@@ -16,7 +16,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // Requester maps a queue message to RouteRequest.

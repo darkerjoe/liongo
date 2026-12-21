@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 // FileSystem 只读 http.FileSystem 适配器。

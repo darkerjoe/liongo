@@ -17,7 +17,7 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/internal/media/imagex"
+	"github.com/darkerjoe/liongo/internal/media/imagex"
 )
 
 func BenchmarkResize(b *testing.B) {

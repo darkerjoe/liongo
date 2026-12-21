@@ -16,7 +16,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/orm"
+	"github.com/darkerjoe/liongo/orm"
 )
 
 func TestORGroupsAndSubquery(t *testing.T) {

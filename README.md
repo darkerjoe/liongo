@@ -2,7 +2,7 @@
 
 Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`liongo` 为统一门面的 Go 应用框架。
 
-> 当前状态：**v8.0.6 MCP 通知与多 Issuer 版**。已接入 MySQL、PostgreSQL、SQLite、SQL Server 驱动；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
+> 当前状态：**v0.20.0 版本线重置版**。已接入 MySQL、PostgreSQL、SQLite、SQL Server 驱动；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
 
 ## 能力
 
@@ -31,8 +31,8 @@ import (
     "context"
     "log"
 
-    "github.com/darkerjoe/liongo/v8"
-    "github.com/darkerjoe/liongo/v8/core"
+    "github.com/darkerjoe/liongo"
+    "github.com/darkerjoe/liongo/core"
 )
 
 func main() {

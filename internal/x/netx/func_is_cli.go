@@ -14,7 +14,7 @@ package netx
 import (
 	"flag"
 
-	"github.com/darkerjoe/liongo/v8/internal/x/envx"
+	"github.com/darkerjoe/liongo/internal/x/envx"
 )
 
 // FuncIsCli 检查是否命令模式访问

@@ -17,9 +17,9 @@ import (
 	"net"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	entrygrpc "github.com/darkerjoe/liongo/v8/internal/entry/grpc"
-	"github.com/darkerjoe/liongo/v8/internal/entry/mq"
+	"github.com/darkerjoe/liongo/core"
+	entrygrpc "github.com/darkerjoe/liongo/internal/entry/grpc"
+	"github.com/darkerjoe/liongo/internal/entry/mq"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"

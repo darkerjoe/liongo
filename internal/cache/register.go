@@ -11,7 +11,7 @@
 // +----------------------------------------------------------------------
 package cache
 
-import "github.com/darkerjoe/liongo/v8/core"
+import "github.com/darkerjoe/liongo/core"
 
 func init() {
 	core.RegisterCache("smap", func(config map[string]any) (core.Cache, error) {

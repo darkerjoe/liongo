@@ -16,7 +16,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/darkerjoe/liongo/v8/core"
+	"github.com/darkerjoe/liongo/core"
 )
 
 type dispatcher func(context.Context, core.Invocation) (core.Reply, error)

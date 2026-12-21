@@ -16,9 +16,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/darkerjoe/liongo/v8/core"
-	"github.com/darkerjoe/liongo/v8/ddd/model"
-	"github.com/darkerjoe/liongo/v8/internal/x/tools"
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/ddd/model"
+	"github.com/darkerjoe/liongo/internal/x/tools"
 )
 
 type Repository interface {
