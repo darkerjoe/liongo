@@ -27,6 +27,15 @@ import (
 	"github.com/darkerjoe/liongo/ddd/eventstore"
 )
 
+func mysqlEventID(t *testing.T) string {
+	t.Helper()
+	id, err := event.NewEventID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func mysqlEnvelope(id string) event.Envelope {
 	return event.Envelope{
 		ID: id, Type: "task.created", SchemaVersion: 1,
@@ -61,7 +70,7 @@ func TestMySQLStoreAppendReadAndRollback(t *testing.T) {
 	stream := "root:task:task-1"
 
 	records, err := store.Append(ctx, nil, stream, 0, []event.Envelope{
-		mysqlEnvelope(event.NewEventID()), mysqlEnvelope(event.NewEventID()),
+		mysqlEnvelope(mysqlEventID(t)), mysqlEnvelope(mysqlEventID(t)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +89,7 @@ func TestMySQLStoreAppendReadAndRollback(t *testing.T) {
 	rollbackErr := errors.New("rollback")
 	rollbackStream := "root:task:rollback"
 	err = db.Transaction(func(tx core.Db) error {
-		if _, err := store.Append(ctx, tx, rollbackStream, 0, []event.Envelope{mysqlEnvelope(event.NewEventID())}); err != nil {
+		if _, err := store.Append(ctx, tx, rollbackStream, 0, []event.Envelope{mysqlEnvelope(mysqlEventID(t))}); err != nil {
 			return err
 		}
 		return rollbackErr
@@ -93,10 +102,10 @@ func TestMySQLStoreAppendReadAndRollback(t *testing.T) {
 		t.Fatalf("rollback stream=%+v err=%v", rolledBack, err)
 	}
 
-	if _, err := store.Append(ctx, nil, stream, 2, []event.Envelope{mysqlEnvelope(event.NewEventID())}); err != nil {
+	if _, err := store.Append(ctx, nil, stream, 2, []event.Envelope{mysqlEnvelope(mysqlEventID(t))}); err != nil {
 		t.Fatalf("append expected current version: %v", err)
 	}
-	if _, err := store.Append(ctx, nil, stream, 2, []event.Envelope{mysqlEnvelope(event.NewEventID())}); !errors.Is(err, eventstore.ErrVersionConflict) {
+	if _, err := store.Append(ctx, nil, stream, 2, []event.Envelope{mysqlEnvelope(mysqlEventID(t))}); !errors.Is(err, eventstore.ErrVersionConflict) {
 		t.Fatalf("version conflict error=%v", err)
 	}
 	duplicateID := records[0].ID

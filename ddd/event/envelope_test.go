@@ -18,16 +18,20 @@ import (
 )
 
 func TestEnvelopeValidate(t *testing.T) {
+	id, err := NewEventID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id == "" {
+		t.Fatal("NewEventID returned empty id")
+	}
 	valid := Envelope{
-		ID: NewEventID(), Type: "task.created", SchemaVersion: 1,
+		ID: id, Type: "task.created", SchemaVersion: 1,
 		RootID: "root-1", RootType: "task", RootVersion: 1,
 		OccurredAt: time.Now().UTC(), Payload: json.RawMessage(`{"id":"1"}`),
 	}
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid envelope: %v", err)
-	}
-	if valid.ID == "" {
-		t.Fatal("NewEventID returned empty id")
 	}
 	cases := map[string]func(*Envelope){
 		"id":            func(e *Envelope) { e.ID = "" },

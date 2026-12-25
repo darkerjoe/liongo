@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/darkerjoe/liongo/internal/x/tools"
 )
 
 // Envelope is the durable representation of a domain event.
@@ -44,9 +44,10 @@ type Record struct {
 	Envelope
 }
 
-// NewEventID returns a globally unique event identifier.
-func NewEventID() string {
-	return uuid.NewString()
+// NewEventID returns a globally unique UUID v7 event identifier using the
+// framework UID helper.
+func NewEventID() (string, error) {
+	return tools.BuildUid(7)
 }
 
 // Validate checks the durable event invariants.
