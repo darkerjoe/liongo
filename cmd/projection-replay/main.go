@@ -21,13 +21,15 @@ import (
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/ddd/projection"
 	"github.com/darkerjoe/liongo/internal/db/postgres"
+	"github.com/darkerjoe/liongo/internal/db/sqlite"
+	"github.com/darkerjoe/liongo/internal/db/sqlserver"
 	"github.com/darkerjoe/liongo/internal/x/envx"
 )
 
 func main() {
 	var (
-		driver          = flag.String("driver", "mysql", "event store driver: mysql or postgres")
-		dsn             = flag.String("dsn", "", "database DSN; fallback to LIONGO_MYSQL_DSN or LIONGO_POSTGRES_DSN")
+		driver          = flag.String("driver", "mysql", "event store driver: mysql, postgres, sqlite or sqlserver")
+		dsn             = flag.String("dsn", "", "database DSN; fallback to the matching LIONGO_*_DSN")
 		projectionName  = flag.String("projection", "", "projection name")
 		checkpointTable = flag.String("checkpoint-table", "ddd_projection_checkpoints", "checkpoint table")
 		failureTable    = flag.String("failure-table", "ddd_projection_failures", "failure table")
@@ -64,6 +66,10 @@ func main() {
 		checkpoints, err = projection.NewMySQLCheckpoints(db, *checkpointTable)
 	case "postgres":
 		checkpoints, err = projection.NewPostgresCheckpoints(db, *checkpointTable)
+	case "sqlite":
+		checkpoints, err = projection.NewSQLiteCheckpoints(db, *checkpointTable)
+	case "sqlserver":
+		checkpoints, err = projection.NewSQLServerCheckpoints(db, *checkpointTable)
 	default:
 		log.Fatalf("unsupported driver %q", *driver)
 	}
@@ -82,6 +88,10 @@ func main() {
 		failures, err = projection.NewMySQLFailures(db, *failureTable)
 	case "postgres":
 		failures, err = projection.NewPostgresFailures(db, *failureTable)
+	case "sqlite":
+		failures, err = projection.NewSQLiteFailures(db, *failureTable)
+	case "sqlserver":
+		failures, err = projection.NewSQLServerFailures(db, *failureTable)
 	}
 	if err != nil {
 		log.Fatal(err)
@@ -133,6 +143,24 @@ func openDB(driver, flagDSN string) (core.Db, error) {
 			return nil, fmt.Errorf("set -dsn or LIONGO_POSTGRES_DSN for postgres")
 		}
 		return postgres.New(map[string]any{"dsn": dsn, "schema": "public"})
+	case "sqlite":
+		dsn := flagDSN
+		if dsn == "" {
+			dsn = envx.String("LIONGO_SQLITE_DSN", "")
+		}
+		if dsn == "" {
+			return nil, fmt.Errorf("set -dsn or LIONGO_SQLITE_DSN for sqlite")
+		}
+		return sqlite.New(map[string]any{"dsn": dsn})
+	case "sqlserver":
+		dsn := flagDSN
+		if dsn == "" {
+			dsn = envx.String("LIONGO_SQLSERVER_DSN", "")
+		}
+		if dsn == "" {
+			return nil, fmt.Errorf("set -dsn or LIONGO_SQLSERVER_DSN for sqlserver")
+		}
+		return sqlserver.New(map[string]any{"dsn": dsn, "schema": "dbo"})
 	case "mysql":
 		dsn := flagDSN
 		if dsn == "" {

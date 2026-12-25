@@ -18,7 +18,7 @@ import (
 
 func classifyWriteError(stream string, streamVersion int64, err error) error {
 	message := strings.ToLower(err.Error())
-	if strings.Contains(message, "duplicate") {
+	if strings.Contains(message, "duplicate") || strings.Contains(message, "unique constraint") || strings.Contains(message, "unique key") {
 		if strings.Contains(message, "event_id") {
 			return fmt.Errorf("%w: %v", ErrDuplicateEvent, err)
 		}

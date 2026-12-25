@@ -49,7 +49,7 @@ func (s *MySQLFailures) executor(tx core.Db) (sqlx.Executor, error) {
 	if tx == nil {
 		tx = s.db
 	}
-	return mysqlExecutor(tx)
+	return sqlExecutor(tx)
 }
 
 // Record stores or updates a failure for the same projection/position.

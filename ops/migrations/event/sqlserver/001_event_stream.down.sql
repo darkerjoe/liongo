@@ -1,0 +1,1 @@
+DROP TABLE [ddd_event_stream];
