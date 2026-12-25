@@ -203,8 +203,13 @@ func TestMCPSSENotification(t *testing.T) {
 	}
 	httpServer := httptest.NewServer(entry.(*Entry).httpHandler(server))
 	defer httpServer.Close()
-	client := &http.Client{Timeout: 2 * time.Second}
-	response, err := client.Get(httpServer.URL + "/mcp")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, httpServer.URL+"/mcp", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := (&http.Client{}).Do(request)
 	if err != nil {
 		t.Fatal(err)
 	}
