@@ -1,6 +1,6 @@
 CREATE TABLE [ddd_event_stream] (
     [position] BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-    [event_id] CHAR(36) NOT NULL,
+    [event_id] VARCHAR(36) NOT NULL,
     [stream] NVARCHAR(255) NOT NULL,
     [stream_version] BIGINT NOT NULL,
     [root_id] NVARCHAR(128) NOT NULL,
