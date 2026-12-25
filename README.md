@@ -4,7 +4,9 @@ Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`li
 
 > 当前状态：**v0.21.0 DDD 事件/投影基础版**。已接入 MySQL、PostgreSQL、SQLite、SQL Server 驱动；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
 >
-> DDD 事件流、事务性 outbox、Projection/Projector 按 `doc-workspace/liongo/ADR/0001-ddd-event-stream-projection.md` 落地：Phase 1-4 已提供事件流、Projector、Repository.Save、失败记录和 `cmd/projection-replay`；MySQL 集成测试已通过 CI。旧 `event.Store/Stream` 与反射式 Projection 不再是生产接口。
+> DDD 事件流、事务性 outbox、Projection/Projector 按 `doc-workspace/liongo/ADR/0001-ddd-event-stream-projection.md` 落地：Phase 1-4 已提供事件流、Projector、Repository.Save、失败记录和 `cmd/projection-replay`；MySQL 集成测试已通过 CI。
+>
+> 旧同步 Publisher/Subscriber 已移除。事件发布路径统一为：`Entity.RecordEvent` 记录事件 → `Repository.Save` 在保存聚合的同一事务中写入事件流/outbox → `Projector`/`Projection` 消费；需要同步读模型时使用 `Repository.Save(ctx, entity, projection)`。
 
 ## 能力
 

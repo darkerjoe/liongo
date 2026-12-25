@@ -79,7 +79,7 @@ func TestRepositorySaveWithEventsAndProjection(t *testing.T) {
 	streamTable := "ddd_event_stream_" + suffix
 	checkpointTable := "ddd_projection_checkpoints_" + suffix
 	ddl := []string{
-		"CREATE TABLE `" + aggregateTable + "` (`id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, `value` VARCHAR(64) NOT NULL) ENGINE=InnoDB",
+		"CREATE TABLE `" + aggregateTable + "` (`id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, `value` VARCHAR(64) NOT NULL, `version` BIGINT NOT NULL DEFAULT 0) ENGINE=InnoDB",
 		"CREATE TABLE `" + readTable + "` (`id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, `value` VARCHAR(64) NOT NULL) ENGINE=InnoDB",
 		strings.Replace(repoEventStreamDDL, "ddd_event_stream", streamTable, 1),
 		strings.Replace(repoCheckpointDDL, "ddd_projection_checkpoints", checkpointTable, 1),
@@ -109,12 +109,12 @@ func TestRepositorySaveWithEventsAndProjection(t *testing.T) {
 
 	ctx := context.Background()
 	entity := &repoEntity{}
-	entity.Initialize(map[string]any{"value": "one"}, nil)
+	entity.Initialize(map[string]any{"id": 101, "value": "one", "version": 0})
 	rootID, _ := event.NewEventID()
 	if _, ok := entity.InsEntityId(rootID); !ok {
 		t.Fatal("invalid root id")
 	}
-	if err := entity.RecordAndPublisherEvent(entity, repoEvent{Value: "one"}, false); err != nil {
+	if err := entity.RecordEvent(entity, repoEvent{Value: "one"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.Save(ctx, entity); err != nil {
@@ -124,7 +124,7 @@ func TestRepositorySaveWithEventsAndProjection(t *testing.T) {
 		t.Fatalf("events=%d version=%d", len(entity.GetEvents()), entity.GetVersion())
 	}
 	var value string
-	if err := db.DB().QueryRow("SELECT `value` FROM `" + aggregateTable + "` WHERE `value` = 'one'").Scan(&value); err != nil || value != "one" {
+	if err := db.DB().QueryRow("SELECT `value` FROM `" + aggregateTable + "` WHERE `id` = 101").Scan(&value); err != nil || value != "one" {
 		t.Fatalf("aggregate value=%q err=%v", value, err)
 	}
 	records, err := stream.ReadStream(ctx, event.StreamName(aggregateTable, rootID), 0, 10)
@@ -132,13 +132,48 @@ func TestRepositorySaveWithEventsAndProjection(t *testing.T) {
 		t.Fatalf("records=%+v err=%v", records, err)
 	}
 
+	entity.GetEntityAttr()["value"] = "one-updated"
+	if err := entity.RecordEvent(entity, repoEvent{Value: "one-updated"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Save(ctx, entity); err != nil {
+		t.Fatal(err)
+	}
+	if entity.GetVersion() != 2 {
+		t.Fatalf("version=%d, want 2", entity.GetVersion())
+	}
+	var version int64
+	if err := db.DB().QueryRow("SELECT `version` FROM `" + aggregateTable + "` WHERE `id` = 101").Scan(&version); err != nil || version != 2 {
+		t.Fatalf("aggregate version=%d err=%v", version, err)
+	}
+
+	stale := &repoEntity{}
+	stale.Initialize(map[string]any{"id": 101, "value": "stale", "version": 1})
+	if _, ok := stale.InsEntityId(rootID); !ok {
+		t.Fatal("invalid stale root id")
+	}
+	if err := stale.RecordEvent(stale, repoEvent{Value: "stale"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Save(ctx, stale); !errors.Is(err, infra.ErrVersionConflict) {
+		t.Fatalf("stale save err=%v", err)
+	}
+	if len(stale.GetEvents()) != 1 {
+		t.Fatalf("stale events=%d, want 1", len(stale.GetEvents()))
+	}
+
+	latest, err := stream.ReadStream(ctx, event.StreamName(aggregateTable, rootID), 0, 10)
+	if err != nil || len(latest) != 2 {
+		t.Fatalf("latest records=%+v err=%v", latest, err)
+	}
+
 	projected := &repoEntity{}
-	projected.Initialize(map[string]any{"value": "two"}, nil)
+	projected.Initialize(map[string]any{"id": 102, "value": "two", "version": 0})
 	projectedID, _ := event.NewEventID()
 	if _, ok := projected.InsEntityId(projectedID); !ok {
 		t.Fatal("invalid projected root id")
 	}
-	if err := projected.RecordAndPublisherEvent(projected, repoEvent{Value: "two"}, false); err != nil {
+	if err := projected.RecordEvent(projected, repoEvent{Value: "two"}); err != nil {
 		t.Fatal(err)
 	}
 	proj := &repoProjection{readTable: readTable}
@@ -148,24 +183,24 @@ func TestRepositorySaveWithEventsAndProjection(t *testing.T) {
 	if err := db.DB().QueryRow("SELECT `value` FROM `" + readTable + "` WHERE `id` = 1").Scan(&value); err != nil || value != "two" {
 		t.Fatalf("read value=%q err=%v", value, err)
 	}
-	if pos, _ := checkpoints.Load(ctx, proj.Name()); pos != records[0].Position+1 {
-		t.Fatalf("checkpoint=%d, want %d", pos, records[0].Position+1)
+	if pos, _ := checkpoints.Load(ctx, proj.Name()); pos != latest[len(latest)-1].Position+1 {
+		t.Fatalf("checkpoint=%d, want %d", pos, latest[len(latest)-1].Position+1)
 	}
 
 	failed := &repoEntity{}
-	failed.Initialize(map[string]any{"value": "three"}, nil)
+	failed.Initialize(map[string]any{"id": 103, "value": "three", "version": 0})
 	failedID, _ := event.NewEventID()
 	if _, ok := failed.InsEntityId(failedID); !ok {
 		t.Fatal("invalid failed root id")
 	}
-	if err := failed.RecordAndPublisherEvent(failed, repoEvent{Value: "three"}, false); err != nil {
+	if err := failed.RecordEvent(failed, repoEvent{Value: "three"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.Save(ctx, failed, &repoProjection{readTable: readTable, fail: true}); err == nil {
 		t.Fatal("expected projection error")
 	}
 	var count int
-	if err := db.DB().QueryRow("SELECT COUNT(*) FROM `" + aggregateTable + "` WHERE `value` = 'three'").Scan(&count); err != nil || count != 0 {
+	if err := db.DB().QueryRow("SELECT COUNT(*) FROM `" + aggregateTable + "` WHERE `id` = 103").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("failed aggregate count=%d err=%v", count, err)
 	}
 	if len(failed.GetEvents()) != 1 {

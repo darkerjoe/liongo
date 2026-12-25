@@ -16,6 +16,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/ddd/event"
@@ -24,6 +25,10 @@ import (
 	"github.com/darkerjoe/liongo/ddd/projection"
 	"github.com/darkerjoe/liongo/internal/x/tools"
 )
+
+// ErrVersionConflict means an aggregate update was attempted with a stale
+// optimistic version.
+var ErrVersionConflict = errors.New("repository: version conflict")
 
 type Repository interface {
 	// ById 根据 id 返回实体实例
@@ -88,7 +93,12 @@ func (r *RepositoryFactory) ById(id string, em model.EntityModel) (model.Entity,
 	if err != nil {
 		return nil, err
 	}
-	return em.ScanRow(row)
+	entity, err := em.ScanRow(row)
+	if err != nil {
+		return nil, err
+	}
+	restoreEntityVersion(entity)
+	return entity, nil
 }
 
 // Search 条件查询
@@ -104,11 +114,20 @@ func (r *RepositoryFactory) Search(condition []core.DbCondition, em model.Entity
 		return nil, err
 	}
 	defer rows.Close()
-	return em.ScanRows(rows)
+	entities, err := em.ScanRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, entity := range entities {
+		restoreEntityVersion(entity)
+	}
+	return entities, nil
 }
 
 // Save 保存聚合，并在同一事务中追加事件。
 // projections 为空时为事件流异步模式；传入 projections 时为显式同步投影模式。
+// versioned 聚合必须把 version 放入 EntityAttr；新聚合 version=0 执行 Insert，
+// 已存在聚合使用 (pid, version) 乐观锁 Update。
 func (r *RepositoryFactory) Save(ctx context.Context, entity model.Entity, projections ...projection.Projection) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -119,10 +138,11 @@ func (r *RepositoryFactory) Save(ctx context.Context, entity model.Entity, proje
 	if err := r.ensure(); err != nil {
 		return err
 	}
-	data := entity.GetEntityAttr()
-	if len(data) == 0 {
+	originalAttrs := entity.GetEntityAttr()
+	if len(originalAttrs) == 0 {
 		return errors.New("repository: entity attributes are empty")
 	}
+	data := cloneAttrs(originalAttrs)
 
 	events := entity.GetEvents()
 	if len(events) > 0 && r.EventStore == nil {
@@ -132,13 +152,36 @@ func (r *RepositoryFactory) Save(ctx context.Context, entity model.Entity, proje
 		return errors.New("repository: checkpoint store is nil for synchronous projections")
 	}
 
+	rawVersion, hasVersion := data["version"]
+	currentVersion := entity.GetVersion()
+	if hasVersion {
+		parsed, ok := int64Value(rawVersion)
+		if !ok {
+			return errors.New("repository: version attribute must be numeric")
+		}
+		if currentVersion == 0 {
+			currentVersion = parsed
+		} else if currentVersion != parsed {
+			return fmt.Errorf("repository: entity version %d does not match version attribute %d", currentVersion, parsed)
+		}
+	} else if currentVersion > 0 {
+		return errors.New("repository: version attribute is required for an existing aggregate")
+	}
+	if len(events) > 0 && !hasVersion {
+		return errors.New("repository: event-bearing aggregate requires a version attribute")
+	}
+
+	nextVersion := int64(0)
+	if hasVersion {
+		nextVersion = currentVersion + 1
+		data["version"] = nextVersion
+	}
+
 	var (
-		envelopes   []event.Envelope
-		rootID      string
-		stream      string
-		nextVersion int64
+		envelopes []event.Envelope
+		rootID    string
+		stream    string
 	)
-	nextVersion = entity.GetVersion() + 1
 	if len(events) > 0 {
 		if id := entity.GetEntityId(); id != nil {
 			rootID = id.GetId()
@@ -159,8 +202,35 @@ func (r *RepositoryFactory) Save(ctx context.Context, entity model.Entity, proje
 
 	run := func(db core.Db) error {
 		db = db.SetContext(ctx)
-		if _, err := db.Table(r.Table).Save(data); err != nil {
-			return err
+		switch {
+		case !hasVersion:
+			// Legacy aggregates without a version attribute keep the old
+			// insert-or-update behavior. They cannot publish domain events.
+			if _, err := db.Table(r.Table).Save(data); err != nil {
+				return err
+			}
+		case currentVersion == 0:
+			if _, err := db.Table(r.Table).Insert(data); err != nil {
+				return err
+			}
+		default:
+			id, ok := data[r.pid()]
+			if !ok || isZeroValue(id) {
+				return errors.New("repository: existing aggregate requires a primary key")
+			}
+			result, err := db.Table(r.Table).
+				Where(map[string]any{r.pid(): id, "version": currentVersion}).
+				Update(data)
+			if err != nil {
+				return err
+			}
+			affected, err := result.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if affected == 0 {
+				return ErrVersionConflict
+			}
 		}
 		if len(envelopes) == 0 {
 			return nil
@@ -208,11 +278,103 @@ func (r *RepositoryFactory) Save(ctx context.Context, entity model.Entity, proje
 	}
 	if ownTx {
 		entity.ClearEvents()
-		if len(envelopes) > 0 {
+		if hasVersion {
 			entity.SetVersion(nextVersion)
+			originalAttrs["version"] = nextVersion
 		}
 	}
 	return nil
+}
+
+func cloneAttrs(in map[string]any) map[string]any {
+	out := make(map[string]any, len(in))
+	for key, value := range in {
+		out[key] = value
+	}
+	return out
+}
+
+func isZeroValue(value any) bool {
+	if value == nil {
+		return true
+	}
+	switch v := value.(type) {
+	case string:
+		return v == ""
+	case int:
+		return v == 0
+	case int8:
+		return v == 0
+	case int16:
+		return v == 0
+	case int32:
+		return v == 0
+	case int64:
+		return v == 0
+	case uint:
+		return v == 0
+	case uint8:
+		return v == 0
+	case uint16:
+		return v == 0
+	case uint32:
+		return v == 0
+	case uint64:
+		return v == 0
+	case float32:
+		return v == 0
+	case float64:
+		return v == 0
+	}
+	return false
+}
+
+func int64Value(value any) (int64, bool) {
+	switch v := value.(type) {
+	case int:
+		return int64(v), true
+	case int8:
+		return int64(v), true
+	case int16:
+		return int64(v), true
+	case int32:
+		return int64(v), true
+	case int64:
+		return v, true
+	case uint:
+		return int64(v), true
+	case uint8:
+		return int64(v), true
+	case uint16:
+		return int64(v), true
+	case uint32:
+		return int64(v), true
+	case uint64:
+		return int64(v), true
+	case float32:
+		return int64(v), true
+	case float64:
+		return int64(v), true
+	case string:
+		parsed, err := strconv.ParseInt(v, 10, 64)
+		return parsed, err == nil
+	}
+	return 0, false
+}
+
+func restoreEntityVersion(entity model.Entity) {
+	if entity == nil {
+		return
+	}
+	attrs := entity.GetEntityAttr()
+	if attrs == nil {
+		return
+	}
+	version, ok := int64Value(attrs["version"])
+	if !ok {
+		return
+	}
+	entity.SetVersion(version)
 }
 
 // NextPid 返回下一个主键ID
