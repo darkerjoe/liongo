@@ -95,14 +95,22 @@ func (eb *EntityBase) SetVersion(version int64) {
 	eb.Version = version
 }
 
-// 创建新的 EntityId 实例
+// 创建新的 EntityId 实例，并绑定到当前实体
 func (eb *EntityBase) NewEntityId() (EntityId, bool) {
-	return EntityIdStatic("")
+	entityID, ok := EntityIdStatic("")
+	if ok {
+		eb.EntityId = entityID
+	}
+	return entityID, ok
 }
 
-// 生成 EntityId 实例
+// 生成 EntityId 实例，并绑定到当前实体
 func (eb *EntityBase) InsEntityId(id string) (EntityId, bool) {
-	return EntityIdStatic(id)
+	entityID, ok := EntityIdStatic(id)
+	if ok {
+		eb.EntityId = entityID
+	}
+	return entityID, ok
 }
 
 // 实现接口方法: 返回领域实体唯一标识实例

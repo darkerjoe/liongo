@@ -10,6 +10,7 @@
 - Phase 2：新增 `ddd/projection`：Projection/Projector、checkpoint、MySQL checkpoint/lease、重试、批次消费与 Reset/rebuild 入口；迁移 `002_projection_checkpoints`。
 - Phase 3：`Repository.Save(ctx, entity, projections...)` 接入事件流、同步投影、checkpoint 和 Entity 版本；移除旧反射式 `infra.Projection` 与 `Save(entity, projection)`。
 - Phase 4：新增 Projection 失败记录/MySQL FailureStore、核心指标、`cmd/projection-replay` 运维命令和迁移 `003_projection_failures`；补充 `dev/examples/ddd-events` 与 MySQL Projector 端到端测试。
+- 修复 `EntityBase.NewEntityId/InsEntityId` 未绑定 `EntityId` 的问题；修复 MySQL JSON 读取的测试断言。
 
 ## v0.20.0 (2026-12-22)
 

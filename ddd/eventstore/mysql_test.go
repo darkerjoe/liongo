@@ -82,7 +82,10 @@ func TestMySQLStoreAppendReadAndRollback(t *testing.T) {
 	if err != nil || len(read) != 2 {
 		t.Fatalf("read=%+v err=%v", read, err)
 	}
-	if read[0].Metadata["trace_id"] != "trace-1" || string(read[0].Payload) != `{"id":"task-1"}` {
+	var payload struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(read[0].Payload, &payload); err != nil || payload.ID != "task-1" || read[0].Metadata["trace_id"] != "trace-1" {
 		t.Fatalf("decoded event=%+v", read[0])
 	}
 
