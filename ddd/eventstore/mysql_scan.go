@@ -23,6 +23,7 @@ import (
 )
 
 const eventSelectColumns = "`position`, `event_id`, `stream`, `stream_version`, `root_id`, `root_type`, `root_version`, `event_type`, `schema_version`, `payload`, `metadata`, `occurred_at`"
+const eventSelectColumnsPlain = "position, event_id, stream, stream_version, root_id, root_type, root_version, event_type, schema_version, payload, metadata, occurred_at"
 
 var tablePattern = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 
@@ -36,6 +37,10 @@ func executorFor(db core.Db) (sqlx.Executor, error) {
 
 func quoteTable(table string) string {
 	return "`" + table + "`"
+}
+
+func quotePostgresTable(table string) string {
+	return `"` + table + `"`
 }
 
 func scanRecords(rows *sql.Rows) ([]event.Record, error) {

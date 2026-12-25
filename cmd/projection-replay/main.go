@@ -20,12 +20,14 @@ import (
 	liongo "github.com/darkerjoe/liongo"
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/ddd/projection"
+	"github.com/darkerjoe/liongo/internal/db/postgres"
 	"github.com/darkerjoe/liongo/internal/x/envx"
 )
 
 func main() {
 	var (
-		dsn             = flag.String("dsn", "", "MySQL DSN; fallback to LIONGO_MYSQL_DSN")
+		driver          = flag.String("driver", "mysql", "event store driver: mysql or postgres")
+		dsn             = flag.String("dsn", "", "database DSN; fallback to LIONGO_MYSQL_DSN or LIONGO_POSTGRES_DSN")
 		projectionName  = flag.String("projection", "", "projection name")
 		checkpointTable = flag.String("checkpoint-table", "ddd_projection_checkpoints", "checkpoint table")
 		failureTable    = flag.String("failure-table", "ddd_projection_failures", "failure table")
@@ -49,14 +51,22 @@ func main() {
 		}
 	}
 
-	db, err := openDB(*dsn)
+	db, err := openDB(*driver, *dsn)
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer db.Close()
 
 	ctx := context.Background()
-	checkpoints, err := projection.NewMySQLCheckpoints(db, *checkpointTable)
+	var checkpoints projection.CheckpointStore
+	switch *driver {
+	case "mysql":
+		checkpoints, err = projection.NewMySQLCheckpoints(db, *checkpointTable)
+	case "postgres":
+		checkpoints, err = projection.NewPostgresCheckpoints(db, *checkpointTable)
+	default:
+		log.Fatalf("unsupported driver %q", *driver)
+	}
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -66,7 +76,13 @@ func main() {
 	}
 	fmt.Printf("projection=%s checkpoint=%d\n", *projectionName, position)
 
-	failures, err := projection.NewMySQLFailures(db, *failureTable)
+	var failures projection.FailureStore
+	switch *driver {
+	case "mysql":
+		failures, err = projection.NewMySQLFailures(db, *failureTable)
+	case "postgres":
+		failures, err = projection.NewPostgresFailures(db, *failureTable)
+	}
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -106,23 +122,37 @@ func main() {
 	fmt.Println("restart the application projector to replay from the checkpoint")
 }
 
-func openDB(flagDSN string) (core.Db, error) {
-	dsn := flagDSN
-	if dsn == "" {
-		dsn = envx.String("LIONGO_MYSQL_DSN", "")
-	}
-	if dsn == "" {
-		user, ok := envx.Lookup("LIONGO_MYSQL_USER")
-		if !ok || user == "" {
-			return nil, fmt.Errorf("set -dsn, LIONGO_MYSQL_DSN or LIONGO_MYSQL_USER")
+func openDB(driver, flagDSN string) (core.Db, error) {
+	switch driver {
+	case "postgres":
+		dsn := flagDSN
+		if dsn == "" {
+			dsn = envx.String("LIONGO_POSTGRES_DSN", "")
 		}
-		dsn = fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=true&loc=Local",
-			user,
-			envx.String("LIONGO_MYSQL_PASSWORD", ""),
-			envx.String("LIONGO_MYSQL_HOST", "127.0.0.1"),
-			envx.String("LIONGO_MYSQL_PORT", "3306"),
-			envx.String("LIONGO_MYSQL_DATABASE", "godevelop"),
-		)
+		if dsn == "" {
+			return nil, fmt.Errorf("set -dsn or LIONGO_POSTGRES_DSN for postgres")
+		}
+		return postgres.New(map[string]any{"dsn": dsn, "schema": "public"})
+	case "mysql":
+		dsn := flagDSN
+		if dsn == "" {
+			dsn = envx.String("LIONGO_MYSQL_DSN", "")
+		}
+		if dsn == "" {
+			user, ok := envx.Lookup("LIONGO_MYSQL_USER")
+			if !ok || user == "" {
+				return nil, fmt.Errorf("set -dsn, LIONGO_MYSQL_DSN or LIONGO_MYSQL_USER")
+			}
+			dsn = fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=true&loc=Local",
+				user,
+				envx.String("LIONGO_MYSQL_PASSWORD", ""),
+				envx.String("LIONGO_MYSQL_HOST", "127.0.0.1"),
+				envx.String("LIONGO_MYSQL_PORT", "3306"),
+				envx.String("LIONGO_MYSQL_DATABASE", "godevelop"),
+			)
+		}
+		return liongo.NewMysqlWithConf(&liongo.MysqlOpts{Type: "mysql", DSN: dsn})
+	default:
+		return nil, fmt.Errorf("unsupported driver %q", driver)
 	}
-	return liongo.NewMysqlWithConf(&liongo.MysqlOpts{Type: "mysql", DSN: dsn})
 }

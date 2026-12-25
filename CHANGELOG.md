@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- PostgreSQL DDD 事件管道：`eventstore.Postgres`、`projection.PostgresCheckpoints`、`projection.PostgresFailures`；
+- PostgreSQL 事件流/checkpoint/failure 迁移与集成测试；
+- `cmd/projection-replay -driver postgres`。
+
 ## v0.24.0 (2026-12-26)
 
 ### Added
