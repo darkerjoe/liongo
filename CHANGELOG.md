@@ -8,6 +8,7 @@
 - `Entity` 改为 `RecordEvent`，事件只能通过 `Repository.Save` 进入事务性事件流/outbox；
 - `Repository.Save` 使用版本化聚合 Insert/Update 语义，支持 `version` 乐观锁并使 `ById/Search` 恢复版本；
 - 新增 `projection.Runner` 作为 Projector 组生命周期启动器。
+- 新增本地 CI 工具：`docker-compose.ci.yml`、`ops/ci/ci-local.ps1`、`ops/ci/ci-local.sh`；支持 test/race/sqlserver/integration/all 和跳过 Docker/覆盖率。
 
 ## v0.21.0 (2026-12-26)
 

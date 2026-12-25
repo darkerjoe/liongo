@@ -26,6 +26,55 @@ Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`li
 - MySQL 8.0.30+ / PostgreSQL 16+ / SQLite 3.35+ / SQL Server 2019+（启用 DB 时）
 - Redis（启用 Redis Session/队列时）
 
+## 本地 CI
+
+不必消耗 GitHub Actions 额度，可以直接在本地运行 CI 等价检查。
+
+PowerShell（Windows）：
+
+```powershell
+.\ops\ci\ci-local.ps1 -Job test
+.\ops\ci\ci-local.ps1 -Job race
+.\ops\ci\ci-local.ps1 -Job sqlserver
+.\ops\ci\ci-local.ps1 -Job integration
+.\ops\ci\ci-local.ps1 -Job all
+```
+
+Bash（Linux/WSL/Git Bash）：
+
+```bash
+./ops/ci/ci-local.sh --job test
+./ops/ci/ci-local.sh --job race
+./ops/ci/ci-local.sh --job all
+```
+
+默认使用 `docker-compose.ci.yml` 启动以下服务：
+
+```text
+MySQL        127.0.0.1:13306
+PostgreSQL   127.0.0.1:15432
+SQL Server   127.0.0.1:11433
+MinIO        127.0.0.1:19000
+```
+
+如果本机已经有对应服务，使用 `-SkipDocker` / `--skip-docker`，并提供环境变量：
+
+```text
+LIONGO_MYSQL_DSN
+LIONGO_POSTGRES_DSN
+LIONGO_SQLSERVER_DSN
+LIONGO_S3_ENDPOINT / LIONGO_S3_BUCKET / LIONGO_S3_ACCESS_KEY / LIONGO_S3_SECRET_KEY
+```
+
+脚本还支持：
+
+```text
+-SkipCoverage / --skip-coverage   跳过覆盖率门禁
+-KeepServices / --keep-services   执行后不停止容器
+```
+
+本地 Windows 环境如缺少 `covdata` 工具，建议在 WSL2/Linux 中运行覆盖率和 race 检查；Windows 原生可运行 test、vet、gofmt 和依赖检查。
+
 ## 快速开始
 
 ```go
