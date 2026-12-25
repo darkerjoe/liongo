@@ -95,7 +95,7 @@ jobs:
           tmp=$(mktemp -d)
           cd "$tmp"
           go mod init smoke
-          go mod edit -require=github.com/darkerjoe/liongo@v0.25.0
+          go mod edit -require=github.com/darkerjoe/liongo@v0.26.0
           go mod edit -replace=github.com/darkerjoe/liongo=${GITHUB_WORKSPACE}
           cat > main.go <<'EOF'
           package main
