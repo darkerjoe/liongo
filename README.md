@@ -2,7 +2,7 @@
 
 Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`liongo` 为统一门面的 Go 应用框架。
 
-> 当前状态：**v0.24.0 DDD App 自动装配版**。已接入 MySQL、PostgreSQL、SQLite、SQL Server 驱动；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
+> 当前状态：**v0.25.0 DDD 多数据库事件管道版**。已接入 MySQL、PostgreSQL、SQLite、SQL Server 驱动；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
 >
 > DDD 事件流、事务性 outbox、Projection/Projector 按 `doc-workspace/liongo/ADR/0001-ddd-event-stream-projection.md` 落地：Phase 1-4 已提供事件流、Projector、Repository.Save、失败记录和 `cmd/projection-replay`；MySQL/PostgreSQL 集成测试已通过 CI。
 >
