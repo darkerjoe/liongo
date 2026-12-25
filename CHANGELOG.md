@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## v0.24.0 (2026-12-26)
 
 ### Added
 
 - `liongo.Options.Projectors` 与 `App.Run` 自动装配：HTTP Entry 与 Projection Runner 联合生命周期、相互取消。
+
+### Fixed
+
+- 稳定 MCP SSE 通知测试，避免覆盖率任务下 2 秒读取超时。
 
 ## v0.23.0 (2026-12-26)
 
