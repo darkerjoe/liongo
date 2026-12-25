@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- DDD 事件流/outbox/Projection/Projector 进入重建；冻结边界见 `doc-workspace/liongo/ADR/0001-ddd-event-stream-projection.md`；
+- 旧 `event.Store/Stream`、`infra.Projector` 与反射式 Projection 标记为非生产接口，等待新实现替换。
+
 ## v0.20.0 (2026-12-22)
 
 ### Changed

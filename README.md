@@ -3,6 +3,8 @@
 Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`liongo` 为统一门面的 Go 应用框架。
 
 > 当前状态：**v0.20.0 版本线重置版**。已接入 MySQL、PostgreSQL、SQLite、SQL Server 驱动；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
+>
+> DDD 事件流、事务性 outbox、Projection/Projector 正在按 `doc-workspace/liongo/ADR/0001-ddd-event-stream-projection.md` 重建；旧的 `event.Store/Stream`、`infra.Projector` 和反射式 Projection 不是生产接口。
 
 ## 能力
 
