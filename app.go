@@ -14,9 +14,8 @@ package liongo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"github.com/darkerjoe/liongo/internal/entry/api"
-	mcpregistry "github.com/darkerjoe/liongo/mcp/server/registry"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -26,9 +25,12 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/ddd/projection"
+	"github.com/darkerjoe/liongo/internal/entry/api"
 	entrycli "github.com/darkerjoe/liongo/internal/entry/cli"
 	"github.com/darkerjoe/liongo/internal/route"
 	"github.com/darkerjoe/liongo/internal/x/netx"
+	mcpregistry "github.com/darkerjoe/liongo/mcp/server/registry"
 )
 
 // Options 应用装配参数
@@ -82,6 +84,8 @@ type Options struct {
 	// Fallback 路由未命中时的兜底处理器(可选)
 	// 典型用法: mvc.Dispatcher，按三段前缀派发控制器
 	Fallback http.Handler
+	// Projectors 可选的 DDD 投影器；App.Run 会与 HTTP Entry 一起启动和停止.
+	Projectors []*projection.Projector
 }
 
 // normalize 补齐默认值并校验
@@ -149,9 +153,33 @@ func (a *App) routeHandler(fallback http.Handler) http.Handler {
 	})
 }
 
-// Run 兼容旧入口；等价于 app.API().Run(ctx)。
+// Run 启动 HTTP API Entry，并在配置 Projectors 时同时运行 Projection 组。
+// 任一 Projector 失败会取消 HTTP Entry；HTTP Entry 失败也会停止 Projector。
 func (a *App) Run(ctx context.Context) error {
-	return a.API().Run(ctx)
+	if len(a.opts.Projectors) == 0 {
+		return a.API().Run(ctx)
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	runner, err := projection.NewRunner(a.opts.Projectors...)
+	if err != nil {
+		return err
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errCh := make(chan error, 2)
+	go func() { errCh <- a.API().Run(runCtx) }()
+	go func() { errCh <- runner.Run(runCtx) }()
+	var firstErr error
+	for i := 0; i < 2; i++ {
+		err := <-errCh
+		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) && firstErr == nil {
+			firstErr = err
+		}
+		cancel()
+	}
+	return firstErr
 }
 
 // build 组装默认入口链路: recover( 应用中间件( serve ) )

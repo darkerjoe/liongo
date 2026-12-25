@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `liongo.Options.Projectors` 与 `App.Run` 自动装配：HTTP Entry 与 Projection Runner 联合生命周期、相互取消。
+
 ## v0.23.0 (2026-12-26)
 
 ### Added
