@@ -27,6 +27,10 @@ type Options struct {
 	Store       eventstore.Store
 	Projection  Projection
 	Checkpoints CheckpointStore
+	// Failures records events that exhaust all retry attempts. Optional.
+	Failures FailureStore
+	// Metrics receives projection counters and gauges. Optional.
+	Metrics core.Metrics
 	// DB is the transaction used for projection writes and checkpoint updates.
 	// It may be nil for in-memory tests/projections.
 	DB           core.Db
@@ -79,8 +83,12 @@ func NewProjector(opts Options) (*Projector, error) {
 	} else {
 		opts.Owner = ""
 	}
+	if opts.Metrics == nil {
+		opts.Metrics = core.NoopMetrics{}
+	}
 	return &Projector{
 		store: opts.Store, projection: opts.Projection, checkpoints: opts.Checkpoints,
+		failures: opts.Failures, metrics: opts.Metrics,
 		db: opts.DB, batchSize: opts.BatchSize, pollInterval: opts.PollInterval,
 		maxAttempts: opts.MaxAttempts, backoff: opts.Backoff,
 		leaseTTL: opts.LeaseTTL, owner: opts.Owner, name: name,

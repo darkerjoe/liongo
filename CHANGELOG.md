@@ -9,6 +9,7 @@
 - Phase 1：新增 `ddd/event.Envelope/Record`、`ddd/eventstore.Store`、内存 Store 与 MySQL stream/outbox 实现；迁移位于 `ops/migrations/event`。
 - Phase 2：新增 `ddd/projection`：Projection/Projector、checkpoint、MySQL checkpoint/lease、重试、批次消费与 Reset/rebuild 入口；迁移 `002_projection_checkpoints`。
 - Phase 3：`Repository.Save(ctx, entity, projections...)` 接入事件流、同步投影、checkpoint 和 Entity 版本；移除旧反射式 `infra.Projection` 与 `Save(entity, projection)`。
+- Phase 4：新增 Projection 失败记录/MySQL FailureStore、核心指标、`cmd/projection-replay` 运维命令和迁移 `003_projection_failures`。
 
 ## v0.20.0 (2026-12-22)
 

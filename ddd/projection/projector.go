@@ -24,6 +24,8 @@ type Projector struct {
 	store        eventstore.Store
 	projection   Projection
 	checkpoints  CheckpointStore
+	failures     FailureStore
+	metrics      core.Metrics
 	db           core.Db
 	batchSize    int
 	pollInterval time.Duration

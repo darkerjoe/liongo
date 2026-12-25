@@ -7,7 +7,7 @@
 // +----------------------------------------------------------------------
 // | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
 // +----------------------------------------------------------------------
-// | Description: Projector retry and transaction application
+// | Description: Projector retry, failure recording, and transaction application
 // +----------------------------------------------------------------------
 package projection
 
@@ -22,6 +22,8 @@ import (
 )
 
 func (p *Projector) applyWithRetry(ctx context.Context, record event.Record) error {
+	tags := map[string]string{"projection": p.name}
+	started := time.Now()
 	var lastErr error
 	for attempt := 1; attempt <= p.maxAttempts; attempt++ {
 		if err := ctx.Err(); err != nil {
@@ -29,6 +31,9 @@ func (p *Projector) applyWithRetry(ctx context.Context, record event.Record) err
 		}
 		lastErr = p.applyOnce(ctx, record)
 		if lastErr == nil {
+			p.metrics.Counter("liongo_projection_events_total", 1, tags)
+			p.metrics.Gauge("liongo_projection_checkpoint_position", float64(record.Position), tags)
+			p.metrics.Histogram("liongo_projection_apply_duration_seconds", time.Since(started).Seconds(), tags)
 			return nil
 		}
 		if errors.Is(lastErr, ErrLeaseLost) {
@@ -45,7 +50,24 @@ func (p *Projector) applyWithRetry(ctx context.Context, record event.Record) err
 		case <-timer.C:
 		}
 	}
-	return fmt.Errorf("%w: %v", ErrProjectionFailed, lastErr)
+
+	wrapped := fmt.Errorf("%w: %v", ErrProjectionFailed, lastErr)
+	if p.failures != nil {
+		failure := Failure{
+			Projection: p.name,
+			Position:   record.Position,
+			EventID:    record.ID,
+			Attempts:   p.maxAttempts,
+			Error:      lastErr.Error(),
+			FailedAt:   time.Now().UTC(),
+		}
+		if err := p.failures.Record(ctx, p.db, failure); err != nil {
+			return errors.Join(wrapped, fmt.Errorf("projection: record failure: %w", err))
+		}
+	}
+	p.metrics.Counter("liongo_projection_failures_total", 1, tags)
+	p.metrics.Histogram("liongo_projection_apply_duration_seconds", time.Since(started).Seconds(), tags)
+	return wrapped
 }
 
 func (p *Projector) applyOnce(ctx context.Context, record event.Record) error {

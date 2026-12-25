@@ -123,8 +123,9 @@ func TestProjectorRetriesAndKeepsCheckpointOnFailure(t *testing.T) {
 	checkpoints2 := NewMemoryCheckpoints()
 	projection2 := newTestProjection()
 	projection2.fail = 1
+	failures := NewMemoryFailures()
 	projector2, err := NewProjector(Options{
-		Store: store2, Projection: projection2, Checkpoints: checkpoints2,
+		Store: store2, Projection: projection2, Checkpoints: checkpoints2, Failures: failures,
 		BatchSize: 10, MaxAttempts: 1, Backoff: time.Millisecond,
 	})
 	if err != nil {
@@ -135,6 +136,9 @@ func TestProjectorRetriesAndKeepsCheckpointOnFailure(t *testing.T) {
 	}
 	if pos, _ := checkpoints2.Load(ctx, projection2.Name()); pos != 0 {
 		t.Fatalf("checkpoint after failure=%d, want 0", pos)
+	}
+	if list, _ := failures.List(ctx, projection2.Name(), 10); len(list) != 1 || list[0].EventID != "e3" {
+		t.Fatalf("failures=%+v", list)
 	}
 }
 
