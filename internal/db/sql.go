@@ -255,6 +255,31 @@ func (m *SQL) Order(order map[string]string, optimize bool) core.Db {
 	return m
 }
 
+// ExecContext executes a query on the current connection or transaction.
+// It is used by infrastructure components that need transaction-aware raw SQL.
+func (m *SQL) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return m.conn().ExecContext(ctx, query, args...)
+}
+
+// QueryContext executes a query returning rows on the current connection or transaction.
+func (m *SQL) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return m.conn().QueryContext(ctx, query, args...)
+}
+
+// QueryRowContext executes a query returning one row on the current connection or transaction.
+func (m *SQL) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return m.conn().QueryRowContext(ctx, query, args...)
+}
+
 // Find 单条结果查询
 func (m *SQL) Find() (*sql.Row, error) {
 	m.builder.Find()

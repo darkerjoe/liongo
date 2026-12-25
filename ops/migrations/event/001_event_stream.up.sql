@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS `ddd_event_stream` (
+    `position` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `event_id` CHAR(36) NOT NULL,
+    `stream` VARCHAR(255) NOT NULL,
+    `stream_version` BIGINT NOT NULL,
+    `root_id` VARCHAR(128) NOT NULL,
+    `root_type` VARCHAR(128) NOT NULL,
+    `root_version` BIGINT NOT NULL DEFAULT 0,
+    `event_type` VARCHAR(255) NOT NULL,
+    `schema_version` INT NOT NULL DEFAULT 1,
+    `payload` JSON NOT NULL,
+    `metadata` JSON NULL,
+    `occurred_at` DATETIME(6) NOT NULL,
+    `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (`position`),
+    UNIQUE KEY `uk_ddd_event_stream_event_id` (`event_id`),
+    UNIQUE KEY `uk_ddd_event_stream_stream_version` (`stream`, `stream_version`),
+    KEY `idx_ddd_event_stream_stream` (`stream`, `stream_version`),
+    KEY `idx_ddd_event_stream_root` (`root_type`, `root_id`, `root_version`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
