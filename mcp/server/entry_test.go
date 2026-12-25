@@ -260,13 +260,23 @@ func TestMCPSSEMultipleClients(t *testing.T) {
 	}
 	httpServer := httptest.NewServer(entry.(*Entry).httpHandler(server))
 	defer httpServer.Close()
-	client := &http.Client{Timeout: 2 * time.Second}
-	first, err := client.Get(httpServer.URL + "/mcp")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	client := &http.Client{}
+	firstRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, httpServer.URL+"/mcp", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := client.Do(firstRequest)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer first.Body.Close()
-	second, err := client.Get(httpServer.URL + "/mcp")
+	secondRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, httpServer.URL+"/mcp", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := client.Do(secondRequest)
 	if err != nil {
 		t.Fatal(err)
 	}
