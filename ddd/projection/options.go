@@ -32,6 +32,9 @@ type Options struct {
 	Failures FailureStore
 	// Upcasters upgrades old event schema versions before projection. Optional.
 	Upcasters []event.Upcaster
+	// FailurePolicy controls stop/continue behavior after retries are exhausted.
+	// The default is FailurePolicyStop.
+	FailurePolicy FailurePolicy
 	// Metrics receives projection counters and gauges. Optional.
 	Metrics core.Metrics
 	// DB is the transaction used for projection writes and checkpoint updates.
@@ -89,9 +92,15 @@ func NewProjector(opts Options) (*Projector, error) {
 	if opts.Metrics == nil {
 		opts.Metrics = core.NoopMetrics{}
 	}
+	if opts.FailurePolicy != FailurePolicyStop && opts.FailurePolicy != FailurePolicyContinue {
+		return nil, ErrInvalidFailurePolicy
+	}
+	if opts.FailurePolicy == FailurePolicyContinue && opts.Failures == nil {
+		return nil, errors.New("projection: continue on failure requires a failure store")
+	}
 	return &Projector{
 		store: opts.Store, projection: opts.Projection, checkpoints: opts.Checkpoints,
-		failures: opts.Failures, upcasters: opts.Upcasters, metrics: opts.Metrics,
+		failures: opts.Failures, upcasters: opts.Upcasters, failurePolicy: opts.FailurePolicy, metrics: opts.Metrics,
 		db: opts.DB, batchSize: opts.BatchSize, pollInterval: opts.PollInterval,
 		maxAttempts: opts.MaxAttempts, backoff: opts.Backoff,
 		leaseTTL: opts.LeaseTTL, owner: opts.Owner, name: name,

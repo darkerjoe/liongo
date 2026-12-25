@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- SQLite / SQL Server 事件流、checkpoint、failure 实现与迁移；
+- `cmd/projection-replay -driver sqlite|sqlserver`；
+- `projection.FailurePolicy`：`FailurePolicyContinue` 可记录死信后推进 checkpoint，要求配置 FailureStore；默认仍为停止；
+- PostgreSQL/SQLite/SQL Server 事件管道集成测试；
+- 完整 DDD 参考项目：`dev/examples/ddd-task`（Task 聚合、Repository、事件流、Projector、读模型、SQLite）。
+
 ## v0.25.0 (2026-12-26)
 
 ### Added

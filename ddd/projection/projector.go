@@ -22,20 +22,21 @@ import (
 
 // Projector consumes a durable event stream and applies one Projection.
 type Projector struct {
-	store        eventstore.Store
-	projection   Projection
-	checkpoints  CheckpointStore
-	failures     FailureStore
-	upcasters    []event.Upcaster
-	metrics      core.Metrics
-	db           core.Db
-	batchSize    int
-	pollInterval time.Duration
-	maxAttempts  int
-	backoff      time.Duration
-	leaseTTL     time.Duration
-	owner        string
-	name         string
+	store         eventstore.Store
+	projection    Projection
+	checkpoints   CheckpointStore
+	failures      FailureStore
+	upcasters     []event.Upcaster
+	failurePolicy FailurePolicy
+	metrics       core.Metrics
+	db            core.Db
+	batchSize     int
+	pollInterval  time.Duration
+	maxAttempts   int
+	backoff       time.Duration
+	leaseTTL      time.Duration
+	owner         string
+	name          string
 }
 
 // RunOnce processes at most one batch. A zero count without error means no

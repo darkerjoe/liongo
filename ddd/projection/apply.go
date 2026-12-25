@@ -70,6 +70,13 @@ func (p *Projector) applyWithRetry(ctx context.Context, record event.Record) err
 	}
 	p.metrics.Counter("liongo_projection_failures_total", 1, tags)
 	p.metrics.Histogram("liongo_projection_apply_duration_seconds", time.Since(started).Seconds(), tags)
+	if p.failurePolicy == FailurePolicyContinue {
+		if err := p.checkpoints.Save(ctx, p.db, p.name, record.Position, p.owner); err != nil {
+			return errors.Join(wrapped, fmt.Errorf("projection: advance past failed event: %w", err))
+		}
+		p.metrics.Counter("liongo_projection_events_skipped_total", 1, tags)
+		return nil
+	}
 	return wrapped
 }
 

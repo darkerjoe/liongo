@@ -98,6 +98,38 @@ func TestProjectorRunOnceAndCheckpoint(t *testing.T) {
 	}
 }
 
+func TestProjectorContinueOnFailure(t *testing.T) {
+	ctx := context.Background()
+	store := newProjectionStore(t, projectionEnvelope("e1"), projectionEnvelope("e2"))
+	checkpoints := NewMemoryCheckpoints()
+	projection := newTestProjection()
+	projection.fail = 1
+	failures := NewMemoryFailures()
+	projector, err := NewProjector(Options{
+		Store: store, Projection: projection, Checkpoints: checkpoints, Failures: failures,
+		FailurePolicy: FailurePolicyContinue, BatchSize: 10, MaxAttempts: 1, Backoff: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	processed, err := projector.RunOnce(ctx)
+	if err != nil || processed != 2 {
+		t.Fatalf("first run processed=%d err=%v", processed, err)
+	}
+	if pos, _ := checkpoints.Load(ctx, projection.Name()); pos != 2 {
+		t.Fatalf("checkpoint after skipped failure=%d, want 2", pos)
+	}
+	if list, _ := failures.List(ctx, projection.Name(), 10); len(list) != 1 || list[0].EventID != "e1" {
+		t.Fatalf("failures=%+v", list)
+	}
+	if processed, err := projector.RunOnce(ctx); err != nil || processed != 0 {
+		t.Fatalf("second run processed=%d err=%v", processed, err)
+	}
+	if projection.seen["e2"] != 1 {
+		t.Fatalf("projection state=%v", projection.seen)
+	}
+}
+
 func TestProjectorRetriesAndKeepsCheckpointOnFailure(t *testing.T) {
 	ctx := context.Background()
 	store := newProjectionStore(t, projectionEnvelope("e1"))
