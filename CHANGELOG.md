@@ -7,6 +7,7 @@
 - DDD 事件流/outbox/Projection/Projector 进入重建；冻结边界见 `doc-workspace/liongo/ADR/0001-ddd-event-stream-projection.md`；
 - 旧 `event.Store/Stream`、`infra.Projector` 与反射式 Projection 标记为非生产接口，等待新实现替换。
 - Phase 1：新增 `ddd/event.Envelope/Record`、`ddd/eventstore.Store`、内存 Store 与 MySQL stream/outbox 实现；迁移位于 `ops/migrations/event`。
+- Phase 2：新增 `ddd/projection`：Projection/Projector、checkpoint、MySQL checkpoint/lease、重试、批次消费与 Reset/rebuild 入口；迁移 `002_projection_checkpoints`。
 
 ## v0.20.0 (2026-12-22)
 

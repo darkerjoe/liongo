@@ -12,7 +12,6 @@
 package eventstore
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -20,23 +19,15 @@ import (
 
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/ddd/event"
+	"github.com/darkerjoe/liongo/internal/x/sqlx"
 )
 
 const eventSelectColumns = "`position`, `event_id`, `stream`, `stream_version`, `root_id`, `root_type`, `root_version`, `event_type`, `schema_version`, `payload`, `metadata`, `occurred_at`"
 
 var tablePattern = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 
-// sqlExecutor is implemented by the framework SQL drivers. The core.Db
-// interface intentionally does not expose raw SQL, while the event stream needs
-// transaction-aware SQL for ordered reads and version checks.
-type sqlExecutor interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-func executorFor(db core.Db) (sqlExecutor, error) {
-	exec, ok := db.(sqlExecutor)
+func executorFor(db core.Db) (sqlx.Executor, error) {
+	exec, ok := sqlx.ExecutorFor(db)
 	if !ok {
 		return nil, ErrUnsupportedStore
 	}

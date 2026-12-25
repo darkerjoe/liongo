@@ -1,0 +1,167 @@
+// +----------------------------------------------------------------------
+// | darkerjoe [ TheNightGaveMeBlackEyes,ButIUseThemToSearchForLight ]
+// +----------------------------------------------------------------------
+// | Copyright (c) 2026 darkerjoe
+// +----------------------------------------------------------------------
+// | Licensed ( MIT )
+// +----------------------------------------------------------------------
+// | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
+// +----------------------------------------------------------------------
+// | Description: Projector checkpoint/retry/replay tests
+// +----------------------------------------------------------------------
+package projection
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/ddd/event"
+	"github.com/darkerjoe/liongo/ddd/eventstore"
+)
+
+type testProjection struct {
+	mu       sync.Mutex
+	fail     int
+	calls    int
+	seen     map[string]int
+	seenLive map[string]bool
+}
+
+func newTestProjection() *testProjection {
+	return &testProjection{seen: make(map[string]int), seenLive: make(map[string]bool)}
+}
+
+func (p *testProjection) Name() string { return "test-projection" }
+
+func (p *testProjection) Apply(_ context.Context, _ core.Db, record event.Record) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.calls++
+	if p.fail > 0 {
+		p.fail--
+		return errors.New("injected projection failure")
+	}
+	if p.seenLive[record.ID] {
+		return nil
+	}
+	p.seenLive[record.ID] = true
+	p.seen[record.ID]++
+	return nil
+}
+
+func newProjectionStore(t *testing.T, envelopes ...event.Envelope) *eventstore.Memory {
+	t.Helper()
+	store := eventstore.NewMemory()
+	if _, err := store.Append(context.Background(), nil, "root:task:task-1", 0, envelopes); err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
+
+func projectionEnvelope(id string) event.Envelope {
+	return event.Envelope{
+		ID: id, Type: "task.created", SchemaVersion: 1,
+		RootID: "task-1", RootType: "task", RootVersion: 1,
+		OccurredAt: time.Now().UTC(), Payload: json.RawMessage(`{"id":"task-1"}`),
+	}
+}
+
+func TestProjectorRunOnceAndCheckpoint(t *testing.T) {
+	ctx := context.Background()
+	store := newProjectionStore(t, projectionEnvelope("e1"), projectionEnvelope("e2"))
+	checkpoints := NewMemoryCheckpoints()
+	projection := newTestProjection()
+	projector, err := NewProjector(Options{
+		Store: store, Projection: projection, Checkpoints: checkpoints,
+		BatchSize: 10, MaxAttempts: 2, Backoff: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	processed, err := projector.RunOnce(ctx)
+	if err != nil || processed != 2 {
+		t.Fatalf("processed=%d err=%v", processed, err)
+	}
+	if pos, _ := checkpoints.Load(ctx, projection.Name()); pos != 2 {
+		t.Fatalf("checkpoint=%d, want 2", pos)
+	}
+	if projection.seen["e1"] != 1 || projection.seen["e2"] != 1 {
+		t.Fatalf("projection state=%v", projection.seen)
+	}
+	if processed, err := projector.RunOnce(ctx); err != nil || processed != 0 {
+		t.Fatalf("second run processed=%d err=%v", processed, err)
+	}
+}
+
+func TestProjectorRetriesAndKeepsCheckpointOnFailure(t *testing.T) {
+	ctx := context.Background()
+	store := newProjectionStore(t, projectionEnvelope("e1"))
+	checkpoints := NewMemoryCheckpoints()
+	projection := newTestProjection()
+	projection.fail = 1
+	projector, err := NewProjector(Options{
+		Store: store, Projection: projection, Checkpoints: checkpoints,
+		BatchSize: 10, MaxAttempts: 2, Backoff: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	processed, err := projector.RunOnce(ctx)
+	if err != nil || processed != 1 {
+		t.Fatalf("retry processed=%d err=%v", processed, err)
+	}
+	if pos, _ := checkpoints.Load(ctx, projection.Name()); pos != 1 {
+		t.Fatalf("checkpoint=%d, want 1", pos)
+	}
+
+	store2 := newProjectionStore(t, projectionEnvelope("e3"))
+	checkpoints2 := NewMemoryCheckpoints()
+	projection2 := newTestProjection()
+	projection2.fail = 1
+	projector2, err := NewProjector(Options{
+		Store: store2, Projection: projection2, Checkpoints: checkpoints2,
+		BatchSize: 10, MaxAttempts: 1, Backoff: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := projector2.RunOnce(ctx); !errors.Is(err, ErrProjectionFailed) {
+		t.Fatalf("failure error=%v", err)
+	}
+	if pos, _ := checkpoints2.Load(ctx, projection2.Name()); pos != 0 {
+		t.Fatalf("checkpoint after failure=%d, want 0", pos)
+	}
+}
+
+func TestProjectorResetReplays(t *testing.T) {
+	ctx := context.Background()
+	store := newProjectionStore(t, projectionEnvelope("e1"), projectionEnvelope("e2"))
+	checkpoints := NewMemoryCheckpoints()
+	projection := newTestProjection()
+	projector, err := NewProjector(Options{
+		Store: store, Projection: projection, Checkpoints: checkpoints,
+		BatchSize: 10, MaxAttempts: 1, Backoff: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := projector.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	projection.seenLive = make(map[string]bool)
+	projection.seen = make(map[string]int)
+	if err := projector.Reset(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := projector.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if projection.seen["e1"] != 1 || projection.seen["e2"] != 1 {
+		t.Fatalf("replayed state=%v", projection.seen)
+	}
+}
