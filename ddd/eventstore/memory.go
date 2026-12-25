@@ -40,6 +40,20 @@ func NewMemory() *Memory {
 	}
 }
 
+// CurrentVersion returns the latest stream version, or zero for a new stream.
+func (m *Memory) CurrentVersion(ctx context.Context, stream string) (int64, error) {
+	ctx = normalizeContext(ctx)
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	if !streamPattern.MatchString(stream) {
+		return 0, fmt.Errorf("%w: %q", ErrInvalidStream, stream)
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.versions[stream], nil
+}
+
 // Append appends events to a stream. The transaction argument is ignored by
 // the memory implementation; database-backed stores use it.
 func (m *Memory) Append(ctx context.Context, _ core.Db, stream string, expectedVersion int64, events []event.Envelope) ([]event.Record, error) {

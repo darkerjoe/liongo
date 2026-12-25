@@ -28,6 +28,10 @@ type Entity interface {
 	ClearEvents()
 	// 返回当前领域事件发布器实例
 	GetPublisher() Publisher
+	// GetVersion 返回根的版本，用于事件元数据与乐观并发.
+	GetVersion() int64
+	// SetVersion 设置根的版本.
+	SetVersion(version int64)
 	// 记录和发布领域事件
 	RecordAndPublisherEvent(self Entity, event event.Event, isPublish bool) error
 	// // 取得当前领域事件订阅器
@@ -49,6 +53,7 @@ type EntityBase struct {
 	EntityId   EntityId
 	Events     []event.Event
 	Publisher  Publisher
+	Version    int64
 }
 
 // 结构体初始化方法
@@ -57,6 +62,7 @@ func (eb *EntityBase) Initialize(attr map[string]any, publisher Publisher) {
 	eb.Events = make([]event.Event, 0)
 	eb.EntityAttr = attr
 	eb.Publisher = publisher
+	eb.Version = 0
 }
 
 // GetEntityAttr() 返回领域实体属性集合
@@ -77,6 +83,16 @@ func (eb *EntityBase) ClearEvents() {
 // 实现接口方法: 返回当前领域事件发布器实例
 func (eb *EntityBase) GetPublisher() Publisher {
 	return eb.Publisher
+}
+
+// GetVersion returns the root version used in event metadata.
+func (eb *EntityBase) GetVersion() int64 {
+	return eb.Version
+}
+
+// SetVersion sets the root version.
+func (eb *EntityBase) SetVersion(version int64) {
+	eb.Version = version
 }
 
 // 创建新的 EntityId 实例

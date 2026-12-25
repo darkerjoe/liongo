@@ -50,6 +50,35 @@ func NewEventID() (string, error) {
 	return tools.BuildUid(7)
 }
 
+// StreamName returns the canonical stream name for a root.
+func StreamName(rootType, rootID string) string {
+	return "root:" + rootType + ":" + rootID
+}
+
+// EnvelopeFromEvent converts a domain event to a durable event envelope.
+func EnvelopeFromEvent(domain Event, rootID, rootType string, rootVersion int64) (Envelope, error) {
+	if domain == nil {
+		return Envelope{}, errors.New("event: domain event is nil")
+	}
+	id, err := NewEventID()
+	if err != nil {
+		return Envelope{}, fmt.Errorf("event: create id: %w", err)
+	}
+	payload, err := json.Marshal(domain)
+	if err != nil {
+		return Envelope{}, fmt.Errorf("event: encode payload: %w", err)
+	}
+	envelope := Envelope{
+		ID: id, Type: domain.GetName(), SchemaVersion: 1,
+		RootID: rootID, RootType: rootType, RootVersion: rootVersion,
+		OccurredAt: domain.GetOccurredOn(), Payload: payload,
+	}
+	if err := envelope.Validate(); err != nil {
+		return Envelope{}, err
+	}
+	return envelope, nil
+}
+
 // Validate checks the durable event invariants.
 func (e Envelope) Validate() error {
 	if strings.TrimSpace(e.ID) == "" {

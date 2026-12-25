@@ -7,17 +7,21 @@
 // +----------------------------------------------------------------------
 // | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
 // +----------------------------------------------------------------------
-// | Description: Repository 存储库接口
+// | Description: Repository 存储库接口与实现
 // +----------------------------------------------------------------------
 package infra
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/ddd/event"
+	"github.com/darkerjoe/liongo/ddd/eventstore"
 	"github.com/darkerjoe/liongo/ddd/model"
+	"github.com/darkerjoe/liongo/ddd/projection"
 	"github.com/darkerjoe/liongo/internal/x/tools"
 )
 
@@ -26,8 +30,8 @@ type Repository interface {
 	ById(id string, model model.EntityModel) (model.Entity, error)
 	// Search 条件查询
 	Search(condition []core.DbCondition, model model.EntityModel) ([]model.Entity, error)
-	// Save 实体保存
-	Save(entity model.Entity, projection Projection) []error
+	// Save 在同一事务内保存聚合和事件；传入 projections 时执行同步投影并推进 checkpoint.
+	Save(ctx context.Context, entity model.Entity, projections ...projection.Projection) error
 	// NextPid 返回下一个主键ID
 	NextPid() int
 	// NextUid 返回下一个外键ID
@@ -37,9 +41,11 @@ type Repository interface {
 // RepositoryFactory 存储库工厂类
 // 表名与主键列在构造时绑定, 因此 Repository 接口无需传入表名
 type RepositoryFactory struct {
-	Db    core.Db // 数据库连接
-	Table string  // 表名
-	Pid   string  // 主键列名, 默认 "id"
+	Db          core.Db                    // 数据库连接
+	Table       string                     // 表名
+	Pid         string                     // 主键列名, 默认 "id"
+	EventStore  eventstore.Store           // 事件流存储；有事件时必须提供
+	Checkpoints projection.CheckpointStore // 同步投影 checkpoint；有 projection 时需要
 }
 
 // 架构函数
@@ -101,50 +107,110 @@ func (r *RepositoryFactory) Search(condition []core.DbCondition, em model.Entity
 	return em.ScanRows(rows)
 }
 
-// Save 实体保存
-// 在事务内执行: 先投影, 再按主键是否存在决定 Update/Insert;
-// 若当前 Db 已在事务中, 则直接复用该事务
-func (r *RepositoryFactory) Save(entity model.Entity, projection Projection) []error {
+// Save 保存聚合，并在同一事务中追加事件。
+// projections 为空时为事件流异步模式；传入 projections 时为显式同步投影模式。
+func (r *RepositoryFactory) Save(ctx context.Context, entity model.Entity, projections ...projection.Projection) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if entity == nil {
-		return []error{errors.New("repository: entity is nil")}
+		return errors.New("repository: entity is nil")
 	}
 	if err := r.ensure(); err != nil {
-		return []error{err}
+		return err
 	}
-
 	data := entity.GetEntityAttr()
 	if len(data) == 0 {
-		return []error{errors.New("repository: entity attributes are empty")}
+		return errors.New("repository: entity attributes are empty")
+	}
+
+	events := entity.GetEvents()
+	if len(events) > 0 && r.EventStore == nil {
+		return errors.New("repository: event store is nil for entity with events")
+	}
+	if len(events) > 0 && len(projections) > 0 && r.Checkpoints == nil {
+		return errors.New("repository: checkpoint store is nil for synchronous projections")
+	}
+
+	var (
+		envelopes   []event.Envelope
+		rootID      string
+		stream      string
+		nextVersion int64
+	)
+	nextVersion = entity.GetVersion() + 1
+	if len(events) > 0 {
+		if id := entity.GetEntityId(); id != nil {
+			rootID = id.GetId()
+		}
+		if rootID == "" {
+			return errors.New("repository: root id is empty")
+		}
+		stream = event.StreamName(r.Table, rootID)
+		envelopes = make([]event.Envelope, 0, len(events))
+		for i := range events {
+			envelope, err := event.EnvelopeFromEvent(events[i], rootID, r.Table, nextVersion)
+			if err != nil {
+				return fmt.Errorf("repository: event %d: %w", i, err)
+			}
+			envelopes = append(envelopes, envelope)
+		}
 	}
 
 	run := func(db core.Db) error {
-		// 1. 投影: 把领域事件转换为读模型/副作用
-		if projection != nil {
-			var errs []error
-			for name, err := range projection.Project(projection, entity) {
-				if err != nil {
-					errs = append(errs, fmt.Errorf("repository: project %s: %w", name, err))
+		db = db.SetContext(ctx)
+		if _, err := db.Table(r.Table).Save(data); err != nil {
+			return err
+		}
+		if len(envelopes) == 0 {
+			return nil
+		}
+		current, err := r.EventStore.CurrentVersion(ctx, stream)
+		if err != nil {
+			return err
+		}
+		records, err := r.EventStore.Append(ctx, db, stream, current, envelopes)
+		if err != nil {
+			return err
+		}
+		for _, p := range projections {
+			if p == nil {
+				return errors.New("repository: projection is nil")
+			}
+			name := p.Name()
+			if name == "" {
+				return errors.New("repository: projection name is empty")
+			}
+			for i := range records {
+				if err := p.Apply(ctx, db, records[i]); err != nil {
+					return err
+				}
+				if err := r.Checkpoints.Save(ctx, db, name, records[i].Position, ""); err != nil {
+					return err
 				}
 			}
-			if len(errs) != 0 {
-				return errors.Join(errs...)
-			}
-		}
-		// 2. 落库: 数据中含主键时走 Update, 否则 Insert
-		_, err := db.Table(r.Table).Save(data)
-		return err
-	}
-
-	// 已在事务中则直接执行, 避免嵌套事务
-	if checker, ok := r.Db.(interface{ InTransaction() bool }); ok && checker.InTransaction() {
-		if err := run(r.Db); err != nil {
-			return []error{err}
 		}
 		return nil
 	}
 
-	if err := r.Db.Transaction(run); err != nil {
-		return []error{err}
+	ownTx := true
+	if checker, ok := r.Db.(interface{ InTransaction() bool }); ok && checker.InTransaction() {
+		ownTx = false
+	}
+	var err error
+	if ownTx {
+		err = r.Db.Transaction(run)
+	} else {
+		err = run(r.Db)
+	}
+	if err != nil {
+		return err
+	}
+	if ownTx {
+		entity.ClearEvents()
+		if len(envelopes) > 0 {
+			entity.SetVersion(nextVersion)
+		}
 	}
 	return nil
 }

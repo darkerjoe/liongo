@@ -49,6 +49,7 @@ var streamPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,254}$`)
 // open their own transaction. expectedVersion is the stream version the caller
 // observed before appending; 0 means the stream must be empty.
 type Store interface {
+	CurrentVersion(ctx context.Context, stream string) (int64, error)
 	Append(ctx context.Context, tx core.Db, stream string, expectedVersion int64, events []event.Envelope) ([]event.Record, error)
 	Read(ctx context.Context, fromPosition int64, limit int) ([]event.Record, error)
 	ReadStream(ctx context.Context, stream string, fromVersion int64, limit int) ([]event.Record, error)

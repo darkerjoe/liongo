@@ -46,6 +46,26 @@ func NewMySQL(db core.Db, table string) (*MySQL, error) {
 	return &MySQL{db: db, table: table}, nil
 }
 
+// CurrentVersion returns the latest stream version, or zero for a new stream.
+func (s *MySQL) CurrentVersion(ctx context.Context, stream string) (int64, error) {
+	ctx = normalizeContext(ctx)
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	if !streamPattern.MatchString(stream) {
+		return 0, fmt.Errorf("%w: %q", ErrInvalidStream, stream)
+	}
+	exec, err := executorFor(s.db)
+	if err != nil {
+		return 0, err
+	}
+	var current int64
+	if err := exec.QueryRowContext(ctx, "SELECT COALESCE(MAX(`stream_version`), 0) FROM "+quoteTable(s.table)+" WHERE `stream` = ?", stream).Scan(&current); err != nil {
+		return 0, fmt.Errorf("eventstore: read current stream version: %w", err)
+	}
+	return current, nil
+}
+
 // Append appends a batch atomically. If tx is nil the store opens its own
 // transaction; callers persisting an aggregate should pass the repository
 // transaction so aggregate and events commit together.

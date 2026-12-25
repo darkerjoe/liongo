@@ -42,6 +42,9 @@ func TestMemoryAppendAndRead(t *testing.T) {
 	if len(records) != 2 || records[0].Position != 1 || records[1].Position != 2 {
 		t.Fatalf("records=%+v", records)
 	}
+	if version, err := store.CurrentVersion(ctx, "root:task:task-1"); err != nil || version != 2 {
+		t.Fatalf("version=%d err=%v", version, err)
+	}
 	all, err := store.Read(ctx, 0, 10)
 	if err != nil || len(all) != 2 {
 		t.Fatalf("all=%+v err=%v", all, err)

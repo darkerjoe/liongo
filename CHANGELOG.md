@@ -8,6 +8,7 @@
 - 旧 `event.Store/Stream`、`infra.Projector` 与反射式 Projection 标记为非生产接口，等待新实现替换。
 - Phase 1：新增 `ddd/event.Envelope/Record`、`ddd/eventstore.Store`、内存 Store 与 MySQL stream/outbox 实现；迁移位于 `ops/migrations/event`。
 - Phase 2：新增 `ddd/projection`：Projection/Projector、checkpoint、MySQL checkpoint/lease、重试、批次消费与 Reset/rebuild 入口；迁移 `002_projection_checkpoints`。
+- Phase 3：`Repository.Save(ctx, entity, projections...)` 接入事件流、同步投影、checkpoint 和 Entity 版本；移除旧反射式 `infra.Projection` 与 `Save(entity, projection)`。
 
 ## v0.20.0 (2026-12-22)
 
