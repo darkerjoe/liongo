@@ -84,7 +84,7 @@ function Invoke-ExternalModuleSmoke {
         $env:GOWORK = 'off'
         & go mod init smoke 2>$null | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'smoke: go mod init failed' }
-        & go mod edit '-require=github.com/darkerjoe/liongo@v0.21.0'
+        & go mod edit '-require=github.com/darkerjoe/liongo@v0.22.0'
         if ($LASTEXITCODE -ne 0) { throw 'smoke: go mod edit require failed' }
         & go mod edit "-replace=github.com/darkerjoe/liongo=$script:RepoRoot"
         if ($LASTEXITCODE -ne 0) { throw 'smoke: go mod edit replace failed' }
