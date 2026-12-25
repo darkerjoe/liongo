@@ -120,16 +120,24 @@ func (s *MySQLCheckpoints) Save(ctx context.Context, tx core.Db, projection stri
 
 // Reset sets a projection checkpoint back to zero for replay/rebuild.
 func (s *MySQLCheckpoints) Reset(ctx context.Context, projection string) error {
+	return s.Rewind(ctx, projection, 0)
+}
+
+// Rewind moves a projection checkpoint backward and clears its lease.
+func (s *MySQLCheckpoints) Rewind(ctx context.Context, projection string, position int64) error {
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if position < 0 {
+		return ErrInvalidPosition
 	}
 	exec, err := s.executor(nil)
 	if err != nil {
 		return err
 	}
-	_, err = exec.ExecContext(ctx, "INSERT INTO `"+s.table+"` (`projection`, `position`, `lease_owner`, `lease_until`, `updated_at`) VALUES (?, 0, '', NULL, ?) ON DUPLICATE KEY UPDATE `position` = 0, `lease_owner` = '', `lease_until` = NULL, `updated_at` = VALUES(`updated_at`)", projection, time.Now().UTC())
+	_, err = exec.ExecContext(ctx, "INSERT INTO `"+s.table+"` (`projection`, `position`, `lease_owner`, `lease_until`, `updated_at`) VALUES (?, ?, '', NULL, ?) ON DUPLICATE KEY UPDATE `position` = VALUES(`position`), `lease_owner` = '', `lease_until` = NULL, `updated_at` = VALUES(`updated_at`)", projection, position, time.Now().UTC())
 	if err != nil {
-		return fmt.Errorf("projection: reset checkpoint: %w", err)
+		return fmt.Errorf("projection: rewind checkpoint: %w", err)
 	}
 	return nil
 }

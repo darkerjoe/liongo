@@ -31,6 +31,9 @@ func (p *Projector) applyWithRetry(ctx context.Context, record event.Record) err
 		}
 		lastErr = p.applyOnce(ctx, record)
 		if lastErr == nil {
+			if p.failures != nil {
+				_ = p.failures.Clear(ctx, p.name, record.Position)
+			}
 			p.metrics.Counter("liongo_projection_events_total", 1, tags)
 			p.metrics.Gauge("liongo_projection_checkpoint_position", float64(record.Position), tags)
 			p.metrics.Histogram("liongo_projection_apply_duration_seconds", time.Since(started).Seconds(), tags)
@@ -71,6 +74,11 @@ func (p *Projector) applyWithRetry(ctx context.Context, record event.Record) err
 }
 
 func (p *Projector) applyOnce(ctx context.Context, record event.Record) error {
+	envelope, err := event.Upcast(record.Envelope, p.upcasters)
+	if err != nil {
+		return err
+	}
+	record.Envelope = envelope
 	if p.db != nil {
 		return p.db.Transaction(func(tx core.Db) error {
 			if err := p.projection.Apply(ctx, tx, record); err != nil {

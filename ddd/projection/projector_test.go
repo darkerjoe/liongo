@@ -140,6 +140,15 @@ func TestProjectorRetriesAndKeepsCheckpointOnFailure(t *testing.T) {
 	if list, _ := failures.List(ctx, projection2.Name(), 10); len(list) != 1 || list[0].EventID != "e3" {
 		t.Fatalf("failures=%+v", list)
 	}
+	if position, err := projector2.ReplayFailure(ctx); err != nil || position != 0 {
+		t.Fatalf("replay position=%d err=%v", position, err)
+	}
+	if processed, err := projector2.RunOnce(ctx); err != nil || processed != 1 {
+		t.Fatalf("replay processed=%d err=%v", processed, err)
+	}
+	if list, _ := failures.List(ctx, projection2.Name(), 10); len(list) != 0 {
+		t.Fatalf("failure record should be cleared after success, got %+v", list)
+	}
 }
 
 func TestProjectorResetReplays(t *testing.T) {

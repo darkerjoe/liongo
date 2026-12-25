@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Projection 失败恢复：`CheckpointStore.Rewind`、`Projector.ReplayFailure`、`projection.ReplayFailure`、`cmd/projection-replay -replay-failure`；
+- Projector 成功重放后自动清除对应 failure 记录；
+- 事件 Schema 升级：`event.Upcaster`、`event.Upcast`、`projection.Options.Upcasters`。
+
 ## v0.22.0 (2026-12-26)
 
 ### Changed

@@ -33,6 +33,8 @@ type CheckpointStore interface {
 	// Save advances the checkpoint monotonically. When owner is non-empty the
 	// store must verify that the lease still belongs to owner.
 	Save(ctx context.Context, tx core.Db, projection string, position int64, owner string) error
+	// Rewind moves the checkpoint backward to position and clears any lease.
+	Rewind(ctx context.Context, projection string, position int64) error
 	Reset(ctx context.Context, projection string) error
 }
 

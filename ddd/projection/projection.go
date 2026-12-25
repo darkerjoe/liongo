@@ -24,6 +24,8 @@ var (
 	ErrLeaseLost = errors.New("projection: lease lost")
 	// ErrProjectionFailed means the projection handler returned an error after retries.
 	ErrProjectionFailed = errors.New("projection: apply failed")
+	// ErrNoFailure means the projection has no recorded failure to replay.
+	ErrNoFailure = errors.New("projection: no failure record")
 )
 
 // Projection applies one durable event to a read model. Apply must be

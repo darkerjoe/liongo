@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
+	"github.com/darkerjoe/liongo/ddd/event"
 	"github.com/darkerjoe/liongo/ddd/eventstore"
 )
 
@@ -25,6 +26,7 @@ type Projector struct {
 	projection   Projection
 	checkpoints  CheckpointStore
 	failures     FailureStore
+	upcasters    []event.Upcaster
 	metrics      core.Metrics
 	db           core.Db
 	batchSize    int

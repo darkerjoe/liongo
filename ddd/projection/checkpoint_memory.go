@@ -90,13 +90,21 @@ func (s *MemoryCheckpoints) Save(ctx context.Context, _ core.Db, projection stri
 
 // Reset sets a projection checkpoint back to zero for replay/rebuild.
 func (s *MemoryCheckpoints) Reset(ctx context.Context, projection string) error {
+	return s.Rewind(ctx, projection, 0)
+}
+
+// Rewind moves a projection checkpoint backward and clears its lease.
+func (s *MemoryCheckpoints) Rewind(ctx context.Context, projection string, position int64) error {
 	if ctx != nil && ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if position < 0 {
+		return ErrInvalidPosition
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry := s.entry(projection)
-	entry.position = 0
+	entry.position = position
 	entry.owner = ""
 	entry.until = time.Time{}
 	return nil

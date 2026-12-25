@@ -30,18 +30,22 @@ func main() {
 		checkpointTable = flag.String("checkpoint-table", "ddd_projection_checkpoints", "checkpoint table")
 		failureTable    = flag.String("failure-table", "ddd_projection_failures", "failure table")
 		reset           = flag.Bool("reset", false, "reset projection checkpoint to 0")
+		replayFailure   = flag.Bool("replay-failure", false, "rewind checkpoint to the first recorded failure")
 		listFailures    = flag.Bool("list-failures", false, "list recorded failures")
 		clearFailures   = flag.Bool("clear-failures", false, "clear recorded failures")
-		yes             = flag.Bool("yes", false, "confirm reset/clear")
+		yes             = flag.Bool("yes", false, "confirm reset/replay/clear")
 	)
 	flag.Parse()
 
 	if *projectionName == "" {
 		log.Fatal("-projection is required")
 	}
-	if *reset || *clearFailures {
+	if *reset && *replayFailure {
+		log.Fatal("-reset and -replay-failure are mutually exclusive")
+	}
+	if *reset || *replayFailure || *clearFailures {
 		if !*yes {
-			log.Fatal("reset/clear requires -yes")
+			log.Fatal("reset/replay/clear requires -yes")
 		}
 	}
 
@@ -71,6 +75,13 @@ func main() {
 			log.Fatal(err)
 		}
 		fmt.Printf("checkpoint reset: projection=%s\n", *projectionName)
+	}
+	if *replayFailure {
+		position, err := projection.ReplayFailure(ctx, checkpoints, failures, *projectionName)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("checkpoint rewound before failure: projection=%s position=%d\n", *projectionName, position)
 	}
 	if *clearFailures || *listFailures {
 		items, err := failures.List(ctx, *projectionName, 1000)
