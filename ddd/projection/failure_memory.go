@@ -95,3 +95,34 @@ func (s *MemoryFailures) Clear(ctx context.Context, projection string, position 
 	delete(s.items, failureKey{projection: projection, position: position})
 	return nil
 }
+
+// Count returns the number of failure records for a projection.
+func (s *MemoryFailures) Count(ctx context.Context, projection string) (int64, error) {
+	if ctx != nil && ctx.Err() != nil {
+		return 0, ctx.Err()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var count int64
+	for key := range s.items {
+		if key.projection == projection {
+			count++
+		}
+	}
+	return count, nil
+}
+
+// ClearAll removes every failure record for a projection.
+func (s *MemoryFailures) ClearAll(ctx context.Context, projection string) error {
+	if ctx != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key := range s.items {
+		if key.projection == projection {
+			delete(s.items, key)
+		}
+	}
+	return nil
+}

@@ -13,6 +13,7 @@ package projection
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
@@ -37,6 +38,10 @@ type Projector struct {
 	leaseTTL      time.Duration
 	owner         string
 	name          string
+	stateMu       sync.RWMutex
+	running       bool
+	lastErr       error
+	lastErrAt     time.Time
 }
 
 // RunOnce processes at most one batch. A zero count without error means no
@@ -85,9 +90,12 @@ func (p *Projector) Run(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	p.setState(true, nil)
+	defer p.setState(false, nil)
 	for {
 		processed, err := p.RunOnce(ctx)
 		if err != nil {
+			p.setLastError(err)
 			return err
 		}
 		if processed > 0 {
@@ -100,6 +108,28 @@ func (p *Projector) Run(ctx context.Context) error {
 			return ctx.Err()
 		case <-timer.C:
 		}
+	}
+}
+
+func (p *Projector) setState(running bool, err error) {
+	p.stateMu.Lock()
+	defer p.stateMu.Unlock()
+	p.running = running
+	if err != nil {
+		p.lastErr = err
+		p.lastErrAt = time.Now().UTC()
+	} else if running {
+		p.lastErr = nil
+		p.lastErrAt = time.Time{}
+	}
+}
+
+func (p *Projector) setLastError(err error) {
+	p.stateMu.Lock()
+	defer p.stateMu.Unlock()
+	p.lastErr = err
+	if err != nil {
+		p.lastErrAt = time.Now().UTC()
 	}
 }
 

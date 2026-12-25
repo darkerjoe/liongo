@@ -28,6 +28,10 @@ var (
 	ErrNoFailure = errors.New("projection: no failure record")
 	// ErrInvalidFailurePolicy means the configured failure policy is unknown.
 	ErrInvalidFailurePolicy = errors.New("projection: invalid failure policy")
+	// ErrProjectionNotRebuildable means the projection does not implement Rebuilder.
+	ErrProjectionNotRebuildable = errors.New("projection: projection is not rebuildable")
+	// ErrLeaseNotAcquired means another projector instance owns the projection lease.
+	ErrLeaseNotAcquired = errors.New("projection: lease not acquired")
 )
 
 // FailurePolicy controls what happens after all retry attempts are exhausted.

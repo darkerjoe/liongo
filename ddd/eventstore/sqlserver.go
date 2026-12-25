@@ -75,6 +75,27 @@ func (s *SQLServer) CurrentVersion(ctx context.Context, stream string) (int64, e
 	return current, nil
 }
 
+// LatestPosition returns the latest global event position.
+func (s *SQLServer) LatestPosition(ctx context.Context) (int64, error) {
+	ctx = normalizeContext(ctx)
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	exec, err := executorFor(s.db)
+	if err != nil {
+		return 0, err
+	}
+	query, err := sqlServerQuery("SELECT COALESCE(MAX(position), 0) FROM [" + s.table + "]")
+	if err != nil {
+		return 0, err
+	}
+	var position int64
+	if err := exec.QueryRowContext(ctx, query).Scan(&position); err != nil {
+		return 0, fmt.Errorf("eventstore: read latest position: %w", err)
+	}
+	return position, nil
+}
+
 // Append appends a batch atomically. If tx is nil the store opens its own
 // transaction; callers persisting an aggregate should pass the repository
 // transaction so aggregate and events commit together.

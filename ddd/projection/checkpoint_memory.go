@@ -93,6 +93,11 @@ func (s *MemoryCheckpoints) Reset(ctx context.Context, projection string) error 
 	return s.Rewind(ctx, projection, 0)
 }
 
+// RewindTx is a transactional variant for rebuilds. Memory ignores tx.
+func (s *MemoryCheckpoints) RewindTx(ctx context.Context, _ core.Db, projection string, position int64) error {
+	return s.Rewind(ctx, projection, position)
+}
+
 // Rewind moves a projection checkpoint backward and clears its lease.
 func (s *MemoryCheckpoints) Rewind(ctx context.Context, projection string, position int64) error {
 	if ctx != nil && ctx.Err() != nil {

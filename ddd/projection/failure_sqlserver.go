@@ -132,3 +132,42 @@ func (s *SQLServerFailures) Clear(ctx context.Context, projection string, positi
 	}
 	return nil
 }
+
+// Count returns the number of failure records for a projection.
+func (s *SQLServerFailures) Count(ctx context.Context, projection string) (int64, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	exec, err := s.executor(nil)
+	if err != nil {
+		return 0, err
+	}
+	query, err := sqlServerQuery("SELECT COUNT(*) FROM [" + s.table + "] WHERE [projection] = ?")
+	if err != nil {
+		return 0, err
+	}
+	var count int64
+	if err := exec.QueryRowContext(ctx, query, projection).Scan(&count); err != nil {
+		return 0, fmt.Errorf("projection: count failures: %w", err)
+	}
+	return count, nil
+}
+
+// ClearAll removes every failure record for a projection.
+func (s *SQLServerFailures) ClearAll(ctx context.Context, projection string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	exec, err := s.executor(nil)
+	if err != nil {
+		return err
+	}
+	query, err := sqlServerQuery("DELETE FROM [" + s.table + "] WHERE [projection] = ?")
+	if err != nil {
+		return err
+	}
+	if _, err := exec.ExecContext(ctx, query, projection); err != nil {
+		return fmt.Errorf("projection: clear failures: %w", err)
+	}
+	return nil
+}

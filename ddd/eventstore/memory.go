@@ -30,7 +30,21 @@ type Memory struct {
 	nextPosition int64
 }
 
-var _ Store = (*Memory)(nil)
+var (
+	_ Store         = (*Memory)(nil)
+	_ PositionStore = (*Memory)(nil)
+)
+
+// LatestPosition returns the latest assigned global position.
+func (m *Memory) LatestPosition(ctx context.Context) (int64, error) {
+	ctx = normalizeContext(ctx)
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.nextPosition, nil
+}
 
 // NewMemory creates an empty in-memory event stream.
 func NewMemory() *Memory {

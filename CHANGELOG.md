@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- CQRS 骨架：`ddd/command`、`ddd/query` Dispatcher/Middleware；
+- DTO 基础：`ddd/dto` 分页、ID、批量结果；
+- 读侧 DAO：`ddd/dao.ReadDAO`；
+- 读模型注册与一致性：`ddd/readmodel`；
+- Projector 运维：`Status`、`Runner.Status`、`Worker`（`/healthz`、`/status`）、`Rebuild` 与 `Rebuilder`；
+- `PositionStore`、`FailureStats`、`FailureClearer`、事务性 checkpoint 回退。
+
 ## v0.26.0 (2026-12-26)
 
 ### Added

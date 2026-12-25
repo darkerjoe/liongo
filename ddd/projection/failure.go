@@ -40,3 +40,13 @@ type FailureStore interface {
 	List(ctx context.Context, projection string, limit int) ([]Failure, error)
 	Clear(ctx context.Context, projection string, position int64) error
 }
+
+// FailureStats exposes failure counts for status/health endpoints.
+type FailureStats interface {
+	Count(ctx context.Context, projection string) (int64, error)
+}
+
+// FailureClearer clears all failure records for a projection during rebuild.
+type FailureClearer interface {
+	ClearAll(ctx context.Context, projection string) error
+}

@@ -2,7 +2,7 @@
 
 Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`liongo` 为统一门面的 Go 应用框架。
 
-> 当前状态：**v0.26.0 DDD 全链路参考版**。DDD 事件管道支持 MySQL、PostgreSQL、SQLite、SQL Server；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
+> 当前状态：**v0.27.0 CQRS/DDD 平台版**。DDD 事件管道支持 MySQL、PostgreSQL、SQLite、SQL Server；新增 CQRS、DTO/DAO、独立 Projector Worker、读模型重建与状态观测；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
 >
 > DDD 事件流、事务性 outbox、Projection/Projector 按 `doc-workspace/liongo/ADR/0001-ddd-event-stream-projection.md` 落地：Phase 1-4 已提供事件流、Projector、Repository.Save、失败记录和 `cmd/projection-replay`；MySQL/PostgreSQL/SQLite/SQL Server 事件管道已实现并有集成测试。
 >
@@ -17,7 +17,7 @@ Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`li
 - 集中配置：`app.json`、`routes.json`、组件 JSON
 - API / CLI / gRPC / MQ / MCP 入口：`app.API()`、`app.CLI()`、`app.Entry(name)`
 - Cache、Cookie、DB、Lang、Logger、Session、Validate、Notifier、OAuth
-- DDD、MVC、ORM、Migrate
+- DDD、CQRS、DTO/DAO、MVC、ORM、Migrate
 - FileSystem：local、S3 兼容、OSS 原生
 - 文件上传、切片上传、文件缓存、图片 Resize/Thumbnail
 - MCP Server / Client：stdio、Streamable HTTP、tools/resources/prompts

@@ -120,3 +120,34 @@ func (s *MySQLFailures) Clear(ctx context.Context, projection string, position i
 	}
 	return nil
 }
+
+// Count returns the number of failure records for a projection.
+func (s *MySQLFailures) Count(ctx context.Context, projection string) (int64, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	exec, err := s.executor(nil)
+	if err != nil {
+		return 0, err
+	}
+	var count int64
+	if err := exec.QueryRowContext(ctx, "SELECT COUNT(*) FROM `"+s.table+"` WHERE `projection` = ?", projection).Scan(&count); err != nil {
+		return 0, fmt.Errorf("projection: count failures: %w", err)
+	}
+	return count, nil
+}
+
+// ClearAll removes every failure record for a projection.
+func (s *MySQLFailures) ClearAll(ctx context.Context, projection string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	exec, err := s.executor(nil)
+	if err != nil {
+		return err
+	}
+	if _, err := exec.ExecContext(ctx, "DELETE FROM `"+s.table+"` WHERE `projection` = ?", projection); err != nil {
+		return fmt.Errorf("projection: clear failures: %w", err)
+	}
+	return nil
+}

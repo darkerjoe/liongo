@@ -38,6 +38,14 @@ func newTestProjection() *testProjection {
 
 func (p *testProjection) Name() string { return "test-projection" }
 
+func (p *testProjection) Clear(context.Context, core.Db) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.seen = make(map[string]int)
+	p.seenLive = make(map[string]bool)
+	return nil
+}
+
 func (p *testProjection) Apply(_ context.Context, _ core.Db, record event.Record) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -95,6 +103,39 @@ func TestProjectorRunOnceAndCheckpoint(t *testing.T) {
 	}
 	if processed, err := projector.RunOnce(ctx); err != nil || processed != 0 {
 		t.Fatalf("second run processed=%d err=%v", processed, err)
+	}
+}
+
+func TestProjectorRebuildAndStatus(t *testing.T) {
+	ctx := context.Background()
+	store := newProjectionStore(t, projectionEnvelope("e1"), projectionEnvelope("e2"))
+	checkpoints := NewMemoryCheckpoints()
+	projection := newTestProjection()
+	projector, err := NewProjector(Options{
+		Store: store, Projection: projection, Checkpoints: checkpoints,
+		BatchSize: 10, MaxAttempts: 1, Backoff: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if processed, err := projector.RunOnce(ctx); err != nil || processed != 2 {
+		t.Fatalf("processed=%d err=%v", processed, err)
+	}
+	status, err := projector.Status(ctx)
+	if err != nil || status.Checkpoint != 2 || status.LatestPosition != 2 || status.Lag != 0 {
+		t.Fatalf("status=%+v err=%v", status, err)
+	}
+	if err := projector.Rebuild(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if pos, _ := checkpoints.Load(ctx, projection.Name()); pos != 0 {
+		t.Fatalf("checkpoint after rebuild=%d, want 0", pos)
+	}
+	if len(projection.seen) != 0 {
+		t.Fatalf("read model not cleared: %v", projection.seen)
+	}
+	if processed, err := projector.RunOnce(ctx); err != nil || processed != 2 {
+		t.Fatalf("replay processed=%d err=%v", processed, err)
 	}
 }
 

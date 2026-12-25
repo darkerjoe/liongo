@@ -131,13 +131,22 @@ func (s *SQLServerCheckpoints) Reset(ctx context.Context, projection string) err
 
 // Rewind moves a projection checkpoint backward and clears its lease.
 func (s *SQLServerCheckpoints) Rewind(ctx context.Context, projection string, position int64) error {
+	return s.rewind(ctx, nil, projection, position)
+}
+
+// RewindTx moves a checkpoint inside the rebuild transaction.
+func (s *SQLServerCheckpoints) RewindTx(ctx context.Context, tx core.Db, projection string, position int64) error {
+	return s.rewind(ctx, tx, projection, position)
+}
+
+func (s *SQLServerCheckpoints) rewind(ctx context.Context, tx core.Db, projection string, position int64) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if position < 0 {
 		return ErrInvalidPosition
 	}
-	exec, err := s.executor(nil)
+	exec, err := s.executor(tx)
 	if err != nil {
 		return err
 	}
