@@ -7,17 +7,14 @@
 // +----------------------------------------------------------------------
 // | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
 // +----------------------------------------------------------------------
-// | Description: MySQL-backed event stream/outbox
+// | Description: MySQL-backed event stream/outbox operations
 // +----------------------------------------------------------------------
 package eventstore
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
-	"regexp"
-	"strings"
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
@@ -25,17 +22,6 @@ import (
 )
 
 const defaultMySQLTable = "ddd_event_stream"
-
-var tablePattern = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
-
-// SQL executor interface implemented by the framework SQL drivers. The core.Db
-// interface intentionally does not expose raw SQL, while the event stream needs
-// transaction-aware SQL for locking and ordered reads.
-type sqlExecutor interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
 
 // MySQL is a DB-backed event stream/outbox implementation.
 type MySQL struct {
@@ -152,7 +138,7 @@ func (s *MySQL) Read(ctx context.Context, fromPosition int64, limit int) ([]even
 	if err != nil {
 		return nil, err
 	}
-	rows, err := exec.QueryContext(ctx, "SELECT `position`, `event_id`, `stream`, `stream_version`, `root_id`, `root_type`, `root_version`, `event_type`, `schema_version`, `payload`, `metadata`, `occurred_at` FROM "+quoteTable(s.table)+" WHERE `position` > ? ORDER BY `position` ASC LIMIT ?", fromPosition, limit)
+	rows, err := exec.QueryContext(ctx, "SELECT "+eventSelectColumns+" FROM "+quoteTable(s.table)+" WHERE `position` > ? ORDER BY `position` ASC LIMIT ?", fromPosition, limit)
 	if err != nil {
 		return nil, fmt.Errorf("eventstore: read events: %w", err)
 	}
@@ -176,75 +162,10 @@ func (s *MySQL) ReadStream(ctx context.Context, stream string, fromVersion int64
 	if err != nil {
 		return nil, err
 	}
-	rows, err := exec.QueryContext(ctx, "SELECT `position`, `event_id`, `stream`, `stream_version`, `root_id`, `root_type`, `root_version`, `event_type`, `schema_version`, `payload`, `metadata`, `occurred_at` FROM "+quoteTable(s.table)+" WHERE `stream` = ? AND `stream_version` > ? ORDER BY `stream_version` ASC LIMIT ?", stream, fromVersion, limit)
+	rows, err := exec.QueryContext(ctx, "SELECT "+eventSelectColumns+" FROM "+quoteTable(s.table)+" WHERE `stream` = ? AND `stream_version` > ? ORDER BY `stream_version` ASC LIMIT ?", stream, fromVersion, limit)
 	if err != nil {
 		return nil, fmt.Errorf("eventstore: read stream: %w", err)
 	}
 	defer rows.Close()
 	return scanRecords(rows)
-}
-
-func scanRecords(rows *sql.Rows) ([]event.Record, error) {
-	records := make([]event.Record, 0)
-	for rows.Next() {
-		var (
-			record      event.Record
-			payload     []byte
-			metadata    []byte
-			schema      int
-			rootVersion int64
-		)
-		if err := rows.Scan(
-			&record.Position,
-			&record.ID,
-			&record.Stream,
-			&record.StreamVersion,
-			&record.RootID,
-			&record.RootType,
-			&rootVersion,
-			&record.Type,
-			&schema,
-			&payload,
-			&metadata,
-			&record.OccurredAt,
-		); err != nil {
-			return nil, fmt.Errorf("eventstore: scan event: %w", err)
-		}
-		record.Envelope.RootVersion = rootVersion
-		record.Envelope.SchemaVersion = schema
-		record.Envelope.Payload = append(json.RawMessage(nil), payload...)
-		if len(metadata) > 0 && string(metadata) != "null" {
-			if err := json.Unmarshal(metadata, &record.Envelope.Metadata); err != nil {
-				return nil, fmt.Errorf("eventstore: decode metadata: %w", err)
-			}
-		}
-		records = append(records, record)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("eventstore: iterate events: %w", err)
-	}
-	return records, nil
-}
-
-func executorFor(db core.Db) (sqlExecutor, error) {
-	exec, ok := db.(sqlExecutor)
-	if !ok {
-		return nil, ErrUnsupportedStore
-	}
-	return exec, nil
-}
-
-func quoteTable(table string) string {
-	return "`" + table + "`"
-}
-
-func classifyWriteError(stream string, streamVersion int64, err error) error {
-	message := strings.ToLower(err.Error())
-	if strings.Contains(message, "duplicate") {
-		if strings.Contains(message, "event_id") {
-			return fmt.Errorf("%w: %v", ErrDuplicateEvent, err)
-		}
-		return fmt.Errorf("%w: stream %q version %d: %v", ErrVersionConflict, stream, streamVersion, err)
-	}
-	return fmt.Errorf("eventstore: append event: %w", err)
 }
