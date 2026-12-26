@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.40.1 (2026-12-27)
+
+### Changed
+
+- MVC 代码按职责拆分：action、route、middleware、security、binding、errors、observability、context；
+- 删除重复的绑定、错误处理和可观测性实现，复用统一 helper。
+
 ## v0.40.0 (2026-12-27)
 
 ### Added
