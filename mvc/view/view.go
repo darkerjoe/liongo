@@ -28,6 +28,11 @@ type ErrorRenderer interface {
 	RenderError(req api.Request, res api.Response, status int, message string) error
 }
 
+// ErrorDetailRenderer 可选: 在统一错误响应中携带字段级校验错误等结构化详情。
+type ErrorDetailRenderer interface {
+	RenderErrorDetail(req api.Request, res api.Response, status int, message string, details any) error
+}
+
 // write 统一写出 header/status/body
 func write(res api.Response, status int, contentType, body string) error {
 	res.SetHeaders("Content-Type", contentType)
@@ -49,10 +54,16 @@ func statusMessage(status int) string {
 		return "Not Found"
 	case 405:
 		return "Method Not Allowed"
+	case 406:
+		return "Not Acceptable"
 	case 409:
 		return "Conflict"
 	case 413:
 		return "Request Entity Too Large"
+	case 415:
+		return "Unsupported Media Type"
+	case 422:
+		return "Unprocessable Entity"
 	case 429:
 		return "Too Many Requests"
 	case 500:

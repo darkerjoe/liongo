@@ -52,10 +52,15 @@ func (j *JSON) Render(req api.Request, res api.Response, name string, data any) 
 
 // RenderError 输出错误响应
 func (j *JSON) RenderError(req api.Request, res api.Response, status int, message string) error {
+	return j.RenderErrorDetail(req, res, status, message, nil)
+}
+
+// RenderErrorDetail 输出带字段详情的错误响应。
+func (j *JSON) RenderErrorDetail(req api.Request, res api.Response, status int, message string, details any) error {
 	if message == "" {
 		message = statusMessage(status)
 	}
-	body := core.Envelope{Code: status * 100, Message: message, Data: nil, TraceID: api.TraceID(req)}
+	body := core.Envelope{Code: status * 100, Message: message, Data: details, TraceID: api.TraceID(req)}
 	return j.writeJSON(res, status, body)
 }
 

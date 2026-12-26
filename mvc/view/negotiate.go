@@ -39,6 +39,21 @@ func (n *Negotiator) Render(req api.Request, res api.Response, name string, data
 	return n.JSON.Render(req, res, name, data)
 }
 
+// RenderErrorDetail 按协商结果输出带字段详情的错误。
+func (n *Negotiator) RenderErrorDetail(req api.Request, res api.Response, status int, message string, details any) error {
+	target := n.JSON
+	if n.choose(req) == n.HTML && n.HTML != nil {
+		target = n.HTML
+	}
+	if renderer, ok := target.(ErrorDetailRenderer); ok {
+		return renderer.RenderErrorDetail(req, res, status, message, details)
+	}
+	if renderer, ok := target.(ErrorRenderer); ok {
+		return renderer.RenderError(req, res, status, message)
+	}
+	return n.RenderError(req, res, status, message)
+}
+
 // RenderError 按协商结果输出错误
 func (n *Negotiator) RenderError(req api.Request, res api.Response, status int, message string) error {
 	target := n.JSON

@@ -2,7 +2,7 @@
 
 Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`liongo` 为统一门面的 Go 应用框架。
 
-> 当前状态：**v0.39.0 通用运维接口版**。DDD 已按 domain/application/infrastructure/interfaces 分层；`bootstrap` 装配层、`memory` DB、CQRS 幂等/事务/Metrics/Trace 中间件可用；事件管道支持 MySQL、PostgreSQL、SQLite、SQL Server；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
+> 当前状态：**v0.40.0 MVC 生产化版**。DDD 已按 domain/application/infrastructure/interfaces 分层；`bootstrap` 装配层、`memory` DB、CQRS 幂等/事务/Metrics/Trace 中间件可用；事件管道支持 MySQL、PostgreSQL、SQLite、SQL Server；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
 >
 > DDD 事件流、事务性 outbox、Projection/Projector 按 `doc-workspace/liongo/ADR/0001-ddd-event-stream-projection.md` 落地：Phase 1-4 已提供事件流、Projector、Repository.Save、失败记录和 `cmd/projection-replay`；MySQL/PostgreSQL/SQLite/SQL Server 事件管道已实现并有集成测试。
 >
@@ -118,6 +118,29 @@ GET /ddd/metrics
 ```text
 POST /rebuild
 POST /replay
+```
+
+## MVC 生产化
+
+MVC 现已支持：
+
+```text
+声明式路由与路径参数
+Action 级方法/Content-Type 约束
+Action 中间件与 Guard
+JSON/Form 绑定、嵌套结构、slice、time.Time
+BindAndValidate 与字段级 422 错误
+Session/Authenticate/CSRF/Authorize 安全扩展点
+Action 级 Metrics / Trace / 日志
+HTML 模板 DefaultDir 默认寻址
+HTML 模板启动校验
+并发测试、Benchmark、压测
+```
+
+完整说明：
+
+```text
+doc-workspace/liongo/22-MVC生产化接入规范.md
 ```
 
 ## 通用管理接口 ops/admin

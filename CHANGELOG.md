@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- MVC 声明式路由、路径参数和 Action 目标；
+- ActionSpec 方法/Content-Type 约束、Guards、Middleware；
+- JSON/Form 增强绑定、嵌套结构、slice、time.Time、BindAndValidate；
+- Security 扩展点：Session、Authenticate、CSRF、Authorize；
+- Session-backed CSRF 保护；
+- Action 级 Metrics、Trace、日志；
+- HTML DefaultDir/DefaultTemplate 默认模板寻址与 Validate 启动校验；
+- 结构化校验错误详情、统一 422 错误响应；
+- MVC 并发测试、负载测试、JSON/HTML/Parallel Benchmark。
+
 ## v0.39.0 (2026-12-27)
 
 ### Added
