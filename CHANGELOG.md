@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Worker `RebuildOnStart` 自动重建启动路径；
+- `bootstrap.Stack.Rebuild` / `ReplayFailure` 便捷方法；
+- Prometheus 告警规则与 Grafana Dashboard：`ops/observability`；
+- Projection 压力测试、重启恢复、读故障注入测试；
+- 多实例 lease 并发测试。
+
 ## v0.33.0 (2026-12-26)
 
 ### Added

@@ -1,0 +1,65 @@
+{
+  "title": "Liongo DDD",
+  "uid": "liongo-ddd",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Projection Lag",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [
+        {"expr": "max by (projection) (liongo_projection_lag)", "legendFormat": "{{projection}}"}
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Projection Failures",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [
+        {"expr": "sum by (projection) (liongo_projection_failures)", "legendFormat": "{{projection}}"}
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Checkpoint / Latest Position",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "targets": [
+        {"expr": "max by (projection) (liongo_projection_checkpoint_position)", "legendFormat": "checkpoint {{projection}}"},
+        {"expr": "max by (projection) (liongo_projection_latest_position)", "legendFormat": "latest {{projection}}"}
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Projection Health",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "targets": [
+        {"expr": "min by (projection) (liongo_projection_healthy)", "legendFormat": "healthy {{projection}}"},
+        {"expr": "max by (projection) (liongo_projection_running)", "legendFormat": "running {{projection}}"}
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Command Rate",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+      "targets": [
+        {"expr": "sum by (command, result) (rate(liongo_command_total[5m]))", "legendFormat": "{{command}} {{result}}"}
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Query Rate",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+      "targets": [
+        {"expr": "sum by (query, result) (rate(liongo_query_total[5m]))", "legendFormat": "{{query}} {{result}}"}
+      ]
+    }
+  ]
+}

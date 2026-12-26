@@ -186,6 +186,22 @@ func applySchema(db core.Db, statements []string) error {
 	return nil
 }
 
+// Rebuild clears and rewinds the configured projector read model.
+func (s *Stack) Rebuild(ctx context.Context) error {
+	if s == nil || s.Projector == nil {
+		return fmt.Errorf("bootstrap: projector is not configured")
+	}
+	return s.Projector.Rebuild(ctx)
+}
+
+// ReplayFailure rewinds the configured projector to its first failure.
+func (s *Stack) ReplayFailure(ctx context.Context) (int64, error) {
+	if s == nil || s.Projector == nil {
+		return 0, fmt.Errorf("bootstrap: projector is not configured")
+	}
+	return s.Projector.ReplayFailure(ctx)
+}
+
 // RunProjector runs the configured projector until the context is cancelled or
 // it fails.
 func (s *Stack) RunProjector(ctx context.Context) error {

@@ -32,6 +32,10 @@ type WorkerOptions struct {
 	// MetricsHandler exposes /metrics when supplied (for example a
 	// Prometheus registry handler). Optional.
 	MetricsHandler http.Handler
+	// RebuildOnStart rebuilds every configured projection before starting its
+	// runner. Use only when no other worker instance is consuming the same
+	// projection.
+	RebuildOnStart bool
 	// ShutdownTimeout bounds HTTP and projector shutdown. Defaults to 5s.
 	ShutdownTimeout time.Duration
 }
@@ -40,14 +44,15 @@ type WorkerOptions struct {
 // health, rebuild and replay endpoints. Applications build their own worker main
 // with their concrete projections.
 type Worker struct {
-	runner       *Runner
-	addr         string
-	adminToken   string
-	shutdownTime time.Duration
-	mux          *http.ServeMux
-	maintenance  chan maintenanceRequest
-	mu           sync.Mutex
-	running      bool
+	runner         *Runner
+	addr           string
+	adminToken     string
+	shutdownTime   time.Duration
+	rebuildOnStart bool
+	mux            *http.ServeMux
+	maintenance    chan maintenanceRequest
+	mu             sync.Mutex
+	running        bool
 }
 
 type maintenanceRequest struct {
@@ -76,8 +81,8 @@ func NewWorkerWithOptions(projectors []*Projector, opts WorkerOptions) (*Worker,
 	}
 	worker := &Worker{
 		runner: runner, addr: opts.Addr, adminToken: opts.AdminToken,
-		shutdownTime: opts.ShutdownTimeout, mux: http.NewServeMux(),
-		maintenance: make(chan maintenanceRequest),
+		shutdownTime: opts.ShutdownTimeout, rebuildOnStart: opts.RebuildOnStart,
+		mux: http.NewServeMux(), maintenance: make(chan maintenanceRequest),
 	}
 	worker.mux.HandleFunc("/healthz", worker.health)
 	worker.mux.HandleFunc("/status", worker.status)
@@ -183,6 +188,15 @@ func (w *Worker) maintenanceHandler(kind string) http.HandlerFunc {
 	}
 }
 
+func (w *Worker) rebuildAll(ctx context.Context) error {
+	for _, projector := range w.runner.projectors {
+		if err := projector.Rebuild(ctx); err != nil {
+			return fmt.Errorf("projection: rebuild on start %s: %w", projector.name, err)
+		}
+	}
+	return nil
+}
+
 func (w *Worker) maintenanceOp(ctx context.Context, request maintenanceRequest) error {
 	var target *Projector
 	for _, projector := range w.runner.projectors {
@@ -214,6 +228,11 @@ func (w *Worker) Run(ctx context.Context) error {
 	}
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if w.rebuildOnStart {
+		if err := w.rebuildAll(ctx); err != nil {
+			return err
+		}
 	}
 	w.mu.Lock()
 	w.running = true

@@ -1,0 +1,64 @@
+groups:
+  - name: liongo-ddd
+    rules:
+      - alert: LiongoProjectionUnhealthy
+        expr: min by (projection) (liongo_projection_healthy) == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Liongo projection is unhealthy"
+          description: "Projection {{ $labels.projection }} reports failures or a last error."
+
+      - alert: LiongoProjectionFailures
+        expr: sum by (projection) (liongo_projection_failures) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Liongo projection has recorded failures"
+          description: "Projection {{ $labels.projection }} has failed events waiting for recovery."
+
+      - alert: LiongoProjectionLagHigh
+        expr: max by (projection) (liongo_projection_lag) > 1000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Liongo projection lag is high"
+          description: "Projection {{ $labels.projection }} is more than 1000 events behind."
+
+      - alert: LiongoProjectionWorkerDown
+        expr: up{job="liongo-projection-worker"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Liongo projection worker is down"
+          description: "The projection worker target has been unavailable for 2 minutes."
+
+      - alert: LiongoCommandErrorRate
+        expr: |
+          sum(rate(liongo_command_total{result="error"}[5m]))
+          /
+          clamp_min(sum(rate(liongo_command_total[5m])), 1e-9)
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Liongo command error rate is high"
+          description: "Command error rate is above 5% over the last 5 minutes."
+
+      - alert: LiongoQueryErrorRate
+        expr: |
+          sum(rate(liongo_query_total{result="error"}[5m]))
+          /
+          clamp_min(sum(rate(liongo_query_total[5m])), 1e-9)
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Liongo query error rate is high"
+          description: "Query error rate is above 5% over the last 5 minutes."
