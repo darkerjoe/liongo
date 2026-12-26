@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Projection Worker 运维端点：`POST /rebuild`、`POST /replay`；
+- `WorkerOptions`：管理令牌、HTTP 停机超时；
+- Worker 维护期间安全停止/重启 Projector Runner 的测试。
+
 ## v0.31.0 (2026-12-26)
 
 ### Added

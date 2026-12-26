@@ -7,40 +7,79 @@
 // +----------------------------------------------------------------------
 // | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
 // +----------------------------------------------------------------------
-// | Description: Standalone projection worker with HTTP status/health
+// | Description: Standalone projection worker with status/health/maintenance
 // +----------------------------------------------------------------------
 package projection
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 )
 
-// Worker runs a projector group in a dedicated process and exposes /healthz
-// and /status for operational checks. Applications build their own worker main
+// ErrUnknownProjection means no configured projector has the requested name.
+var ErrUnknownProjection = errors.New("projection: unknown projection")
+
+// WorkerOptions configures a standalone projection worker.
+type WorkerOptions struct {
+	Addr       string
+	AdminToken string
+	// ShutdownTimeout bounds HTTP and projector shutdown. Defaults to 5s.
+	ShutdownTimeout time.Duration
+}
+
+// Worker runs a projector group in a dedicated process and exposes status,
+// health, rebuild and replay endpoints. Applications build their own worker main
 // with their concrete projections.
 type Worker struct {
-	runner *Runner
-	addr   string
-	mux    *http.ServeMux
+	runner       *Runner
+	addr         string
+	adminToken   string
+	shutdownTime time.Duration
+	mux          *http.ServeMux
+	maintenance  chan maintenanceRequest
+	mu           sync.Mutex
+	running      bool
+}
+
+type maintenanceRequest struct {
+	kind  string
+	name  string
+	reply chan error
 }
 
 // NewWorker creates a standalone worker. The address defaults to ":9090".
 func NewWorker(projectors []*Projector, addr string) (*Worker, error) {
+	return NewWorkerWithOptions(projectors, WorkerOptions{Addr: addr})
+}
+
+// NewWorkerWithOptions creates a standalone worker with admin token and
+// shutdown timeout options.
+func NewWorkerWithOptions(projectors []*Projector, opts WorkerOptions) (*Worker, error) {
 	runner, err := NewRunner(projectors...)
 	if err != nil {
 		return nil, err
 	}
-	if addr == "" {
-		addr = ":9090"
+	if opts.Addr == "" {
+		opts.Addr = ":9090"
 	}
-	worker := &Worker{runner: runner, addr: addr, mux: http.NewServeMux()}
+	if opts.ShutdownTimeout <= 0 {
+		opts.ShutdownTimeout = 5 * time.Second
+	}
+	worker := &Worker{
+		runner: runner, addr: opts.Addr, adminToken: opts.AdminToken,
+		shutdownTime: opts.ShutdownTimeout, mux: http.NewServeMux(),
+		maintenance: make(chan maintenanceRequest),
+	}
 	worker.mux.HandleFunc("/healthz", worker.health)
 	worker.mux.HandleFunc("/status", worker.status)
+	worker.mux.HandleFunc("/rebuild", worker.maintenanceHandler("rebuild"))
+	worker.mux.HandleFunc("/replay", worker.maintenanceHandler("replay"))
 	return worker, nil
 }
 
@@ -86,8 +125,83 @@ func (w *Worker) health(rw http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(rw).Encode(map[string]any{"status": state, "projectors": statuses})
 }
 
-// Run starts the HTTP status server and the projector runner. Either side
-// failing cancels the other; context cancellation performs a graceful stop.
+func (w *Worker) maintenanceHandler(kind string) http.HandlerFunc {
+	return func(rw http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			rw.Header().Set("Allow", http.MethodPost)
+			http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if w.adminToken != "" {
+			provided := r.Header.Get("X-Admin-Token")
+			if subtle.ConstantTimeCompare([]byte(provided), []byte(w.adminToken)) != 1 {
+				http.Error(rw, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+		}
+		var payload struct {
+			Projection string `json:"projection"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.Projection == "" {
+			http.Error(rw, "projection is required", http.StatusBadRequest)
+			return
+		}
+		w.mu.Lock()
+		running := w.running
+		w.mu.Unlock()
+		if !running {
+			http.Error(rw, "worker is not running", http.StatusServiceUnavailable)
+			return
+		}
+		request := maintenanceRequest{kind: kind, name: payload.Projection, reply: make(chan error, 1)}
+		select {
+		case w.maintenance <- request:
+		case <-r.Context().Done():
+			return
+		}
+		select {
+		case err := <-request.reply:
+			if err != nil {
+				status := http.StatusInternalServerError
+				if errors.Is(err, ErrUnknownProjection) {
+					status = http.StatusNotFound
+				}
+				http.Error(rw, err.Error(), status)
+				return
+			}
+		case <-r.Context().Done():
+			return
+		}
+		rw.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(rw).Encode(map[string]string{"status": "ok", "action": kind, "projection": payload.Projection})
+	}
+}
+
+func (w *Worker) maintenanceOp(ctx context.Context, request maintenanceRequest) error {
+	var target *Projector
+	for _, projector := range w.runner.projectors {
+		if projector.name == request.name {
+			target = projector
+			break
+		}
+	}
+	if target == nil {
+		return fmt.Errorf("%w: %s", ErrUnknownProjection, request.name)
+	}
+	switch request.kind {
+	case "rebuild":
+		return target.Rebuild(ctx)
+	case "replay":
+		_, err := target.ReplayFailure(ctx)
+		return err
+	default:
+		return fmt.Errorf("projection: unknown maintenance action %q", request.kind)
+	}
+}
+
+// Run starts the HTTP status and maintenance server and the projector runner.
+// Rebuild/replay requests temporarily stop the runner, perform the operation,
+// and restart it. Either side failing stops the worker.
 func (w *Worker) Run(ctx context.Context) error {
 	if w == nil {
 		return errors.New("projection: worker is nil")
@@ -95,27 +209,70 @@ func (w *Worker) Run(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	w.mu.Lock()
+	w.running = true
+	w.mu.Unlock()
+	defer func() {
+		w.mu.Lock()
+		w.running = false
+		w.mu.Unlock()
+	}()
+
 	server := &http.Server{Addr: w.addr, Handler: w.mux}
-	errCh := make(chan error, 2)
+	serverErr := make(chan error, 1)
 	go func() {
 		err := server.ListenAndServe()
 		if errors.Is(err, http.ErrServerClosed) {
 			err = nil
 		}
-		errCh <- err
+		serverErr <- err
 	}()
-	go func() { errCh <- w.runner.Run(runCtx) }()
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	runnerDone := make(chan error, 1)
+	go func() { runnerDone <- w.runner.Run(runCtx) }()
 
-	first := <-errCh
-	cancel()
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer shutdownCancel()
-	_ = server.Shutdown(shutdownCtx)
-	second := <-errCh
-	if first != nil && !errors.Is(first, context.Canceled) && !errors.Is(first, context.DeadlineExceeded) {
-		return fmt.Errorf("projection: worker: %w", first)
+	stopRunner := func() error {
+		cancel()
+		return <-runnerDone
 	}
-	return second
+	shutdown := func() {
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), w.shutdownTime)
+		defer shutdownCancel()
+		_ = server.Shutdown(shutdownCtx)
+	}
+	restartRunner := func() {
+		runCtx, cancel = context.WithCancel(ctx)
+		runnerDone = make(chan error, 1)
+		go func() { runnerDone <- w.runner.Run(runCtx) }()
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			_ = stopRunner()
+			shutdown()
+			return ctx.Err()
+		case err := <-serverErr:
+			_ = stopRunner()
+			return err
+		case err := <-runnerDone:
+			shutdown()
+			return err
+		case request := <-w.maintenance:
+			runnerErr := stopRunner()
+			if runnerErr != nil && !errors.Is(runnerErr, context.Canceled) && !errors.Is(runnerErr, context.DeadlineExceeded) {
+				request.reply <- runnerErr
+				shutdown()
+				return runnerErr
+			}
+			opErr := w.maintenanceOp(ctx, request)
+			request.reply <- opErr
+			if opErr != nil {
+				shutdown()
+				return opErr
+			}
+			restartRunner()
+		}
+	}
 }
