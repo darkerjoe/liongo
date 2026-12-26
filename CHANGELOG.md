@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `ops/admin` 通用管理契约、组件/动作注册、统一 Handler 和可选独立 Server；
+- 异步 operation 与 `OperationStore`；
+- `AdminAuthorizer`/`Auditor` 通用抽象和 v1 HTTP API；
+- Projection 适配异步 `rebuild`/`replay`/`clear_failures`、`DisableHTTP`；
+- Outbox `replay_dead`、Retention `prune`、Notifier 只读适配器；
+- 管理接口审计与操作状态测试。
+
+### Changed
+
+- Projection 管理鉴权/审计类型迁移到 `ops/admin` 并保留兼容别名；
+- Projection Worker 审计接口改为 `Auditor.Record`。
+
 ## v0.38.0 (2026-12-26)
 
 ### Added

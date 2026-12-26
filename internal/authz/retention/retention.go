@@ -21,6 +21,14 @@ import (
 	"github.com/darkerjoe/liongo/core"
 )
 
+// RunResult describes one retention pass for status and metrics adapters.
+type RunResult struct {
+	StartedAt  time.Time
+	FinishedAt time.Time
+	Pruned     int64
+	Err        error
+}
+
 // Policy controls periodic audit pruning.
 type Policy struct {
 	Pruner    core.AuditPruner
@@ -28,6 +36,9 @@ type Policy struct {
 	RetainFor time.Duration
 	Limit     int
 	Now       func() time.Time
+	// Observer is optional; it receives each Prune result. Admin adapters use
+	// it to expose last-run status without coupling the core task to HTTP.
+	Observer func(ctx context.Context, result RunResult)
 }
 
 // Run executes pruning until ctx is canceled.
@@ -60,13 +71,21 @@ func (p Policy) Run(ctx context.Context) error {
 
 // Prune executes one retention pass.
 func (p Policy) Prune(ctx context.Context) (int64, error) {
+	started := time.Now()
+	finish := func(count int64, err error) (int64, error) {
+		if p.Observer != nil {
+			p.Observer(ctx, RunResult{StartedAt: started, FinishedAt: time.Now(), Pruned: count, Err: err})
+		}
+		return count, err
+	}
 	if p.Pruner == nil {
-		return 0, errors.New("authz retention: pruner is required")
+		return finish(0, errors.New("authz retention: pruner is required"))
 	}
 	now := time.Now
 	if p.Now != nil {
 		now = p.Now
 	}
 	before := now().Add(-p.RetainFor)
-	return p.Pruner.PruneAudit(ctx, before, p.Limit)
+	count, err := p.Pruner.PruneAudit(ctx, before, p.Limit)
+	return finish(count, err)
 }

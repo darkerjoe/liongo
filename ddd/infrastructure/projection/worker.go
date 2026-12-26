@@ -49,6 +49,9 @@ type WorkerOptions struct {
 	// AutoReplayDelay waits before restarting after an automatic replay.
 	// Defaults to 5s when AutoReplay is enabled.
 	AutoReplayDelay time.Duration
+	// DisableHTTP runs the worker as an in-process controller. Use this when
+	// the project serves the generic ops/admin handler separately.
+	DisableHTTP bool
 	// ShutdownTimeout bounds HTTP and projector shutdown. Defaults to 5s.
 	ShutdownTimeout time.Duration
 }
@@ -66,6 +69,7 @@ type Worker struct {
 	rebuildOnStart     bool
 	autoReplay         bool
 	autoReplayWait     time.Duration
+	disableHTTP        bool
 	mux                *http.ServeMux
 	maintenance        chan maintenanceRequest
 	mu                 sync.Mutex
@@ -107,7 +111,8 @@ func NewWorkerWithOptions(projectors []*Projector, opts WorkerOptions) (*Worker,
 		adminAuthorizer: opts.AdminAuthorizer, maintenanceAuditor: opts.MaintenanceAuditor,
 		shutdownTime: opts.ShutdownTimeout, rebuildOnStart: opts.RebuildOnStart,
 		autoReplay: opts.AutoReplay, autoReplayWait: opts.AutoReplayDelay,
-		mux: http.NewServeMux(), maintenance: make(chan maintenanceRequest),
+		disableHTTP: opts.DisableHTTP,
+		mux:         http.NewServeMux(), maintenance: make(chan maintenanceRequest),
 	}
 	worker.mux.HandleFunc("/healthz", worker.health)
 	worker.mux.HandleFunc("/status", worker.status)
@@ -241,14 +246,16 @@ func (w *Worker) auditMaintenance(ctx context.Context, request maintenanceReques
 		return nil
 	}
 	event := MaintenanceEvent{
-		Action: request.kind, Projection: request.name, Identity: request.identity,
-		Success: opErr == nil, RequestID: request.requestID, RemoteAddr: request.remote,
-		OccurredAt: time.Now().UTC(),
+		APIVersion: "v1", Component: "projection", Name: request.name,
+		Projection: request.name, Action: request.kind, Identity: request.identity,
+		Success: opErr == nil, Result: "success", RequestID: request.requestID,
+		RemoteAddr: request.remote, OccurredAt: time.Now().UTC(),
 	}
 	if opErr != nil {
 		event.Error = opErr.Error()
+		event.Result = "failure"
 	}
-	if err := w.maintenanceAuditor.RecordMaintenance(ctx, event); err != nil {
+	if err := w.maintenanceAuditor.Record(ctx, event); err != nil {
 		return fmt.Errorf("projection: audit maintenance: %w", err)
 	}
 	return nil
@@ -308,9 +315,60 @@ func (w *Worker) maintenanceOp(ctx context.Context, request maintenanceRequest) 
 	case "replay":
 		_, err := target.ReplayFailure(ctx)
 		return err
+	case "clear_failures":
+		clearer, ok := target.failures.(FailureClearer)
+		if !ok {
+			return errors.New("projection: failure store does not support clear")
+		}
+		return clearer.ClearAll(ctx, target.name)
 	default:
 		return fmt.Errorf("projection: unknown maintenance action %q", request.kind)
 	}
+}
+
+// PerformMaintenance routes a maintenance action through the worker
+// supervisor. The worker must be running. Generic ops/admin adapters use this
+// method for async operations.
+func (w *Worker) PerformMaintenance(ctx context.Context, kind, name string) error {
+	if w == nil {
+		return errors.New("projection: worker is nil")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	w.mu.Lock()
+	running := w.running
+	w.mu.Unlock()
+	if !running {
+		return errors.New("projection: worker is not running")
+	}
+	request := maintenanceRequest{kind: kind, name: name, reply: make(chan error, 1)}
+	select {
+	case w.maintenance <- request:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case err := <-request.reply:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// Rebuild performs a projection read-model rebuild through the supervisor.
+func (w *Worker) Rebuild(ctx context.Context, name string) error {
+	return w.PerformMaintenance(ctx, "rebuild", name)
+}
+
+// Replay rewinds to the first recorded failure through the supervisor.
+func (w *Worker) Replay(ctx context.Context, name string) error {
+	return w.PerformMaintenance(ctx, "replay", name)
+}
+
+// ClearFailures clears recorded failures after an explicit admin decision.
+func (w *Worker) ClearFailures(ctx context.Context, name string) error {
+	return w.PerformMaintenance(ctx, "clear_failures", name)
 }
 
 // Run starts the HTTP status and maintenance server and the projector runner.
@@ -337,15 +395,22 @@ func (w *Worker) Run(ctx context.Context) error {
 		w.mu.Unlock()
 	}()
 
-	server := &http.Server{Addr: w.addr, Handler: w.mux}
-	serverErr := make(chan error, 1)
-	go func() {
-		err := server.ListenAndServe()
-		if errors.Is(err, http.ErrServerClosed) {
-			err = nil
-		}
-		serverErr <- err
-	}()
+	var (
+		server    *http.Server
+		serverErr <-chan error
+	)
+	if !w.disableHTTP {
+		server = &http.Server{Addr: w.addr, Handler: w.mux}
+		errCh := make(chan error, 1)
+		serverErr = errCh
+		go func() {
+			err := server.ListenAndServe()
+			if errors.Is(err, http.ErrServerClosed) {
+				err = nil
+			}
+			errCh <- err
+		}()
+	}
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	runnerDone := make(chan error, 1)
@@ -356,6 +421,9 @@ func (w *Worker) Run(ctx context.Context) error {
 		return <-runnerDone
 	}
 	shutdown := func() {
+		if server == nil {
+			return
+		}
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), w.shutdownTime)
 		defer shutdownCancel()
 		_ = server.Shutdown(shutdownCtx)

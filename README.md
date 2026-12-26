@@ -2,7 +2,7 @@
 
 Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`liongo` 为统一门面的 Go 应用框架。
 
-> 当前状态：**v0.38.0 统一管理鉴权版**。DDD 已按 domain/application/infrastructure/interfaces 分层；`bootstrap` 装配层、`memory` DB、CQRS 幂等/事务/Metrics/Trace 中间件可用；事件管道支持 MySQL、PostgreSQL、SQLite、SQL Server；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
+> 当前状态：**v0.39.0 通用运维接口版**。DDD 已按 domain/application/infrastructure/interfaces 分层；`bootstrap` 装配层、`memory` DB、CQRS 幂等/事务/Metrics/Trace 中间件可用；事件管道支持 MySQL、PostgreSQL、SQLite、SQL Server；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
 >
 > DDD 事件流、事务性 outbox、Projection/Projector 按 `doc-workspace/liongo/ADR/0001-ddd-event-stream-projection.md` 落地：Phase 1-4 已提供事件流、Projector、Repository.Save、失败记录和 `cmd/projection-replay`；MySQL/PostgreSQL/SQLite/SQL Server 事件管道已实现并有集成测试。
 >
@@ -118,6 +118,78 @@ GET /ddd/metrics
 ```text
 POST /rebuild
 POST /replay
+```
+
+## 通用管理接口 ops/admin
+
+`v0.39.0` 新增统一管理契约：
+
+```text
+GET  /admin/v1/capabilities
+GET  /admin/v1/health
+GET  /admin/v1/status
+GET  /admin/v1/operations/{id}
+POST /admin/v1/components/{kind}/{name}/actions/{action}
+```
+
+动作异步执行，返回 `operation_id`；写动作必须显式注册。内置适配器：
+
+```text
+projection: rebuild / replay / clear_failures
+outbox:     replay_dead
+retention:  prune
+notifier:   read-only stats
+```
+
+接入示例：
+
+```go
+registry := admin.NewRegistry()
+
+worker, err := projection.NewWorkerWithOptions(projectors, projection.WorkerOptions{
+    DisableHTTP: true,
+})
+if err != nil {
+    return err
+}
+if err := worker.RegisterAdmin(registry); err != nil {
+    return err
+}
+
+handler := registry.Handler(admin.HandlerOptions{
+    Authorizer: authorizer,
+    Auditor:    auditor,
+    Metrics:    prometheusHandler,
+})
+```
+
+管理接口可以选择同端口挂载，也可以独立端口：
+
+```go
+mux.Handle("/admin/", handler)
+
+// 或
+server := admin.NewServer(":9090", handler)
+```
+
+鉴权和审计不由 `ops/admin` 写死：
+
+```go
+type Authorizer interface {
+    AuthorizeAdmin(ctx context.Context, r *http.Request) (admin.Identity, error)
+}
+
+type Auditor interface {
+    Record(ctx context.Context, event admin.AuditEvent) error
+}
+```
+
+LionIAM 适配器：
+
+```text
+lioniam/projectionadmin
+  Authorizer -> OAuth Bearer + iam.admin + 平台管理员/租户权限
+  Auditor    -> LionIAM audit_events
 ```
 
 ## 本地 CI
