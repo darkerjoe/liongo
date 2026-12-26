@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Projection 运维指标：lag、failures、checkpoint、latest position、running、healthy；
+- `Projector.ReportMetrics` 和 Worker 可选 `/metrics` 暴露入口；
+- 多实例 lease 并发测试。
+
 ## v0.32.0 (2026-12-26)
 
 ### Added

@@ -106,6 +106,80 @@ func TestProjectorRunOnceAndCheckpoint(t *testing.T) {
 	}
 }
 
+func TestProjectorReportMetrics(t *testing.T) {
+	ctx := context.Background()
+	store := newProjectionStore(t, projectionEnvelope("e1"), projectionEnvelope("e2"))
+	checkpoints := NewMemoryCheckpoints()
+	metrics := &recordingMetrics{gauges: make(map[string]float64)}
+	projector, err := NewProjector(Options{
+		Store: store, Projection: newTestProjection(), Checkpoints: checkpoints,
+		Metrics: metrics, BatchSize: 10, MaxAttempts: 1, Backoff: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := projector.RunOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := projector.ReportMetrics(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if metrics.gauges["liongo_projection_lag"] != 0 || metrics.gauges["liongo_projection_checkpoint_position"] != 2 || metrics.gauges["liongo_projection_healthy"] != 1 {
+		t.Fatalf("metrics=%v", metrics.gauges)
+	}
+}
+
+func TestProjectorLeaseOnlyOneConsumer(t *testing.T) {
+	ctx := context.Background()
+	store := newProjectionStore(t, projectionEnvelope("e1"))
+	checkpoints := NewMemoryCheckpoints()
+	projectors := make([]*Projector, 2)
+	for i := range projectors {
+		projector, err := NewProjector(Options{
+			Store: store, Projection: newTestProjection(), Checkpoints: checkpoints,
+			BatchSize: 10, MaxAttempts: 1, Backoff: time.Millisecond, LeaseTTL: time.Minute,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		projectors[i] = projector
+	}
+	var wg sync.WaitGroup
+	counts := make([]int, 2)
+	errs := make([]error, 2)
+	for i := range projectors {
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			counts[index], errs[index] = projectors[index].RunOnce(ctx)
+		}(i)
+	}
+	wg.Wait()
+	total := 0
+	for i := range counts {
+		if errs[i] != nil {
+			t.Fatalf("projector %d err=%v", i, errs[i])
+		}
+		total += counts[i]
+	}
+	if total != 1 {
+		t.Fatalf("total processed=%d, want 1", total)
+	}
+}
+
+type recordingMetrics struct {
+	mu     sync.Mutex
+	gauges map[string]float64
+}
+
+func (m *recordingMetrics) Counter(string, int64, map[string]string)     {}
+func (m *recordingMetrics) Histogram(string, float64, map[string]string) {}
+func (m *recordingMetrics) Gauge(name string, value float64, _ map[string]string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.gauges[name] = value
+}
+
 func TestProjectorRebuildAndStatus(t *testing.T) {
 	ctx := context.Background()
 	store := newProjectionStore(t, projectionEnvelope("e1"), projectionEnvelope("e2"))

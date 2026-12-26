@@ -29,6 +29,9 @@ var ErrUnknownProjection = errors.New("projection: unknown projection")
 type WorkerOptions struct {
 	Addr       string
 	AdminToken string
+	// MetricsHandler exposes /metrics when supplied (for example a
+	// Prometheus registry handler). Optional.
+	MetricsHandler http.Handler
 	// ShutdownTimeout bounds HTTP and projector shutdown. Defaults to 5s.
 	ShutdownTimeout time.Duration
 }
@@ -80,6 +83,9 @@ func NewWorkerWithOptions(projectors []*Projector, opts WorkerOptions) (*Worker,
 	worker.mux.HandleFunc("/status", worker.status)
 	worker.mux.HandleFunc("/rebuild", worker.maintenanceHandler("rebuild"))
 	worker.mux.HandleFunc("/replay", worker.maintenanceHandler("replay"))
+	if opts.MetricsHandler != nil {
+		worker.mux.Handle("/metrics", opts.MetricsHandler)
+	}
 	return worker, nil
 }
 

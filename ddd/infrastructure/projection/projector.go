@@ -96,7 +96,11 @@ func (p *Projector) Run(ctx context.Context) error {
 		processed, err := p.RunOnce(ctx)
 		if err != nil {
 			p.setLastError(err)
+			_ = p.ReportMetrics(ctx)
 			return err
+		}
+		if _, noop := p.metrics.(core.NoopMetrics); !noop {
+			_ = p.ReportMetrics(ctx)
 		}
 		if processed > 0 {
 			continue
