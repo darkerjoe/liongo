@@ -26,9 +26,6 @@ type ValidationError struct {
 }
 
 func (e *ValidationError) Error() string {
-	if e == nil || len(e.Fields) == 0 {
-		return "mvc: validation failed"
-	}
 	return "mvc: validation failed"
 }
 

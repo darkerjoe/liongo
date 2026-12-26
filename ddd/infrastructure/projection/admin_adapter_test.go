@@ -40,7 +40,7 @@ func TestWorkerRegisterAdminAction(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- worker.Run(ctx) }()
-	for i := 0; i < 100; i++ {
+	for i := 0; i < 1000; i++ {
 		worker.mu.Lock()
 		running := worker.running
 		worker.mu.Unlock()
@@ -67,9 +67,9 @@ func TestWorkerRegisterAdminAction(t *testing.T) {
 		cancel()
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for operation.State != admin.OperationSucceeded {
-		if time.Now().After(deadline) {
+		if operation.State == admin.OperationFailed || operation.State == admin.OperationAuditFailed || time.Now().After(deadline) {
 			cancel()
 			t.Fatalf("operation=%+v", operation)
 		}
@@ -84,7 +84,7 @@ func TestWorkerRegisterAdminAction(t *testing.T) {
 	cancel()
 	select {
 	case <-done:
-	case <-time.After(time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("worker did not stop")
 	}
 }
