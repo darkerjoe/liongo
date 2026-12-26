@@ -2,11 +2,13 @@
 
 Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`liongo` 为统一门面的 Go 应用框架。
 
-> 当前状态：**v0.35.0 生产运行闭环版**。DDD 已按 domain/application/infrastructure/interfaces 分层；`bootstrap` 装配层、`memory` DB、CQRS 幂等/事务/Metrics/Trace 中间件可用；事件管道支持 MySQL、PostgreSQL、SQLite、SQL Server；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
+> 当前状态：**v0.36.0 团队开发规范版**。DDD 已按 domain/application/infrastructure/interfaces 分层；`bootstrap` 装配层、`memory` DB、CQRS 幂等/事务/Metrics/Trace 中间件可用；事件管道支持 MySQL、PostgreSQL、SQLite、SQL Server；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
 >
 > DDD 事件流、事务性 outbox、Projection/Projector 按 `doc-workspace/liongo/ADR/0001-ddd-event-stream-projection.md` 落地：Phase 1-4 已提供事件流、Projector、Repository.Save、失败记录和 `cmd/projection-replay`；MySQL/PostgreSQL/SQLite/SQL Server 事件管道已实现并有集成测试。
 >
 > 完整参考项目：`dev/examples/ddd-task`，演示 Task 聚合、Repository.Save、事件流、Projector、读模型和 SQLite 持久化。
+>
+> 团队开发规范：`doc-workspace/liongo/21-DDD-CQRS团队开发规范.md`。
 >
 > 旧同步 Publisher/Subscriber 已移除。事件发布路径统一为：`Entity.RecordEvent` 记录事件 → `Repository.Save` 在保存聚合的同一事务中写入事件流/outbox → `Projector`/`Projection` 消费；需要同步读模型时使用 `Repository.Save(ctx, entity, projection)`。
 

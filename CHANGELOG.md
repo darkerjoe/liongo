@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- 可挂载到管理后台的只读 Projection Handler：`projection.NewStatusHandler`；
+- 团队 DDD/CQRS 开发规范文档：`21-DDD-CQRS团队开发规范.md`。
+
 ## v0.35.0 (2026-12-26)
 
 ### Added
