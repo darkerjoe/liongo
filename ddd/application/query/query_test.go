@@ -21,6 +21,22 @@ type testQuery struct{ value string }
 
 func (q testQuery) QueryName() string { return "test.query" }
 
+func TestTypedQueryHelpers(t *testing.T) {
+	dispatcher := NewDispatcher()
+	if err := RegisterTyped(dispatcher, "test.query", func(_ context.Context, q testQuery) (string, error) {
+		return q.value, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := DispatchTyped[testQuery, string](context.Background(), dispatcher, testQuery{value: "typed"})
+	if err != nil || result != "typed" {
+		t.Fatalf("result=%q err=%v", result, err)
+	}
+	if err := RegisterTyped(dispatcher, "test.query", func(context.Context, testQuery) (string, error) { return "", nil }); !errors.Is(err, ErrDuplicateHandler) {
+		t.Fatalf("duplicate err=%v", err)
+	}
+}
+
 type otherQuery struct{}
 
 func (otherQuery) QueryName() string { return "other.query" }

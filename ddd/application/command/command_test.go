@@ -77,6 +77,26 @@ func TestDispatcherErrors(t *testing.T) {
 	}
 }
 
+func TestTypedCommandHelpers(t *testing.T) {
+	dispatcher := NewDispatcher()
+	var got string
+	if err := RegisterTyped(dispatcher, "test.command", func(_ context.Context, cmd testCommand) error {
+		got = cmd.value
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := DispatchTyped(context.Background(), dispatcher, testCommand{value: "typed"}); err != nil {
+		t.Fatal(err)
+	}
+	if got != "typed" {
+		t.Fatalf("got=%q", got)
+	}
+	if err := RegisterTyped(dispatcher, "test.command", func(context.Context, testCommand) error { return nil }); !errors.Is(err, ErrDuplicateHandler) {
+		t.Fatalf("duplicate err=%v", err)
+	}
+}
+
 type otherCommand struct{}
 
 func (otherCommand) CommandName() string { return "other.command" }

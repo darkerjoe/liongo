@@ -31,6 +31,7 @@ import (
 	cfgpkg "github.com/darkerjoe/liongo/internal/config"
 	"github.com/darkerjoe/liongo/internal/db"
 	"github.com/darkerjoe/liongo/internal/db/condition"
+	_ "github.com/darkerjoe/liongo/internal/db/memory"
 	_ "github.com/darkerjoe/liongo/internal/db/postgres"
 	_ "github.com/darkerjoe/liongo/internal/db/sqlite"
 	_ "github.com/darkerjoe/liongo/internal/db/sqlserver"
@@ -282,6 +283,11 @@ func NewCookie(name string, config map[string]any) (core.Cookie, error) {
 // NewDb 选择并实例化数据库组件
 func NewDb(name string, config map[string]any) (core.Db, error) {
 	return core.NewDb(name, config)
+}
+
+// NewMemoryDb creates an isolated in-process database for tests and prototypes.
+func NewMemoryDb(config map[string]any) (core.Db, error) {
+	return core.NewDb("memory", config)
 }
 
 // NewLang 选择并实例化多语言组件

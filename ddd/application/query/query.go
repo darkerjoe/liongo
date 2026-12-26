@@ -107,3 +107,36 @@ type HandlerFunc func(ctx context.Context, query Query) (any, error)
 func (f HandlerFunc) Handle(ctx context.Context, query Query) (any, error) {
 	return f(ctx, query)
 }
+
+// QueryHandler adapts a typed function to a Handler.
+func QueryHandler[Q Query, R any](fn func(ctx context.Context, query Q) (R, error)) Handler {
+	return HandlerFunc(func(ctx context.Context, raw Query) (any, error) {
+		query, ok := raw.(Q)
+		if !ok {
+			return nil, fmt.Errorf("%w: unexpected %T", ErrInvalidQuery, raw)
+		}
+		return fn(ctx, query)
+	})
+}
+
+// RegisterTyped registers a typed query handler without manual type assertions.
+func RegisterTyped[Q Query, R any](dispatcher *Dispatcher, name string, fn func(ctx context.Context, query Q) (R, error)) error {
+	return dispatcher.Register(name, QueryHandler(fn))
+}
+
+// DispatchTyped dispatches a typed query and converts its result.
+func DispatchTyped[Q Query, R any](ctx context.Context, dispatcher *Dispatcher, query Q) (R, error) {
+	var zero R
+	raw, err := dispatcher.Dispatch(ctx, query)
+	if err != nil {
+		return zero, err
+	}
+	if raw == nil {
+		return zero, nil
+	}
+	result, ok := raw.(R)
+	if !ok {
+		return zero, fmt.Errorf("%w: result has unexpected type %T", ErrInvalidQuery, raw)
+	}
+	return result, nil
+}

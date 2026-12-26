@@ -110,3 +110,24 @@ type HandlerFunc func(ctx context.Context, command Command) error
 func (f HandlerFunc) Handle(ctx context.Context, command Command) error {
 	return f(ctx, command)
 }
+
+// CommandHandler adapts a typed function to a Handler.
+func CommandHandler[C Command](fn func(ctx context.Context, command C) error) Handler {
+	return HandlerFunc(func(ctx context.Context, raw Command) error {
+		command, ok := raw.(C)
+		if !ok {
+			return fmt.Errorf("%w: unexpected %T", ErrInvalidCommand, raw)
+		}
+		return fn(ctx, command)
+	})
+}
+
+// RegisterTyped registers a typed command handler without manual type assertions.
+func RegisterTyped[C Command](dispatcher *Dispatcher, name string, fn func(ctx context.Context, command C) error) error {
+	return dispatcher.Register(name, CommandHandler(fn))
+}
+
+// DispatchTyped dispatches a typed command.
+func DispatchTyped[C Command](ctx context.Context, dispatcher *Dispatcher, command C) error {
+	return dispatcher.Dispatch(ctx, command)
+}

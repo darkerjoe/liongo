@@ -2,7 +2,7 @@
 
 Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`liongo` 为统一门面的 Go 应用框架。
 
-> 当前状态：**v0.29.0 DDD 分层结构版**。DDD 已按 domain/application/infrastructure/interfaces 分层；事件管道支持 MySQL、PostgreSQL、SQLite、SQL Server；CQRS、DTO/DAO、Projector Worker、读模型重建与状态观测保持可用；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
+> 当前状态：**v0.30.0 DDD 便捷装配与内存 DB 版**。DDD 已按 domain/application/infrastructure/interfaces 分层；新增 `bootstrap` 装配层和 `memory` DB；事件管道支持 MySQL、PostgreSQL、SQLite、SQL Server；CQRS、DTO/DAO、Projector Worker、读模型重建与状态观测保持可用；生产部署前请阅读 `doc-workspace/liongo/07-风险与已知限制.md`。
 >
 > DDD 事件流、事务性 outbox、Projection/Projector 按 `doc-workspace/liongo/ADR/0001-ddd-event-stream-projection.md` 落地：Phase 1-4 已提供事件流、Projector、Repository.Save、失败记录和 `cmd/projection-replay`；MySQL/PostgreSQL/SQLite/SQL Server 事件管道已实现并有集成测试。
 >
@@ -27,6 +27,47 @@ Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`li
 - Go 1.26+
 - MySQL 8.0.30+ / PostgreSQL 16+ / SQLite 3.35+ / SQL Server 2019+（启用 DB 时）
 - Redis（启用 Redis Session/队列时）
+
+## 快速测试：内存 DB
+
+不启动真实数据库也可以测试 DDD/CQRS 骨架：
+
+```go
+db, err := liongo.NewMemoryDb(nil)
+if err != nil {
+    log.Fatal(err)
+}
+defer db.Close()
+```
+
+或直接装配完整的 DDD 测试栈：
+
+```go
+stack, err := bootstrap.NewMemoryStack(bootstrap.Options{
+    RepositoryTable: "ddd_task",
+    Schema: []string{`CREATE TABLE ddd_task (...)`},
+    Projection:      taskView,
+})
+if err != nil {
+    log.Fatal(err)
+}
+defer stack.Close()
+```
+
+`bootstrap.Stack` 会同时创建：
+
+```text
+Memory DB
+EventStore
+Checkpoints
+Failures
+Repository
+Projector
+Command/Query Dispatcher
+ReadModel Registry
+```
+
+`memory` 是独立的内存驱动实例；`Close` 后销毁，适合单元测试和原型开发。真实数据库仍使用 `liongo.NewDb("mysql|postgres|sqlite|sqlserver", config)` 或 `bootstrap.NewStack(db, options)`。
 
 ## 本地 CI
 

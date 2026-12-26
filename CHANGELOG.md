@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- 测试用内存 DB 驱动 `memory` 与 `liongo.NewMemoryDb`；
+- 项目便捷装配 `ddd/bootstrap`：`NewMemoryStack`、`NewStack`、Repository/Projector/Command/Query/ReadModel Registry；
+- CQRS 泛型辅助：`command.RegisterTyped`、`command.DispatchTyped`、`query.RegisterTyped`、`query.DispatchTyped`；
+- 内存 DB 与 bootstrap 集成测试。
+
 ## v0.29.0 (2026-12-26)
 
 ### Changed
