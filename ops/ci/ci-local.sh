@@ -89,7 +89,7 @@ external_smoke() {
     cd "$tmp"
     export GOWORK=off
     go mod init smoke >/dev/null
-    go mod edit -require=github.com/darkerjoe/liongo@v0.30.0
+    go mod edit -require=github.com/darkerjoe/liongo@v0.31.0
     go mod edit "-replace=github.com/darkerjoe/liongo=$REPO_ROOT"
     cat > main.go <<'EOF'
 package main
