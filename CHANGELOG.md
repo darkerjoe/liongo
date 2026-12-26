@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- CQRS 生产中间件：Command 幂等、事务、Metrics、Trace；Query Metrics/Trace；
+- SQL 持久化幂等存储 `ddd/infrastructure/idempotency` 与四数据库迁移；
+- bootstrap 支持 `CommandMiddleware` / `QueryMiddleware`；
+- CQRS 中间件、事务回滚、持久化幂等测试。
+
 ## v0.30.0 (2026-12-26)
 
 ### Added

@@ -1,0 +1,1 @@
+DROP TABLE IF EXISTS `ddd_command_idempotency`;

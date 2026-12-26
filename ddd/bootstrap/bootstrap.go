@@ -32,21 +32,23 @@ import (
 // Options configures a DDD stack. RepositoryTable is required only when the
 // caller wants a repository; Projection is required only for a projector.
 type Options struct {
-	RepositoryTable string
-	Pid             string
-	EventTable      string
-	CheckpointTable string
-	FailureTable    string
-	Projection      appprojection.Projection
-	Upcasters       []event.Upcaster
-	FailurePolicy   projection.FailurePolicy
-	BatchSize       int
-	MaxAttempts     int
-	Backoff         time.Duration
-	PollInterval    time.Duration
-	LeaseTTL        time.Duration
-	Owner           string
-	Schema          []string
+	RepositoryTable   string
+	Pid               string
+	EventTable        string
+	CheckpointTable   string
+	FailureTable      string
+	Projection        appprojection.Projection
+	Upcasters         []event.Upcaster
+	FailurePolicy     projection.FailurePolicy
+	BatchSize         int
+	MaxAttempts       int
+	Backoff           time.Duration
+	PollInterval      time.Duration
+	LeaseTTL          time.Duration
+	Owner             string
+	Schema            []string
+	CommandMiddleware []command.Middleware
+	QueryMiddleware   []query.Middleware
 }
 
 // Stack is a project-facing set of commonly used DDD objects. It is optional;
@@ -143,7 +145,7 @@ func NewStack(db core.Db, opts Options) (*Stack, error) {
 func build(db core.Db, store eventstore.Store, checkpoints projection.CheckpointStore, failures projection.FailureStore, opts Options) (*Stack, error) {
 	stack := &Stack{
 		DB: db, EventStore: store, Checkpoints: checkpoints, Failures: failures,
-		Commands: command.NewDispatcher(), Queries: query.NewDispatcher(), ReadModels: readmodel.NewRegistry(),
+		Commands: command.NewDispatcher(opts.CommandMiddleware...), Queries: query.NewDispatcher(opts.QueryMiddleware...), ReadModels: readmodel.NewRegistry(),
 	}
 	if opts.RepositoryTable != "" {
 		stack.Repository = repository.NewRepositoryFactory(db, opts.RepositoryTable)

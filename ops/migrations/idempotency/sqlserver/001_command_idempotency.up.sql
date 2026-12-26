@@ -1,0 +1,1 @@
+CREATE TABLE [ddd_command_idempotency] ([idempotency_key] NVARCHAR(255) NOT NULL PRIMARY KEY, [expires_at] BIGINT NOT NULL, [created_at] BIGINT NOT NULL);

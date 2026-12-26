@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS ddd_command_idempotency (idempotency_key TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL);

@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS \ddd_command_idempotency\ (idempotency_key VARCHAR(255) NOT NULL PRIMARY KEY, \expires_at\ BIGINT NOT NULL, \created_at\ BIGINT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

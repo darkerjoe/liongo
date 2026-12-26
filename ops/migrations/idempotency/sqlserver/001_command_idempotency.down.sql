@@ -1,0 +1,1 @@
+DROP TABLE [ddd_command_idempotency];
