@@ -32,21 +32,26 @@ import (
 // Options configures a DDD stack. RepositoryTable is required only when the
 // caller wants a repository; Projection is required only for a projector.
 type Options struct {
-	RepositoryTable   string
-	Pid               string
-	EventTable        string
-	CheckpointTable   string
-	FailureTable      string
-	Projection        appprojection.Projection
-	Upcasters         []event.Upcaster
-	FailurePolicy     projection.FailurePolicy
-	BatchSize         int
-	MaxAttempts       int
-	Backoff           time.Duration
-	PollInterval      time.Duration
-	LeaseTTL          time.Duration
-	Owner             string
-	Schema            []string
+	RepositoryTable string
+	Pid             string
+	EventTable      string
+	CheckpointTable string
+	FailureTable    string
+	Projection      appprojection.Projection
+	Upcasters       []event.Upcaster
+	FailurePolicy   projection.FailurePolicy
+	BatchSize       int
+	MaxAttempts     int
+	Backoff         time.Duration
+	PollInterval    time.Duration
+	LeaseTTL        time.Duration
+	Owner           string
+	Schema          []string
+	// Metrics enables Projector gauges and automatic Command/Query metrics
+	// middleware when non-nil. Optional.
+	Metrics core.Metrics
+	// Tracer enables automatic Command/Query tracing middleware when non-nil.
+	Tracer            core.Tracer
 	CommandMiddleware []command.Middleware
 	QueryMiddleware   []query.Middleware
 }
@@ -143,9 +148,19 @@ func NewStack(db core.Db, opts Options) (*Stack, error) {
 }
 
 func build(db core.Db, store eventstore.Store, checkpoints projection.CheckpointStore, failures projection.FailureStore, opts Options) (*Stack, error) {
+	commandMiddleware := append([]command.Middleware(nil), opts.CommandMiddleware...)
+	queryMiddleware := append([]query.Middleware(nil), opts.QueryMiddleware...)
+	if opts.Metrics != nil {
+		commandMiddleware = append(commandMiddleware, command.MetricsMiddleware(opts.Metrics))
+		queryMiddleware = append(queryMiddleware, query.MetricsMiddleware(opts.Metrics))
+	}
+	if opts.Tracer != nil {
+		commandMiddleware = append(commandMiddleware, command.TraceMiddleware(opts.Tracer))
+		queryMiddleware = append(queryMiddleware, query.TraceMiddleware(opts.Tracer))
+	}
 	stack := &Stack{
 		DB: db, EventStore: store, Checkpoints: checkpoints, Failures: failures,
-		Commands: command.NewDispatcher(opts.CommandMiddleware...), Queries: query.NewDispatcher(opts.QueryMiddleware...), ReadModels: readmodel.NewRegistry(),
+		Commands: command.NewDispatcher(commandMiddleware...), Queries: query.NewDispatcher(queryMiddleware...), ReadModels: readmodel.NewRegistry(),
 	}
 	if opts.RepositoryTable != "" {
 		stack.Repository = repository.NewRepositoryFactory(db, opts.RepositoryTable)
@@ -158,7 +173,7 @@ func build(db core.Db, store eventstore.Store, checkpoints projection.Checkpoint
 	if opts.Projection != nil {
 		projector, err := projection.NewProjector(projection.Options{
 			Store: store, Projection: opts.Projection, Checkpoints: checkpoints, Failures: failures,
-			Upcasters: opts.Upcasters, FailurePolicy: opts.FailurePolicy, DB: db,
+			Upcasters: opts.Upcasters, FailurePolicy: opts.FailurePolicy, Metrics: opts.Metrics, DB: db,
 			BatchSize: opts.BatchSize, PollInterval: opts.PollInterval,
 			MaxAttempts: opts.MaxAttempts, Backoff: opts.Backoff,
 			LeaseTTL: opts.LeaseTTL, Owner: opts.Owner,

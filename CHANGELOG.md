@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `bootstrap.Options.Metrics`/`Tracer` 自动接入 Command/Query 中间件和 Projector 指标；
+- README 增加管理后台状态/指标 API 接入示例。
+
 ## v0.36.0 (2026-12-26)
 
 ### Added

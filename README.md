@@ -71,6 +71,55 @@ ReadModel Registry
 
 `memory` 是独立的内存驱动实例；`Close` 后销毁，适合单元测试和原型开发。真实数据库仍使用 `liongo.NewDb("mysql|postgres|sqlite|sqlserver", config)` 或 `bootstrap.NewStack(db, options)`。
 
+## DDD 运维 API
+
+指标接入：
+
+```go
+registry := liongo.NewMetricsRegistry()
+
+stack, err := bootstrap.NewMemoryStack(bootstrap.Options{
+    RepositoryTable: "ddd_task",
+    Metrics:         registry,
+    Projection:      taskView,
+})
+```
+
+Worker 暴露管理端点：
+
+```go
+worker, err := projection.NewWorkerWithOptions(
+    []*projection.Projector{stack.Projector},
+    projection.WorkerOptions{
+        Addr:           ":9090",
+        AdminToken:     os.Getenv("LIONGO_ADMIN_TOKEN"),
+        MetricsHandler: registry.Handler(),
+    },
+)
+```
+
+如果已有管理后台，只读挂载：
+
+```go
+handler := projection.NewStatusHandler(runner, registry.Handler())
+mux.Handle("/ddd/", http.StripPrefix("/ddd", handler))
+```
+
+对应：
+
+```text
+GET /ddd/status
+GET /ddd/healthz
+GET /ddd/metrics
+```
+
+重建/重放等写操作继续使用 Worker：
+
+```text
+POST /rebuild
+POST /replay
+```
+
 ## 本地 CI
 
 不必消耗 GitHub Actions 额度，可以直接在本地运行 CI 等价检查。
