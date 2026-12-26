@@ -254,6 +254,10 @@ func (e *Entry) originAllowed(r *http.Request) bool {
 }
 
 func (e *Entry) serveSSE(server *Server, w http.ResponseWriter, r *http.Request) {
+	// Subscribe before flushing headers so a publish that happens immediately
+	// after the client observes the response cannot be lost.
+	notifications, unsubscribe := server.Subscribe()
+	defer unsubscribe()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -264,8 +268,6 @@ func (e *Entry) serveSSE(server *Server, w http.ResponseWriter, r *http.Request)
 	}
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
-	notifications, unsubscribe := server.Subscribe()
-	defer unsubscribe()
 	for {
 		select {
 		case <-r.Context().Done():
