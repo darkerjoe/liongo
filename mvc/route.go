@@ -12,49 +12,11 @@
 package mvc
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 
-	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/internal/entry/api"
 )
-
-// ActionFunc is the executable controller action used by middleware.
-type ActionFunc func(ctx *Context) (any, error)
-
-// ActionMiddleware wraps a controller action. Middleware runs before the
-// controller's Before hook? No: it wraps the complete Before/action/After
-// invocation so cross-cutting concerns cover all three.
-type ActionMiddleware func(next ActionFunc) ActionFunc
-
-// Guard rejects a request before the controller runs. Returning ErrHandled
-// means the guard already wrote the response.
-type Guard func(ctx *Context) error
-
-// Security provides application-level session, authentication, authorization
-// and CSRF extension points without coupling MVC to an identity system.
-type Security struct {
-	// Session loads the current request session.
-	Session      func(ctx *Context) (core.Session, error)
-	Authenticate func(ctx *Context) error
-	Authorize    func(ctx *Context) error
-	CSRF         func(ctx *Context) error
-}
-
-// ActionSpec declares constraints and middleware for one controller action.
-type ActionSpec struct {
-	// Methods limits the HTTP methods allowed for the action. Empty allows all.
-	Methods []string
-	// ContentTypes limits request Content-Type values. Empty allows all.
-	ContentTypes []string
-	// Template is the default template name for actions returning plain data.
-	Template string
-	// Guards run before the action's Before hook.
-	Guards []Guard
-	// Middleware wraps the action invocation.
-	Middleware []ActionMiddleware
-}
 
 // Route is a declarative HTTP route targeting a controller action.
 type Route struct {
@@ -67,12 +29,6 @@ type Route struct {
 	ContentTypes []string
 	Guards       []Guard
 	Middleware   []ActionMiddleware
-}
-
-type routeMatch struct {
-	route   Route
-	params  map[string]string
-	allowed []string
 }
 
 // Route registers a declarative route. Routes are matched in registration
@@ -112,6 +68,26 @@ func (d *Dispatcher) Routes() []Route {
 	routes := make([]Route, len(d.routes))
 	copy(routes, d.routes)
 	return routes
+}
+
+func trimSuffix(req api.Request, segment string) string {
+	suffix := req.UrlSuffix()
+	if suffix == "" {
+		return segment
+	}
+	return strings.TrimSuffix(segment, "."+suffix)
+}
+
+func pathArgs(req api.Request) []string {
+	path := req.Path()
+	if suffix := req.UrlSuffix(); suffix != "" {
+		path = strings.TrimSuffix(path, "."+suffix)
+	}
+	segments := strings.Split(strings.Trim(path, "/"), "/")
+	if len(segments) <= 3 {
+		return nil
+	}
+	return segments[3:]
 }
 
 func normalizeMethods(methods []string) []string {
@@ -333,8 +309,4 @@ func mergeRouteActionSpec(route *Route, action ActionSpec) ActionSpec {
 		merged.Template = routePart.Template
 	}
 	return merged
-}
-
-func (s ActionSpec) String() string {
-	return fmt.Sprintf("methods=%v content_types=%v template=%q", s.Methods, s.ContentTypes, s.Template)
 }

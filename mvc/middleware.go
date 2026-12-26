@@ -7,43 +7,16 @@
 // +----------------------------------------------------------------------
 // | Author: darkerjoe <xujoehall@gmail.com> | <gzxuchao@163.com>
 // +----------------------------------------------------------------------
-// | Description: MVC validation and request context helpers
+// | Description: MVC action middleware and guard contracts
 // +----------------------------------------------------------------------
 package mvc
 
-import (
-	"context"
-	"strings"
+// ActionFunc is the executable controller action used by middleware.
+type ActionFunc func(ctx *Context) (any, error)
 
-	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/internal/entry/api"
-)
+// ActionMiddleware wraps the complete Before/action/After invocation.
+type ActionMiddleware func(next ActionFunc) ActionFunc
 
-// ValidationError carries field-level validation failures.
-type ValidationError struct {
-	Fields core.FieldErrors
-}
-
-func (e *ValidationError) Error() string {
-	if e == nil || len(e.Fields) == 0 {
-		return "mvc: validation failed"
-	}
-	return "mvc: validation failed"
-}
-
-// requestWithContext keeps the api.Request contract while replacing Ctx with a
-// tracing-aware context.
-type requestWithContext struct {
-	api.Request
-	ctx context.Context
-}
-
-func (r requestWithContext) Ctx() context.Context { return r.ctx }
-
-func isUnsafeMethod(method string) bool {
-	switch strings.ToUpper(strings.TrimSpace(method)) {
-	case "POST", "PUT", "PATCH", "DELETE":
-		return true
-	}
-	return false
-}
+// Guard rejects a request before the controller runs. Returning ErrHandled
+// means the guard already wrote the response.
+type Guard func(ctx *Context) error

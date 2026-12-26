@@ -18,7 +18,6 @@ import (
 	"reflect"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/darkerjoe/liongo/core"
 	"github.com/darkerjoe/liongo/internal/entry/api"
@@ -499,76 +498,6 @@ func (d *Dispatcher) dispatchAction(req api.Request, res api.Response, ctx *Cont
 	d.render(req, res, ctx, result)
 }
 
-func (d *Dispatcher) applySecurity(ctx *Context) error {
-	if d.security == nil {
-		return nil
-	}
-	if d.security.Session != nil {
-		session, err := d.security.Session(ctx)
-		if err != nil {
-			return err
-		}
-		ctx.Session = session
-	}
-	if d.security.Authenticate != nil {
-		if err := d.security.Authenticate(ctx); err != nil {
-			return err
-		}
-	}
-	if isUnsafeMethod(ctx.Request.Method()) && d.security.CSRF != nil {
-		if err := d.security.CSRF(ctx); err != nil {
-			return err
-		}
-	}
-	if d.security.Authorize != nil {
-		if err := d.security.Authorize(ctx); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (d *Dispatcher) observe(controllerName, actionName string, next ActionFunc) ActionFunc {
-	if d.metrics == nil && d.tracer == nil && d.logger == nil {
-		return next
-	}
-	return func(ctx *Context) (any, error) {
-		started := time.Now()
-		var finish func(error)
-		if d.tracer != nil {
-			spanCtx, tracerFinish := d.tracer.Start(ctx.Request.Ctx(), "mvc:"+controllerName+"/"+actionName)
-			ctx.Request = requestWithContext{Request: ctx.Request, ctx: spanCtx}
-			finish = tracerFinish
-		}
-		result, err := next(ctx)
-		if finish != nil {
-			finish(err)
-		}
-		resultLabel := "ok"
-		if errors.Is(err, ErrHandled) {
-			resultLabel = "handled"
-		} else if err != nil {
-			resultLabel = "error"
-		}
-		if d.metrics != nil {
-			tags := map[string]string{
-				"controller": controllerName, "action": actionName,
-				"method": ctx.Request.Method(), "result": resultLabel,
-			}
-			d.metrics.Counter("liongo_mvc_actions_total", 1, tags)
-			d.metrics.Histogram("liongo_mvc_action_duration_seconds", time.Since(started).Seconds(), tags)
-		}
-		if d.logger != nil {
-			if err != nil && !errors.Is(err, ErrHandled) {
-				d.logger.Error("mvc: action failed", "controller", controllerName, "action", actionName, "err", err.Error())
-			} else {
-				d.logger.Debug("mvc: action", "controller", controllerName, "action", actionName, "duration", time.Since(started).String())
-			}
-		}
-		return result, err
-	}
-}
-
 func callHook(method reflect.Method, instance reflect.Value, ctx *Context) error {
 	outs := method.Func.Call([]reflect.Value{instance, reflect.ValueOf(ctx)})
 	if len(outs) == 0 || outs[0].IsNil() {
@@ -645,83 +574,4 @@ func (d *Dispatcher) render(req api.Request, res api.Response, ctx *Context, res
 			d.fail(req, res, http.StatusInternalServerError, core.ErrInternal("view render failed", nil))
 		}
 	}
-}
-
-func (d *Dispatcher) fail(req api.Request, res api.Response, status int, err error) {
-	locale := ""
-	if req != nil {
-		locale = req.Lang()
-	}
-	var validation *ValidationError
-	if errors.As(err, &validation) {
-		status = http.StatusUnprocessableEntity
-	}
-	if appErr, ok := core.AsAppError(err); ok && appErr.HTTPStatus > 0 {
-		status = appErr.HTTPStatus
-	}
-
-	message := core.HTTPErrorMessage(d.lang, locale, status)
-	if status >= http.StatusInternalServerError {
-		message = core.TranslateKey(d.lang, locale, core.ErrKeyInternal, "Internal Server Error")
-		if err != nil && d.logger != nil {
-			d.logger.Error("mvc: request failed", "status", status, "err", err.Error())
-		}
-	} else if validation != nil {
-		message = core.TranslateKey(d.lang, locale, "validate.failed", "Validation failed")
-	} else if err != nil {
-		message = core.ErrorMessage(d.lang, locale, err)
-	}
-	if validation != nil {
-		if renderer, ok := d.view.(view.ErrorDetailRenderer); ok {
-			_ = renderer.RenderErrorDetail(req, res, status, message, validation.Fields)
-			return
-		}
-	}
-
-	if renderer, ok := d.view.(view.ErrorRenderer); ok {
-		_ = renderer.RenderError(req, res, status, message)
-		return
-	}
-
-	if view.WantsJSON(req) {
-		res.SetHeaders("Content-Type", "application/json; charset=utf-8")
-		res.SetCode(status)
-		res.SetData(core.Envelope{Code: status * 100, Message: message, Data: nil, TraceID: api.TraceID(req)})
-		_ = res.Send()
-		return
-	}
-
-	res.SetHeaders("Content-Type", "text/plain; charset=utf-8")
-	res.SetCode(status)
-	res.SetData(message)
-	_ = res.Send()
-}
-
-func statusOf(err error) int {
-	var validation *ValidationError
-	if errors.As(err, &validation) {
-		return http.StatusUnprocessableEntity
-	}
-	return core.HTTPStatusOf(err)
-}
-
-// trimSuffix removes .json/.html URL suffix.
-func trimSuffix(req api.Request, segment string) string {
-	suffix := req.UrlSuffix()
-	if suffix == "" {
-		return segment
-	}
-	return strings.TrimSuffix(segment, "."+suffix)
-}
-
-func pathArgs(req api.Request) []string {
-	path := req.Path()
-	if suffix := req.UrlSuffix(); suffix != "" {
-		path = strings.TrimSuffix(path, "."+suffix)
-	}
-	segments := strings.Split(strings.Trim(path, "/"), "/")
-	if len(segments) <= 3 {
-		return nil
-	}
-	return segments[3:]
 }
