@@ -24,6 +24,19 @@ renamed task id=<uuid> version=2
 task id=<uuid> title="run production reference"
 ```
 
+## 独立 Worker 模式
+
+```bash
+go run ./dev/examples/ddd-task -worker -dsn ./ddd-task.db -addr 127.0.0.1:9090
+```
+
+暴露：
+
+```text
+GET /healthz
+GET /status
+```
+
 ## 演示内容
 
 ```text

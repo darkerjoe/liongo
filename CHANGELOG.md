@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `dev/examples/ddd-task -worker` 独立 Worker 参考模式，演示 `projection.Worker` 的 `/healthz` 与 `/status`。
+
 ## v0.27.0 (2026-12-26)
 
 ### Added

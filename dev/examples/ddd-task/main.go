@@ -200,6 +200,8 @@ func listTasks(db core.Db) error {
 
 func main() {
 	dsn := flag.String("dsn", "ddd-task.db", "SQLite database file path")
+	workerMode := flag.Bool("worker", false, "run as a standalone projection worker")
+	addr := flag.String("addr", ":9090", "worker HTTP status address")
 	flag.Parse()
 	ctx := context.Background()
 	db, repository, projector, err := newProject(*dsn)
@@ -207,6 +209,16 @@ func main() {
 		log.Fatal(err)
 	}
 	defer db.Close()
+	if *workerMode {
+		worker, err := projection.NewWorker([]*projection.Projector{projector}, *addr)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := worker.Run(ctx); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	task := newTask("write production reference")
 	if err := repository.Save(ctx, task); err != nil {
