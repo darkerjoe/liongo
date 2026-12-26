@@ -29,6 +29,12 @@ var ErrUnknownProjection = errors.New("projection: unknown projection")
 type WorkerOptions struct {
 	Addr       string
 	AdminToken string
+	// AdminAuthorizer validates maintenance requests. When set, it takes
+	// precedence over AdminToken. Typical implementations verify a bearer token
+	// and check permissions.
+	AdminAuthorizer AdminAuthorizer
+	// MaintenanceAuditor records rebuild/replay attempts and results.
+	MaintenanceAuditor MaintenanceAuditor
 	// MetricsHandler exposes /metrics when supplied (for example a
 	// Prometheus registry handler). Optional.
 	MetricsHandler http.Handler
@@ -51,23 +57,28 @@ type WorkerOptions struct {
 // health, rebuild and replay endpoints. Applications build their own worker main
 // with their concrete projections.
 type Worker struct {
-	runner         *Runner
-	addr           string
-	adminToken     string
-	shutdownTime   time.Duration
-	rebuildOnStart bool
-	autoReplay     bool
-	autoReplayWait time.Duration
-	mux            *http.ServeMux
-	maintenance    chan maintenanceRequest
-	mu             sync.Mutex
-	running        bool
+	runner             *Runner
+	addr               string
+	adminToken         string
+	adminAuthorizer    AdminAuthorizer
+	maintenanceAuditor MaintenanceAuditor
+	shutdownTime       time.Duration
+	rebuildOnStart     bool
+	autoReplay         bool
+	autoReplayWait     time.Duration
+	mux                *http.ServeMux
+	maintenance        chan maintenanceRequest
+	mu                 sync.Mutex
+	running            bool
 }
 
 type maintenanceRequest struct {
-	kind  string
-	name  string
-	reply chan error
+	kind      string
+	name      string
+	identity  AdminIdentity
+	requestID string
+	remote    string
+	reply     chan error
 }
 
 // NewWorker creates a standalone worker. The address defaults to ":9090".
@@ -93,6 +104,7 @@ func NewWorkerWithOptions(projectors []*Projector, opts WorkerOptions) (*Worker,
 	}
 	worker := &Worker{
 		runner: runner, addr: opts.Addr, adminToken: opts.AdminToken,
+		adminAuthorizer: opts.AdminAuthorizer, maintenanceAuditor: opts.MaintenanceAuditor,
 		shutdownTime: opts.ShutdownTimeout, rebuildOnStart: opts.RebuildOnStart,
 		autoReplay: opts.AutoReplay, autoReplayWait: opts.AutoReplayDelay,
 		mux: http.NewServeMux(), maintenance: make(chan maintenanceRequest),
@@ -156,12 +168,17 @@ func (w *Worker) maintenanceHandler(kind string) http.HandlerFunc {
 			http.Error(rw, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if w.adminToken != "" {
-			provided := r.Header.Get("X-Admin-Token")
-			if subtle.ConstantTimeCompare([]byte(provided), []byte(w.adminToken)) != 1 {
-				http.Error(rw, "unauthorized", http.StatusUnauthorized)
-				return
+		identity, err := w.authorizeAdmin(r)
+		if err != nil {
+			status := http.StatusInternalServerError
+			switch {
+			case errors.Is(err, ErrAdminUnauthorized):
+				status = http.StatusUnauthorized
+			case errors.Is(err, ErrAdminForbidden):
+				status = http.StatusForbidden
 			}
+			http.Error(rw, err.Error(), status)
+			return
 		}
 		var payload struct {
 			Projection string `json:"projection"`
@@ -177,7 +194,11 @@ func (w *Worker) maintenanceHandler(kind string) http.HandlerFunc {
 			http.Error(rw, "worker is not running", http.StatusServiceUnavailable)
 			return
 		}
-		request := maintenanceRequest{kind: kind, name: payload.Projection, reply: make(chan error, 1)}
+		request := maintenanceRequest{
+			kind: kind, name: payload.Projection, identity: identity,
+			requestID: r.Header.Get("X-Request-ID"), remote: r.RemoteAddr,
+			reply: make(chan error, 1),
+		}
 		select {
 		case w.maintenance <- request:
 		case <-r.Context().Done():
@@ -199,6 +220,38 @@ func (w *Worker) maintenanceHandler(kind string) http.HandlerFunc {
 		rw.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(rw).Encode(map[string]string{"status": "ok", "action": kind, "projection": payload.Projection})
 	}
+}
+
+func (w *Worker) authorizeAdmin(r *http.Request) (AdminIdentity, error) {
+	if w.adminAuthorizer != nil {
+		return w.adminAuthorizer.AuthorizeAdmin(r.Context(), r)
+	}
+	if w.adminToken == "" {
+		return AdminIdentity{SubjectID: "anonymous", SubjectType: "anonymous"}, nil
+	}
+	provided := r.Header.Get("X-Admin-Token")
+	if subtle.ConstantTimeCompare([]byte(provided), []byte(w.adminToken)) != 1 {
+		return AdminIdentity{}, ErrAdminUnauthorized
+	}
+	return AdminIdentity{SubjectID: "static-admin", SubjectType: "service"}, nil
+}
+
+func (w *Worker) auditMaintenance(ctx context.Context, request maintenanceRequest, opErr error) error {
+	if w.maintenanceAuditor == nil {
+		return nil
+	}
+	event := MaintenanceEvent{
+		Action: request.kind, Projection: request.name, Identity: request.identity,
+		Success: opErr == nil, RequestID: request.requestID, RemoteAddr: request.remote,
+		OccurredAt: time.Now().UTC(),
+	}
+	if opErr != nil {
+		event.Error = opErr.Error()
+	}
+	if err := w.maintenanceAuditor.RecordMaintenance(ctx, event); err != nil {
+		return fmt.Errorf("projection: audit maintenance: %w", err)
+	}
+	return nil
 }
 
 func (w *Worker) replayAnyFailure(ctx context.Context) error {
@@ -348,10 +401,12 @@ func (w *Worker) Run(ctx context.Context) error {
 				return runnerErr
 			}
 			opErr := w.maintenanceOp(ctx, request)
-			request.reply <- opErr
-			if opErr != nil {
+			auditErr := w.auditMaintenance(ctx, request, opErr)
+			resultErr := errors.Join(opErr, auditErr)
+			request.reply <- resultErr
+			if resultErr != nil {
 				shutdown()
-				return opErr
+				return resultErr
 			}
 			restartRunner()
 		}

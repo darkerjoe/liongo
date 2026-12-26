@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Projection Worker 通用管理鉴权扩展点：`AdminAuthorizer`；
+- Projection Worker 维护审计扩展点：`MaintenanceAuditor`、`MaintenanceEvent`；
+- 管理鉴权错误语义：`ErrAdminUnauthorized`、`ErrAdminForbidden`。
+
 ## v0.37.0 (2026-12-26)
 
 ### Added
