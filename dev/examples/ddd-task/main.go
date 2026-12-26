@@ -20,11 +20,11 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/ddd/event"
-	"github.com/darkerjoe/liongo/ddd/eventstore"
-	"github.com/darkerjoe/liongo/ddd/infra"
-	"github.com/darkerjoe/liongo/ddd/model"
-	"github.com/darkerjoe/liongo/ddd/projection"
+	"github.com/darkerjoe/liongo/ddd/domain/event"
+	"github.com/darkerjoe/liongo/ddd/domain/model"
+	"github.com/darkerjoe/liongo/ddd/infrastructure/eventstore"
+	"github.com/darkerjoe/liongo/ddd/infrastructure/projection"
+	"github.com/darkerjoe/liongo/ddd/infrastructure/repository"
 	"github.com/darkerjoe/liongo/internal/db/sqlite"
 	"github.com/darkerjoe/liongo/internal/x/sqlx"
 )
@@ -148,7 +148,7 @@ func openDB(dsn string) (core.Db, error) {
 	return db, nil
 }
 
-func newProject(dsn string) (core.Db, *infra.RepositoryFactory, *projection.Projector, error) {
+func newProject(dsn string) (core.Db, *repository.RepositoryFactory, *projection.Projector, error) {
 	db, err := openDB(dsn)
 	if err != nil {
 		return nil, nil, nil, err
@@ -176,7 +176,7 @@ func newProject(dsn string) (core.Db, *infra.RepositoryFactory, *projection.Proj
 		db.Close()
 		return nil, nil, nil, err
 	}
-	repository := &infra.RepositoryFactory{
+	repository := &repository.RepositoryFactory{
 		Db: db, Table: "ddd_task", Pid: "id", EventStore: store, Checkpoints: checkpoints,
 	}
 	return db, repository, projector, nil

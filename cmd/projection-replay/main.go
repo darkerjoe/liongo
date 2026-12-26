@@ -19,7 +19,7 @@ import (
 
 	liongo "github.com/darkerjoe/liongo"
 	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/ddd/projection"
+	"github.com/darkerjoe/liongo/ddd/infrastructure/projection"
 	"github.com/darkerjoe/liongo/internal/db/postgres"
 	"github.com/darkerjoe/liongo/internal/db/sqlite"
 	"github.com/darkerjoe/liongo/internal/db/sqlserver"

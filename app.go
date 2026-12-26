@@ -25,7 +25,7 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/ddd/projection"
+	"github.com/darkerjoe/liongo/ddd/infrastructure/projection"
 	"github.com/darkerjoe/liongo/internal/entry/api"
 	entrycli "github.com/darkerjoe/liongo/internal/entry/cli"
 	"github.com/darkerjoe/liongo/internal/route"

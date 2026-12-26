@@ -19,9 +19,9 @@ import (
 	"time"
 
 	"github.com/darkerjoe/liongo/core"
-	"github.com/darkerjoe/liongo/ddd/event"
-	"github.com/darkerjoe/liongo/ddd/eventstore"
-	"github.com/darkerjoe/liongo/ddd/projection"
+	"github.com/darkerjoe/liongo/ddd/domain/event"
+	"github.com/darkerjoe/liongo/ddd/infrastructure/eventstore"
+	"github.com/darkerjoe/liongo/ddd/infrastructure/projection"
 )
 
 type counterProjection struct {

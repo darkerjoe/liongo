@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- 重组 `ddd` 包结构：
+  - `ddd/domain/{model,event,repository,service}`；
+  - `ddd/application/{service,command,query,dto,projection,readmodel,search}`；
+  - `ddd/infrastructure/{repository,eventstore,projection,dao}`；
+  - `ddd/interfaces/{response,dto,dispatch}`；
+- Projection/Rebuilder 契约归 application，Projector/checkpoint/failure/worker 归 infrastructure；
+- Repository 领域端口归 domain，具体 Repository 实现归 infrastructure；
+- URL 用例派发适配器移到 interfaces/dispatch。
+
 ## v0.28.0 (2026-12-26)
 
 ### Added
@@ -14,10 +27,10 @@
 
 ### Added
 
-- CQRS 骨架：`ddd/command`、`ddd/query` Dispatcher/Middleware；
-- DTO 基础：`ddd/dto` 分页、ID、批量结果；
-- 读侧 DAO：`ddd/dao.ReadDAO`；
-- 读模型注册与一致性：`ddd/readmodel`；
+- CQRS 骨架：`ddd/application/command`、`ddd/application/query` Dispatcher/Middleware；
+- DTO 基础：`ddd/application/dto` 分页、ID、批量结果；
+- 读侧 DAO：`ddd/infrastructure/dao.ReadDAO`；
+- 读模型注册与一致性：`ddd/application/readmodel`；
 - Projector 运维：`Status`、`Runner.Status`、`Worker`（`/healthz`、`/status`）、`Rebuild` 与 `Rebuilder`；
 - `PositionStore`、`FailureStats`、`FailureClearer`、事务性 checkpoint 回退。
 
@@ -61,7 +74,7 @@
 
 ### Changed
 
-- 移除旧同步事件发布栈：`core.Event/Publisher/Subscriber/Behavior`、`ddd/event.Middleware`、`ddd/model.Publisher/Subscriber`；
+- 移除旧同步事件发布栈：`core.Event/Publisher/Subscriber/Behavior`、`ddd/domain/event.Middleware`、`ddd/domain/model.Publisher/Subscriber`；
 - `Entity` 改为 `RecordEvent`，事件只能通过 `Repository.Save` 进入事务性事件流/outbox；
 - `Repository.Save` 使用版本化聚合 Insert/Update 语义，支持 `version` 乐观锁并使 `ById/Search` 恢复版本；
 - 新增 `projection.Runner` 作为 Projector 组生命周期启动器。
@@ -73,8 +86,8 @@
 
 - DDD 事件流/outbox/Projection/Projector 进入重建；冻结边界见 `doc-workspace/liongo/ADR/0001-ddd-event-stream-projection.md`；
 - 旧 `event.Store/Stream`、`infra.Projector` 与反射式 Projection 标记为非生产接口，等待新实现替换。
-- Phase 1：新增 `ddd/event.Envelope/Record`、`ddd/eventstore.Store`、内存 Store 与 MySQL stream/outbox 实现；迁移位于 `ops/migrations/event`。
-- Phase 2：新增 `ddd/projection`：Projection/Projector、checkpoint、MySQL checkpoint/lease、重试、批次消费与 Reset/rebuild 入口；迁移 `002_projection_checkpoints`。
+- Phase 1：新增 `ddd/domain/event.Envelope/Record`、`ddd/infrastructure/eventstore.Store`、内存 Store 与 MySQL stream/outbox 实现；迁移位于 `ops/migrations/event`。
+- Phase 2：新增 `ddd/infrastructure/projection`：Projection/Projector、checkpoint、MySQL checkpoint/lease、重试、批次消费与 Reset/rebuild 入口；迁移 `002_projection_checkpoints`。
 - Phase 3：`Repository.Save(ctx, entity, projections...)` 接入事件流、同步投影、checkpoint 和 Entity 版本；移除旧反射式 `infra.Projection` 与 `Save(entity, projection)`。
 - Phase 4：新增 Projection 失败记录/MySQL FailureStore、核心指标、`cmd/projection-replay` 运维命令和迁移 `003_projection_failures`；补充 `dev/examples/ddd-events` 与 MySQL Projector 端到端测试。
 - 修复 `EntityBase.NewEntityId/InsEntityId` 未绑定 `EntityId` 的问题；修复 MySQL JSON 读取的测试断言。

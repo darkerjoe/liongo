@@ -17,19 +17,20 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/darkerjoe/liongo/ddd"
+	"github.com/darkerjoe/liongo/ddd/application/service"
+	"github.com/darkerjoe/liongo/ddd/interfaces/dispatch"
 )
 
 type pingService struct{}
 
-func (pingService) Execute(context.Context, ddd.Input) (any, error) {
+func (pingService) Execute(context.Context, service.Input) (any, error) {
 	return map[string]any{"message": "pong"}, nil
 }
 
 func main() {
-	registry := ddd.NewRegistry()
-	registry.MustRegister("demo", "ping", func() ddd.Service { return pingService{} })
-	dispatcher := ddd.NewDispatcher(registry)
+	registry := service.NewRegistry()
+	registry.MustRegister("demo", "ping", func() service.Service { return pingService{} })
+	dispatcher := dispatch.NewDispatcher(registry)
 
 	log.Println("DDD: http://127.0.0.1:8083/en/demo/ping")
 	if err := http.ListenAndServe(":8083", dispatcher); err != nil {
