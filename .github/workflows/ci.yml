@@ -219,7 +219,7 @@ jobs:
       - name: SQL Server integration
         env:
           LIONGO_SQLSERVER_DSN: sqlserver://sa:Liongo%21Passw0rd2026@127.0.0.1:1433?database=master&encrypt=disable
-        run: go test ./internal/db/sqlserver ./internal/authz/mysql ./ddd/infrastructure/eventstore ./ddd/infrastructure/projection -count=1 -timeout 300s
+        run: go test ./internal/db/sqlserver ./internal/authz/mysql ./ddd/infrastructure/eventstore ./ddd/infrastructure/projection ./ddd/infrastructure/idempotency -count=1 -timeout 300s
 
   integration:
     runs-on: ubuntu-latest

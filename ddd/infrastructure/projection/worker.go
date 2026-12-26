@@ -36,6 +36,13 @@ type WorkerOptions struct {
 	// runner. Use only when no other worker instance is consuming the same
 	// projection.
 	RebuildOnStart bool
+	// AutoReplay attempts to rewind the first failed projection and restart the
+	// runner after a runner failure. Intended for transient infrastructure
+	// failures; the Projection must be idempotent.
+	AutoReplay bool
+	// AutoReplayDelay waits before restarting after an automatic replay.
+	// Defaults to 5s when AutoReplay is enabled.
+	AutoReplayDelay time.Duration
 	// ShutdownTimeout bounds HTTP and projector shutdown. Defaults to 5s.
 	ShutdownTimeout time.Duration
 }
@@ -49,6 +56,8 @@ type Worker struct {
 	adminToken     string
 	shutdownTime   time.Duration
 	rebuildOnStart bool
+	autoReplay     bool
+	autoReplayWait time.Duration
 	mux            *http.ServeMux
 	maintenance    chan maintenanceRequest
 	mu             sync.Mutex
@@ -79,9 +88,13 @@ func NewWorkerWithOptions(projectors []*Projector, opts WorkerOptions) (*Worker,
 	if opts.ShutdownTimeout <= 0 {
 		opts.ShutdownTimeout = 5 * time.Second
 	}
+	if opts.AutoReplay && opts.AutoReplayDelay <= 0 {
+		opts.AutoReplayDelay = 5 * time.Second
+	}
 	worker := &Worker{
 		runner: runner, addr: opts.Addr, adminToken: opts.AdminToken,
 		shutdownTime: opts.ShutdownTimeout, rebuildOnStart: opts.RebuildOnStart,
+		autoReplay: opts.AutoReplay, autoReplayWait: opts.AutoReplayDelay,
 		mux: http.NewServeMux(), maintenance: make(chan maintenanceRequest),
 	}
 	worker.mux.HandleFunc("/healthz", worker.health)
@@ -188,6 +201,34 @@ func (w *Worker) maintenanceHandler(kind string) http.HandlerFunc {
 	}
 }
 
+func (w *Worker) replayAnyFailure(ctx context.Context) error {
+	for _, projector := range w.runner.projectors {
+		_, err := projector.ReplayFailure(ctx)
+		if err == nil {
+			return nil
+		}
+		if errors.Is(err, ErrNoFailure) {
+			continue
+		}
+		return err
+	}
+	return ErrNoFailure
+}
+
+func waitContext(ctx context.Context, duration time.Duration) error {
+	if duration <= 0 {
+		return ctx.Err()
+	}
+	timer := time.NewTimer(duration)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
 func (w *Worker) rebuildAll(ctx context.Context) error {
 	for _, projector := range w.runner.projectors {
 		if err := projector.Rebuild(ctx); err != nil {
@@ -282,6 +323,21 @@ func (w *Worker) Run(ctx context.Context) error {
 			_ = stopRunner()
 			return err
 		case err := <-runnerDone:
+			if w.autoReplay && ctx.Err() == nil {
+				replayErr := w.replayAnyFailure(ctx)
+				if replayErr == nil {
+					if waitErr := waitContext(ctx, w.autoReplayWait); waitErr != nil {
+						shutdown()
+						return waitErr
+					}
+					restartRunner()
+					continue
+				}
+				if !errors.Is(replayErr, ErrNoFailure) {
+					shutdown()
+					return errors.Join(err, replayErr)
+				}
+			}
 			shutdown()
 			return err
 		case request := <-w.maintenance:

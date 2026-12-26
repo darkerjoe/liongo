@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Worker `AutoReplay`/`AutoReplayDelay` 自动失败重放；
+- MySQL/PostgreSQL/SQL Server 幂等存储集成测试；
+- Worker 自动重放行为文档。
+
 ## v0.34.0 (2026-12-26)
 
 ### Added
