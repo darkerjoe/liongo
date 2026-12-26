@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.40.2 (2026-12-27)
+
+### Fixed
+
+- 删除 `route.go` 中 `!ok` 分支内不可达的 `err != nil` 判断；
+- 稳定 Projection Worker 管理动作测试的超时与运行等待；
+- 简化 ValidationError.Error 重复分支。
+
 ## v0.40.1 (2026-12-27)
 
 ### Changed
