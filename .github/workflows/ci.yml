@@ -266,3 +266,29 @@ jobs:
           LIONGO_S3_ACCESS_KEY: minio
           LIONGO_S3_SECRET_KEY: minio123
         run: go test ./internal/filesystem/s3 -count=1 -timeout 300s
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+
+      - name: Download modules
+        run: go mod download
+
+      - name: Install security scanners
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+
+      - name: Vulnerability scan
+        run: $(go env GOPATH)/bin/govulncheck ./...
+
+      - name: Static security scan
+        run: $(go env GOPATH)/bin/gosec -quiet -severity high -confidence high ./...
