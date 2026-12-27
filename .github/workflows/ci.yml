@@ -123,8 +123,8 @@ jobs:
           total=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%","",$3); print $3}')
           if [ -z "$total" ]; then echo "coverage total not found"; exit 1; fi
           echo "total coverage: ${total}%"
-          if awk "BEGIN {exit !(${total} < 60)}"; then
-            echo "coverage ${total}% is below 60%"
+          if awk "BEGIN {exit !(${total} < 65)}"; then
+            echo "coverage ${total}% is below 65%"
             exit 1
           fi
 
