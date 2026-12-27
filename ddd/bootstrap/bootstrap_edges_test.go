@@ -86,13 +86,23 @@ func TestBootstrapDialectStacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, dialect := range []string{"mysql", "postgres", "sqlserver"} {
-		stack, err := NewStack(bootstrapDialectDB{Db: db, dialect: dialect}, Options{})
+	for _, dialect := range []string{"mysql", "postgres", "sqlite", "sqlserver"} {
+		wrapper := bootstrapDialectDB{Db: db, dialect: dialect}
+		stack, err := NewStack(wrapper, Options{})
 		if err != nil {
 			t.Fatalf("%s stack error=%v", dialect, err)
 		}
 		if stack.EventStore == nil || stack.Checkpoints == nil || stack.Failures == nil {
 			t.Fatalf("%s stack incomplete: %+v", dialect, stack)
+		}
+		for name, opts := range map[string]Options{
+			"event":      {EventTable: "bad table"},
+			"checkpoint": {CheckpointTable: "bad table"},
+			"failure":    {FailureTable: "bad table"},
+		} {
+			if _, err := NewStack(wrapper, opts); err == nil {
+				t.Fatalf("%s %s table validation should fail", dialect, name)
+			}
 		}
 	}
 }
