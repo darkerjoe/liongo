@@ -153,10 +153,15 @@ jobs:
                       totals[group][0] += statements
                       if count > 0:
                           totals[group][1] += statements
+          failed = False
           for group in groups:
               total, covered = totals[group]
               percent = covered * 100 / total if total else 0
               print(f"{group} coverage: {covered}/{total} = {percent:.1f}%")
+              if percent < 80:
+                  failed = True
+          if failed:
+              raise SystemExit("core/ddd/mvc/ops coverage is below 80%")
           PY
 
       - name: gofmt check
