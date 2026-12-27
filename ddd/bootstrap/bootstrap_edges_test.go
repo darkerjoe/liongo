@@ -23,6 +23,13 @@ import (
 
 type noDialectDB struct{ core.Db }
 
+type bootstrapDialectDB struct {
+	core.Db
+	dialect string
+}
+
+func (d bootstrapDialectDB) DialectName() string { return d.dialect }
+
 func TestBootstrapOptionsAndErrors(t *testing.T) {
 	if _, err := NewStack(nil, Options{}); err == nil {
 		t.Fatal("nil db should fail")
@@ -70,6 +77,23 @@ func TestBootstrapOptionsAndErrors(t *testing.T) {
 	cancel()
 	if err := stack2.RunProjector(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("run projector error=%v", err)
+	}
+}
+
+func TestBootstrapDialectStacks(t *testing.T) {
+	db, err := memory.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, dialect := range []string{"mysql", "postgres", "sqlserver"} {
+		stack, err := NewStack(bootstrapDialectDB{Db: db, dialect: dialect}, Options{})
+		if err != nil {
+			t.Fatalf("%s stack error=%v", dialect, err)
+		}
+		if stack.EventStore == nil || stack.Checkpoints == nil || stack.Failures == nil {
+			t.Fatalf("%s stack incomplete: %+v", dialect, stack)
+		}
 	}
 }
 

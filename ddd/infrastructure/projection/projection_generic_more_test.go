@@ -13,6 +13,7 @@ package projection
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -190,6 +191,134 @@ func TestProjectionWorkerRunHTTPServer(t *testing.T) {
 	}
 	if err := rebuildWorker.Run(context.Background()); !errors.Is(err, ErrProjectionNotRebuildable) {
 		t.Fatalf("rebuild on start error=%v", err)
+	}
+}
+
+type projectionNoSQLExecutorDB struct {
+	core.Db
+	db *sql.DB
+}
+
+func (d projectionNoSQLExecutorDB) DB() *sql.DB { return d.db }
+
+func TestProjectionSQLiteExecutorErrors(t *testing.T) {
+	db, err := sqlite.New(map[string]any{"dsn": filepath.Join(t.TempDir(), "projection.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	wrapper := projectionNoSQLExecutorDB{Db: db, db: db.DB()}
+	ctx := context.Background()
+	checkpoints, err := NewSQLiteCheckpoints(wrapper, "ddd_projection_checkpoints")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := checkpoints.Load(ctx, "p"); err == nil {
+		t.Fatal("checkpoint Load without executor should fail")
+	}
+	if err := checkpoints.Save(ctx, nil, "p", 1, ""); err == nil {
+		t.Fatal("checkpoint Save without executor should fail")
+	}
+	if err := checkpoints.Rewind(ctx, "p", 1); err == nil {
+		t.Fatal("checkpoint Rewind without executor should fail")
+	}
+	if _, err := checkpoints.Claim(ctx, "p", "owner", time.Minute); err == nil {
+		t.Fatal("checkpoint Claim without executor should fail")
+	}
+	if err := checkpoints.Release(ctx, "p", "owner"); err == nil {
+		t.Fatal("checkpoint Release without executor should fail")
+	}
+	failures, err := NewSQLiteFailures(wrapper, "ddd_projection_failures")
+	if err != nil {
+		t.Fatal(err)
+	}
+	failure := Failure{Projection: "p", Position: 1, EventID: "e", Attempts: 1}
+	if err := failures.Record(ctx, nil, failure); err == nil {
+		t.Fatal("failure Record without executor should fail")
+	}
+	if _, err := failures.List(ctx, "p", 1); err == nil {
+		t.Fatal("failure List without executor should fail")
+	}
+	if err := failures.Clear(ctx, "p", 1); err == nil {
+		t.Fatal("failure Clear without executor should fail")
+	}
+	if _, err := failures.Count(ctx, "p"); err == nil {
+		t.Fatal("failure Count without executor should fail")
+	}
+	if err := failures.ClearAll(ctx, "p"); err == nil {
+		t.Fatal("failure ClearAll without executor should fail")
+	}
+}
+
+func TestProjectionWorkerMaintenanceAuditFailure(t *testing.T) {
+	projector, err := NewProjector(Options{
+		Store: newProjectionStore(t, projectionEnvelope("e1")), Projection: newTestProjection(),
+		Checkpoints: NewMemoryCheckpoints(), BatchSize: 1, MaxAttempts: 1, Backoff: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker, err := NewWorkerWithOptions([]*Projector{projector}, WorkerOptions{
+		DisableHTTP: true,
+		MaintenanceAuditor: MaintenanceAuditorFunc(func(context.Context, MaintenanceEvent) error {
+			return errors.New("audit down")
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- worker.Run(ctx) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		worker.mu.Lock()
+		running := worker.running
+		worker.mu.Unlock()
+		if running {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("worker did not start")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	recorder := httptest.NewRecorder()
+	worker.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/rebuild", strings.NewReader(`{"projection":"test-projection"}`)))
+	if recorder.Code != http.StatusInternalServerError || !strings.Contains(recorder.Body.String(), "audit down") {
+		t.Fatalf("audit failure code=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("worker should stop after maintenance audit failure")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker did not stop")
+	}
+}
+
+func TestProjectionWorkerHealthDegraded(t *testing.T) {
+	failures := NewMemoryFailures()
+	if err := failures.Record(context.Background(), nil, Failure{Projection: "test-projection", Position: 1, EventID: "e1", Attempts: 1}); err != nil {
+		t.Fatal(err)
+	}
+	projector, err := NewProjector(Options{
+		Store: newProjectionStore(t, projectionEnvelope("e1")), Projection: newTestProjection(),
+		Checkpoints: NewMemoryCheckpoints(), Failures: failures, BatchSize: 1, MaxAttempts: 1, Backoff: time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker, err := NewWorkerWithOptions([]*Projector{projector}, WorkerOptions{DisableHTTP: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder := httptest.NewRecorder()
+	worker.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if recorder.Code != http.StatusServiceUnavailable || !strings.Contains(recorder.Body.String(), "degraded") {
+		t.Fatalf("degraded health code=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 }
 

@@ -120,6 +120,24 @@ func TestSearchNormalizeSchemaAndRawValues(t *testing.T) {
 	}
 }
 
+func TestSearchConversionErrorEdges(t *testing.T) {
+	if _, err := buildString(FieldSpec{Column: "title", Type: String}, Filter{Field: "title", Value: ""}, "eq"); err == nil {
+		t.Fatal("empty string filter should fail")
+	}
+	if _, err := buildTime(FieldSpec{Column: "created_at", Type: Time}, Filter{Field: "created_at", Value: "not-time"}, "gte"); err == nil {
+		t.Fatal("invalid time filter should fail")
+	}
+	if _, err := timeValues(Filter{Field: "created_at", Value: "not-time"}, "gte"); err == nil {
+		t.Fatal("invalid time values should fail")
+	}
+	if _, err := toTime("2026-12-03T10:11:12"); err != nil {
+		t.Fatalf("local datetime time parse error=%v", err)
+	}
+	if _, err := toTime(nil); err == nil {
+		t.Fatal("nil time should fail")
+	}
+}
+
 func TestSearchBuildConversionEdges(t *testing.T) {
 	if _, err := buildString(FieldSpec{Column: "title", Type: String}, Filter{Field: "title", From: "a", To: "b"}, "between"); err != nil {
 		t.Fatalf("string between error=%v", err)
