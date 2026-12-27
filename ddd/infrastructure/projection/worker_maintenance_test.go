@@ -77,7 +77,9 @@ func TestWorkerMaintenanceRoutesWhileRunning(t *testing.T) {
 		t.Fatalf("rebuild code=%d body=%s", rebuild.Code, rebuild.Body.String())
 	}
 
-	if err := failures.Record(ctx, nil, Failure{Projection: "test-projection", Position: 1, EventID: "e1", Attempts: 1}); err != nil {
+	// Record a failure beyond the only event in the stream so the restarted
+	// projector cannot clear it before the replay request is handled.
+	if err := failures.Record(ctx, nil, Failure{Projection: "test-projection", Position: 2, EventID: "manual-e2", Attempts: 1}); err != nil {
 		t.Fatal(err)
 	}
 	replay := httptest.NewRecorder()

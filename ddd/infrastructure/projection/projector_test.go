@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -138,6 +139,7 @@ func TestProjectorLeaseOnlyOneConsumer(t *testing.T) {
 		projector, err := NewProjector(Options{
 			Store: store, Projection: newTestProjection(), Checkpoints: checkpoints,
 			BatchSize: 10, MaxAttempts: 1, Backoff: time.Millisecond, LeaseTTL: time.Minute,
+			Owner: fmt.Sprintf("lease-test-%d", i),
 		})
 		if err != nil {
 			t.Fatal(err)
