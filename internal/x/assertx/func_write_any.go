@@ -37,6 +37,16 @@ func FuncWriteAny(w io.Writer, data any) error {
 		_, err := w.Write([]byte("null"))
 		return err
 	}
+	// io.Reader / error must be matched before pointer dereferencing:
+	// their interfaces are commonly implemented on pointer receivers.
+	switch x := data.(type) {
+	case io.Reader:
+		_, err := io.Copy(w, x)
+		return err
+	case error:
+		_, err := w.Write([]byte(x.Error()))
+		return err
+	}
 	// 通过反射获取值的类型和种类，用于分类处理
 	v := reflect.ValueOf(data)
 	// 对于指针，解引用到实际值（但小心 nil 指针）
@@ -64,13 +74,6 @@ func FuncWriteAny(w io.Writer, data any) error {
 		return err
 	case []byte:
 		_, err := w.Write(x)
-		return err
-	case io.Reader:
-		// 流式拷贝，不关闭 reader（调用者负责）
-		_, err := io.Copy(w, x)
-		return err
-	case error:
-		_, err := w.Write([]byte(x.Error()))
 		return err
 	case time.Time:
 		_, err := w.Write([]byte(x.Format(time.RFC3339)))
