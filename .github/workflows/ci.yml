@@ -129,6 +129,30 @@ jobs:
             exit 1
           fi
 
+      - name: Coverage group report
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from collections import defaultdict
+          groups = ("core/", "ddd/", "mvc/", "ops/")
+          totals = defaultdict(lambda: [0, 0])
+          for line in open("coverage.out", encoding="utf-8"):
+              if line.startswith("mode:"):
+                  continue
+              location, statements, count = line.split()
+              package = location.split(":", 1)[0]
+              relative = package.split("github.com/darkerjoe/liongo/", 1)[-1]
+              for group in groups:
+                  if relative.startswith(group):
+                      totals[group][0] += int(statements)
+                      if int(count) > 0:
+                          totals[group][1] += int(statements)
+          for group in groups:
+              total, covered = totals[group]
+              percent = covered * 100 / total if total else 0
+              print(f"{group} coverage: {covered}/{total} = {percent:.1f}%")
+          PY
+
       - name: gofmt check
         shell: bash
         run: |
