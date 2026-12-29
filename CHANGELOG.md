@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.40.3 (2026-12-29)
+
+### Security
+
+- 升级 `golang.org/x/net` 至 v0.64.0，修复 GO-2026-7052；同步升级 `x/crypto`、`x/sys`、`x/sync`、`x/text`；
+- CI 新增 `govulncheck` 漏洞扫描与 `gosec` 静态安全扫描。
+
+### Fixed
+
+- `WriteAny` 在反射解引用之前识别 `io.Reader` 与 `error`，保留指针接收者实现的类型（9c60b8b）。
+
+### Changed
+
+- CI 覆盖率门禁提升至总计 75%，`core`/`ddd`/`mvc`/`ops` 四组各 80%；
+- 框架文档迁移至文档中心，README 仅保留入口与约束。
+
 ## v0.40.2 (2026-12-27)
 
 ### Fixed

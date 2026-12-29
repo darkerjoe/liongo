@@ -5,7 +5,7 @@ Liongo 是一个以 `core` 契约为核心、`internal/**` 为驱动实现、`li
 ## 当前基线
 
 ```text
-版本：v0.40.2
+版本：v0.40.3
 module：github.com/darkerjoe/liongo
 Go：1.26+
 ```
